@@ -18,7 +18,7 @@ export default {
   },
   list: {
     reason: {
-      lockfile: 'Fichier de verrouillage',
+      lockfile: 'Lockfile',
       generated: 'Fichier généré',
       snapshot: 'Snapshot de test',
     },

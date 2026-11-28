@@ -79,7 +79,7 @@ export default {
     storage: 'Stockage par espace de travail (Go)',
     storageHint: 'Fichiers, emoji et stickers d’un espace de travail, chaque fichier n’étant compté qu’une fois.',
     chatChars: 'Longueur des messages du chat (caractères)',
-    chatCharsHint: 'Le nombre maximal de caractères d’un message du chat nouveau ou modifié : de {{min}} à {{max}}. Les messages existants gardent leur texte. Un message plus long doit être raccourci pour être modifié.',
+    chatCharsHint: 'Le nombre maximal de caractères d’un message du chat, nouveau ou modifié : de {{min}} à {{max}}. Les messages existants gardent leur texte. Un message plus long doit être raccourci pour être modifié.',
     chatCharsInvalid: 'Saisissez une longueur de message du chat comprise entre {{min}} et {{max}}.',
     images: {
       title: 'Images externes',
@@ -564,8 +564,8 @@ export default {
       save: 'Enregistrer',
       tiers: {
         title: 'Limites des paliers',
-        descriptionCloud: 'Les limites et la mise en pause ne s’appliquent qu’aux e-mails envoyés par une route partagée : la route par défaut de l’instance ou Direct. Le relais ou l’API d’e-mail propre à un espace de travail n’en a aucune. Un nouvel espace de travail commence au palier Nouveau. Orbit le fait passer à Standard après 14 jours d’envoi sans pause, avec moins de 2 % de rebonds permanents et moins de 0,1 % de plaintes. L’envoi est mis en pause quand, sur au moins 100 destinataires en 7 jours, plus de 5 % rebondissent définitivement ou plus de 0,3 % se plaignent.',
-        description: 'Les limites et la mise en pause ne s’appliquent qu’aux e-mails envoyés par une route partagée : la route par défaut de l’instance ou Direct. Le relais ou l’API d’e-mail propre à un espace de travail n’en a aucune. Un nouvel espace de travail commence au palier Illimité : il n’a aucune limite d’envoi. Pour limiter un espace de travail, choisissez Nouveau, Standard ou Personnalisé dans Envoi par espace de travail. Un espace de travail au palier Nouveau passe à Standard après 14 jours d’envoi sans pause, avec moins de 2 % de rebonds permanents et moins de 0,1 % de plaintes. L’envoi est mis en pause quand, sur au moins 100 destinataires en 7 jours, plus de 5 % rebondissent définitivement ou plus de 0,3 % se plaignent.',
+        descriptionCloud: 'Les limites et la mise en pause ne s’appliquent qu’aux e-mails envoyés par une route partagée : la route par défaut de l’instance ou Direct. Le relais ou l’API d’e-mail propre à un espace de travail n’en a aucune. Un nouvel espace de travail commence au palier Nouveau. Orbit le fait passer à Standard après 14 jours d’envoi sans pause, avec moins de 2 % de rebonds permanents et moins de 0,1 % de plaintes. L’envoi est mis en pause quand, sur au moins 100 destinataires en 7 jours, plus de 5 % génèrent un rebond permanent ou plus de 0,3 % une plainte.',
+        description: 'Les limites et la mise en pause ne s’appliquent qu’aux e-mails envoyés par une route partagée : la route par défaut de l’instance ou Direct. Le relais ou l’API d’e-mail propre à un espace de travail n’en a aucune. Un nouvel espace de travail commence au palier Illimité : il n’a aucune limite d’envoi. Pour limiter un espace de travail, choisissez Nouveau, Standard ou Personnalisé dans Envoi par espace de travail. Un espace de travail au palier Nouveau passe à Standard après 14 jours d’envoi sans pause, avec moins de 2 % de rebonds permanents et moins de 0,1 % de plaintes. L’envoi est mis en pause quand, sur au moins 100 destinataires en 7 jours, plus de 5 % génèrent un rebond permanent ou plus de 0,3 % une plainte.',
         loading: 'Chargement des limites des paliers…',
         loadFailed: 'Impossible de charger les limites des paliers.',
         saved: 'Limites des paliers enregistrées',
@@ -587,7 +587,7 @@ export default {
         use: '{{hour}} cette heure-ci · {{day}} aujourd’hui',
         rates_one: '7 jours : {{count}} destinataire · {{bounced}} de rebonds · {{complained}} de plaintes',
         rates_other: '7 jours : {{count}} destinataires · {{bounced}} de rebonds · {{complained}} de plaintes',
-        pausedSince: 'En pause {{since}}.',
+        pausedSince: 'Mis en pause {{since}}.',
         pausedReason: 'En pause {{since}} : {{reason}}',
         setLimits: 'Définir les limites',
       },

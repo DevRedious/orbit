@@ -11,6 +11,7 @@ import { en as blockNoteEn, type Dictionary } from '@blocknote/core/locales'
 import { withCollaboration } from '@blocknote/core/yjs'
 import { BlockNoteViewRaw, useCreateBlockNote } from '@blocknote/react'
 import { setEditableInPlace } from '@orbit/editor/editable'
+import { isLanguage, type Language } from '@orbit/i18n/languages'
 import { commentMarks } from '@orbit/editor/commentMarks'
 import { CollabSession, type CollabProblem, type CollabState } from '@orbit/editor/collab/session'
 import { collabSocket, COLLAB_FRAGMENT } from '@orbit/editor/collab/target'
@@ -29,8 +30,8 @@ import * as Y from 'yjs'
 import { type DatabaseBlockRef, databaseBlocks, databaseCardKey, type DatabaseCardInfo } from '../../data/database-card'
 import { BLOCK_KINDS, blockKindOf, docsLinkPageId, type EditorCommand, type FormatState, INLINE_STYLES, type PageEditorStrings, parseCommand, rowCountText } from '../../data/page-editor'
 
-/** BlockNote's own strings (placeholders, menus) by UI language. */
-const BLOCKNOTE_DICTIONARIES: Record<string, Dictionary> = { en: blockNoteEn }
+/** BlockNote's own strings (placeholders, menus) by UI language: a new language fails tsc until it has its dictionary. */
+const BLOCKNOTE_DICTIONARIES: Record<Language, Dictionary> = { en: blockNoteEn }
 
 /** What a page card shows about the page it links to. */
 export interface PageCardInfo {
@@ -367,7 +368,7 @@ function Editor({ source, editable, theme, server, language, actions, editorRef 
   const rootRef = useRef<HTMLDivElement>(null)
   const options = {
     schema: pageEditorSchema,
-    dictionary: BLOCKNOTE_DICTIONARIES[language] ?? blockNoteEn,
+    dictionary: (isLanguage(language) ? BLOCKNOTE_DICTIONARIES[language] : undefined) ?? blockNoteEn,
     // Without the comment mark, y-prosemirror would drop the text of anchored comments for everyone.
     extensions: [commentMarks(), selectBlockExtension()],
     // the web's link policy: http(s), mailto and in-app page links; any other href is neither created nor opened

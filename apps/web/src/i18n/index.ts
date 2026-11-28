@@ -16,9 +16,19 @@ function storedLanguage(): Language | null {
   }
 }
 
+/** The language picked in Profile → Appearance, or `null` when Orbit follows the browser. */
+export function chosenLanguage(): Language | null {
+  return storedLanguage()
+}
+
+/** The first of the browser's preferred languages that Orbit has, else English: what Automatic uses. */
+export function automaticLanguage(): Language {
+  return matchLanguage(navigator.languages ?? [navigator.language]) ?? DEFAULT_LANGUAGE
+}
+
 /** The choice made in Profile → Appearance, then the browser's preferred languages, then English. */
 export function detectLanguage(): Language {
-  return storedLanguage() ?? matchLanguage(navigator.languages ?? [navigator.language]) ?? DEFAULT_LANGUAGE
+  return storedLanguage() ?? automaticLanguage()
 }
 
 /** Switches the UI and remembers the choice in this browser, like the appearance settings. */
@@ -29,6 +39,16 @@ export function setLanguage(language: Language) {
     // storage blocked: the choice lasts until the tab closes
   }
   void i18next.changeLanguage(language)
+}
+
+/** Forgets the choice: Orbit follows the browser's language again (Automatic). */
+export function followBrowserLanguage() {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // storage blocked: nothing was stored
+  }
+  void i18next.changeLanguage(automaticLanguage())
 }
 
 // Catalogs are bundled, so initialise synchronously: the first render already has its strings.

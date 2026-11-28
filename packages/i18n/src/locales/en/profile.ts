@@ -96,6 +96,7 @@ export default {
   appearance: {
     language: {
       title: 'Language',
+      automatic: 'Automatic ({{language}})',
       description: 'Choose the language Orbit uses in this browser.',
       /** Mobile: the same choice, on the phone. */
       deviceDescription: 'Choose the language Orbit uses on this device.',

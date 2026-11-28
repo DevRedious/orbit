@@ -35,6 +35,7 @@ import {
   useOrbitImports,
   useStartOrbitImport,
 } from '@/features/settings/api/orbitImports'
+import { writeClipboard } from '@/lib/clipboard'
 
 const ROOT = '/settings/import/orbit'
 const linkClass = 'text-primary underline underline-offset-2'
@@ -317,16 +318,18 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
   const [projects, setProjects] = useState<ReadonlySet<string>>(() => new Set(initial.project_ids))
   const [teamspaces, setTeamspaces] = useState<ReadonlySet<string>>(() => new Set(initial.teamspace_ids))
   const [privatePages, setPrivatePages] = useState(initial.include_private_pages)
+  const [customPages, setCustomPages] = useState(initial.include_custom_pages)
   const [channels, setChannels] = useState<ReadonlySet<string>>(() => new Set(initial.channel_ids))
   const start = useStartOrbitImport(workspaceId)
   const selection = {
     project_ids: full ? [...projects] : [],
     teamspace_ids: full ? [...teamspaces] : [],
     include_private_pages: privatePages,
+    include_custom_pages: full && customPages,
     channel_ids: [...channels],
   }
-  const empty = !selection.project_ids.length && !selection.teamspace_ids.length && !privatePages && !selection.channel_ids.length
-  const nothing = (full ? tree.projects.length + tree.teamspaces.length : 0) + tree.private_page_count + tree.channels.length === 0
+  const empty = !selection.project_ids.length && !selection.teamspace_ids.length && !privatePages && !selection.include_custom_pages && !selection.channel_ids.length
+  const nothing = (full ? tree.projects.length + tree.teamspaces.length + tree.custom_page_count : 0) + tree.private_page_count + tree.channels.length === 0
 
   return (
     <div className="flex flex-col">
@@ -365,6 +368,15 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
               {t('orbitImport.choose.privatePages')}
             </button>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(tree.private_page_count, 'pages')}</span>
+          </div>
+        ) : null}
+        {full && tree.custom_page_count > 0 ? (
+          <div className="flex h-8 items-center gap-2 rounded-md px-2 text-[0.8125rem] text-foreground transition-colors duration-150 ease-out hover:bg-sidebar-accent/50">
+            <Checkbox aria-label={t('orbitImport.choose.customPagesAria')} checked={customPages} onCheckedChange={setCustomPages} />
+            <button type="button" tabIndex={-1} className="min-w-0 flex-1 truncate text-left text-xs font-semibold" onClick={() => setCustomPages(!customPages)}>
+              {t('orbitImport.choose.customPages')}
+            </button>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(tree.custom_page_count, 'pages')}</span>
           </div>
         ) : null}
         {CHANNEL_GROUPS.map((group) => (
@@ -464,7 +476,7 @@ function ImportingStep({ workspaceId, item }: { workspaceId: string; item: Orbit
 }
 
 function copyImportLink() {
-  void navigator.clipboard.writeText(`${window.location.origin}${ROOT}`).then(
+  void writeClipboard(`${window.location.origin}${ROOT}`).then(
     () => toast(i18n.t('settings:orbitImport.result.linkCopied')),
     () => toast.error(i18n.t('settings:orbitImport.result.linkCopyFailed')),
   )
@@ -504,6 +516,7 @@ function ResultStep({ item }: { item: OrbitImport }) {
             <ImportStat label={t('orbitImport.result.channels')} value={report.created.channels ?? 0} />
             <ImportStat label={t('orbitImport.result.messages')} value={report.created.messages ?? 0} />
             <ImportStat label={t('orbitImport.result.files')} value={report.created.files ?? 0} />
+            {report.created.custom_pages ? <ImportStat label={t('orbitImport.result.customPages')} value={report.created.custom_pages} /> : null}
           </div>
         ) : null}
         {report && report.skipped_existing > 0 ? (

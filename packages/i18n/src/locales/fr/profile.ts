@@ -105,7 +105,7 @@ export default {
       customNamed: 'Personnalisé · {{name}}',
       customDescription: 'Vos propres couleurs pour toute l’application. Choisissez un préréglage ou les vôtres.',
       perApp: 'Par application',
-      perAppDescription: 'Des couleurs différentes pour les docs, le chat et les tâches. Au départ, celles de Notion, Slack et Linear.',
+      perAppDescription: 'Des couleurs différentes pour les docs, le chat, les tâches et le mail. Au départ, celles de Notion, Slack, Linear et Gmail.',
     },
     navStyle: {
       title: 'Style de navigation',
@@ -117,6 +117,7 @@ export default {
       docs: 'Docs',
       chat: 'Chat',
       tasks: 'Tâches',
+      mail: 'Mail',
     },
     perApp: {
       title: 'Couleurs par application',

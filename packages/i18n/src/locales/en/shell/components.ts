@@ -141,6 +141,9 @@ export default {
     showPassword: 'Show password',
     hidePassword: 'Hide password',
   },
+  tagInput: {
+    remove: 'Remove {{value}}',
+  },
   // src/lib
   image: 'Image',
   customTheme: {

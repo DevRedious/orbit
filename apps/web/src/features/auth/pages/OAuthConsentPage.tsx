@@ -14,6 +14,7 @@ import { createApiClient } from '@/api/client'
 import { oauthRequest, type OAuthConsent } from '@/features/auth/oauth'
 import { loginPath } from '@/features/auth/returnTo'
 import { LoadingText } from '@/components/ui/spinner'
+import { writeClipboard } from '@/lib/clipboard'
 
 // Anonymous consent sessions must not trigger the app-wide /login redirect.
 const consentClient = createApiClient()
@@ -22,13 +23,14 @@ const consentClient = createApiClient()
 type Pick = { selected: string[]; all: boolean }
 const NO_PICK: Pick = { selected: [], all: false }
 
-type Scope = 'tasks:write' | 'docs:read' | 'docs:write' | 'chat:read'
+type Scope = 'tasks:write' | 'docs:read' | 'docs:write' | 'chat:read' | 'mail:read' | 'mail:write'
 
 // Task read access comes with every grant, and chat has no write scope. Names and hints are `auth:oauthConsent.resources` keys.
-const RESOURCES: (Omit<ScopeResource<Scope>, 'name' | 'hint'> & { id: 'tasks' | 'docs' | 'chat' })[] = [
+const RESOURCES: (Omit<ScopeResource<Scope>, 'name' | 'hint'> & { id: 'tasks' | 'docs' | 'chat' | 'mail' })[] = [
   { id: 'tasks', write: 'tasks:write' },
   { id: 'docs', read: 'docs:read', write: 'docs:write' },
   { id: 'chat', read: 'chat:read' },
+  { id: 'mail', read: 'mail:read', write: 'mail:write' },
 ]
 
 export function OAuthConsentPage() {
@@ -71,7 +73,7 @@ export function OAuthConsentPage() {
   async function copyCallback() {
     if (!callback) return
     try {
-      await navigator.clipboard.writeText(callback.url)
+      await writeClipboard(callback.url)
       setCopyState('copied')
     } catch {
       setCopyState('failed')

@@ -40,6 +40,7 @@ const PERMISSION_KEYS = {
   'projects.manage': 'roles.permissionLabels.projects_manage',
   'views.manage_shared': 'roles.permissionLabels.views_manage_shared',
   'comments.moderate': 'roles.permissionLabels.comments_moderate',
+  'time.manage': 'roles.permissionLabels.time_manage',
   'chat.manage': 'roles.permissionLabels.chat_manage',
   'mail.manage': 'roles.permissionLabels.mail_manage',
   'storage.manage': 'roles.permissionLabels.storage_manage',

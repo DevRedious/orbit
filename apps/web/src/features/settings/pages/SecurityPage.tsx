@@ -34,6 +34,7 @@ import { relativeTime } from '@/lib/format'
 import { LoadingText } from '@/components/ui/spinner'
 import { i18n } from '@/i18n'
 import { problemMessage } from '@/i18n/problem'
+import { writeClipboard } from '@/lib/clipboard'
 
 const WEEK = 7 * 24 * 60 * 60_000
 
@@ -257,7 +258,7 @@ function CopyField({ label, copyLabel, value }: { label: string; copyLabel: stri
 
 async function copyText(t: SettingsT, text: string) {
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     toast(t('security.copied'))
   } catch {
     toast.error(t('security.copyFailed'))

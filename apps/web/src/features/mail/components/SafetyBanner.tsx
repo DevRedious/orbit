@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Danger, DocumentText, Global, ProfileCircle, ShieldCross } from 'reicon-react'
+import { Danger, DocumentText, ProfileCircle, ShieldCross } from 'reicon-react'
 import type { MailMessageView } from '@orbit/api/generated/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 
@@ -30,7 +30,7 @@ function Banner({
 
 /**
  * The warnings over a message (spec §8.3): failed authentication (DMARC), a sender that uses a member's name, a
- * message from outside that joined a conversation started inside, an external sender, and a message that could not
+ * message from outside that joined a conversation started inside, and a message that could not
  * be read in full.
  */
 export function SafetyBanner({ message }: { message: MailMessageView }) {
@@ -58,12 +58,6 @@ export function SafetyBanner({ message }: { message: MailMessageView }) {
     banners.push(
       <Banner key="joined" kind="joined" icon={Danger} title={t('safety.joined.title')}>
         {t('safety.joined.body')}
-      </Banner>,
-    )
-  } else if (message.from_external) {
-    banners.push(
-      <Banner key="external" kind="external" icon={Global} title={t('safety.external.title')}>
-        {domain ? t('safety.external.body', { domain }) : t('safety.external.bodyNoDomain')}
       </Banner>,
     )
   }

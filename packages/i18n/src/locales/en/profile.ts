@@ -102,7 +102,7 @@ export default {
       customNamed: 'Custom · {{name}}',
       customDescription: 'Your own colors for the whole app. Pick a preset or your own.',
       perApp: 'Per app',
-      perAppDescription: 'Different colors for docs, chat and tasks. Starts as Notion, Slack and Linear.',
+      perAppDescription: 'Different colors for docs, chat, tasks and mail. Starts as Notion, Slack, Linear and Gmail.',
     },
     navStyle: {
       title: 'Navigation style',
@@ -114,12 +114,13 @@ export default {
       docs: 'Docs',
       chat: 'Chat',
       tasks: 'Tasks',
+      mail: 'Mail',
     },
     perApp: {
       title: 'Per app colors',
       description: 'Pick the colors of each part of Orbit. Orbit uses your Light, System or Dark theme, as set above.',
       dialogTitle: '{{section}} colours',
-      // {{section}} is the lowercase name of the app part: docs, chat or tasks.
+      // {{section}} is the lowercase name of the app part: docs, chat, tasks or mail.
       dialogDescription: 'Colours of {{section}} pages. Orbit uses your Light, System or Dark theme. Only you see them.',
     },
     style: {

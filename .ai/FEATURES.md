@@ -8,7 +8,7 @@ Docs pages persist too (tree, content, trash, search; see Docs below).
 
 Chat persists too (channels, direct messages, threads, files, search; see Chat below).
 
-Mail persists too (receiving and a read-only web client: domains, mailboxes, threads, search; see Mail below). Sending mail is a follow-up milestone.
+Mail persists too (receiving, sending and a web client: domains, mailboxes, threads, search, compose; see Mail below).
 
 ## Global shell
 
@@ -33,7 +33,7 @@ Mail persists too (receiving and a read-only web client: domains, mailboxes, thr
 
 Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.tsx`, `components/TaskDetail.tsx`, `ProjectSettingsPage.tsx`.
 
-- Project rail: color square, project name, hover settings gear.
+- Project rail: color square (or the project's icon image, set in project settings → General), project name, hover settings gear. The icon (`PUT/DELETE/GET /projects/{id}/icon`, a 256 px square in the attachment blob store) also replaces the color dot in the sidebar, task rows, task detail, pickers and menus (`ProjectMark`, web and mobile).
 - Sidebar project order is per member (`project_positions`, migration 0099, `GET`/`PUT /project-order`): drag a project row or press Alt+Arrow on it (web), long-press → Move up / Move down (mobile drawer). Projects not placed yet follow by name; the API project list stays by name.
 - The task-list title is a project picker: All tasks or any project can be selected without opening the project rail.
 - List and Kanban layouts share filtering and sorting.
@@ -121,7 +121,7 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
   `orbit_import_links`): copies another Orbit workspace from its export archive, pulled with an export API token
   (`orbit.fetch` job: `/me`, `POST /exports` once, poll up to 24 h, download to storage, read the manifest and tree)
   or uploaded as a ZIP. `mode` comes from the token's scope or the manifest: `full` (owner/admin of the target;
-  teamspaces matched by name, projects with statuses and labels, tasks parents first via `import_task` with creator
+  teamspaces matched by name, the task field gallery (see Custom task fields), projects with statuses, labels and fields, tasks parents first via `import_task` with creator
   and assignees by email, attachments, comments, relations, teamspace pages, the exporter's private pages into the
   importer's private space, public channels matched by name, private channels, DMs) or `personal` (any non-guest;
   only private pages and private channels/DMs, `project_ids`/`teamspace_ids` refused; any import needs
@@ -176,6 +176,77 @@ Core files: server `repositories/tasks/milestones.rs`, `repositories/tasks/cycle
   done. There is no cycle close state and no "back to backlog" policy (bulk-clear the cycle instead).
 - Moving a task to another project keeps the milestone only when that project has one with the same name, and always
   clears the cycle. Recurrence keeps the milestone and estimate, not the cycle.
+
+### Custom task fields (#87)
+
+Core files: server `repositories/tasks/fields.rs`, `task_field_routes.rs` (migration `20261124132943`); shared
+`packages/api/src/taskFields.ts`; web `settings/pages/TaskFieldsPage.tsx`, `ProjectFieldsCard.tsx`,
+`TaskFieldProperties.tsx`, `TaskFieldForm.tsx`; mobile `components/tasks/TaskFields.tsx`.
+
+- The workspace has one field gallery (`task_fields`, Settings → Task fields, `/task-fields`). Kinds: text, number,
+  date (`YYYY-MM-DD`), select, multi_select, checkbox, url, time_tracking; names are unique without case; the kind
+  never changes. At most one time_tracking field per workspace (partial unique index; a second is a 422).
+  Every member but a guest creates fields; the creator, owners and admins (`workspace.update`) change and delete them.
+- A project shows a list of gallery fields in order (`project_task_fields`, project settings → Fields, `PUT
+  /projects/{id}/fields`, needs `projects.manage`). A value can be set only for a field that the task's project shows.
+- One JSON value per task and field (`task_field_values`), checked against the kind; `null`, empty text, `false` and
+  `[]` clear it. Values stay when a task moves to a project without the field or the field leaves the project; a
+  removed select option drops from values on read. Each change writes `task.field_changed` (activity: "changed X").
+- Views: every `TaskRecord` carries `field_values` (one batch query per list page). `display.custom_fields` (ids)
+  shows fields on rows and cards; `order_by: custom_field` + `display.order_field_id` sorts (no value last both ways;
+  select by option order; checkbox unchecked first ascending; cursor = has value, DB sort key, id). Filters:
+  `{ field: custom_field, field_id, operator, value }` with operators per kind (`task_filter::custom_operators`,
+  `less_than`/`greater_than` for numbers); the stored value counts even where the project does not show the field;
+  removed options and deleted fields count as no value. SQL compares the canonical `value_json` (option ids exact or
+  `LIKE '%"id"%'`, dates as quoted `"YYYY-MM-DD"`, numbers by `CAST … AS DOUBLE PRECISION`); only text extraction
+  branches per backend. Mobile: filters, values on list rows and the Display sheet (grouping, ordering incl. fields, shown fields;
+  `data/task-display.ts`, `components/tasks/DisplaySheet.tsx`).
+- Token API (`tasks:read`/`tasks:write`, `token_api/fields.rs`): gallery, project fields, task values. A project-limited
+  token lists the whole gallery (`project_count` counts only its projects) and may create fields, but renaming, option
+  changes and deletes need an all-projects token. MCP (`mcp/fields.rs`): `list_task_fields`, `get_task_field_values`,
+  `set_task_field_value`, `create_task_field`, `set_project_task_fields`; no field update/delete (they change values
+  in every project).
+- Mobile: values in task detail, Settings → Task fields (`settings/task-fields.tsx`), project settings Fields section.
+- Built-in properties (Settings → Task fields, "Built-in properties" card): owners and admins (`workspace.update`) turn
+  off milestone, cycle and estimate for the workspace (`PUT /workspaces/{id}/task-properties` `{ hidden }`, migration
+  `20261125120237`, column `workspaces.hidden_task_properties` JSON array, audit `workspace.task_properties_updated`;
+  `WorkspaceRecord.hidden_task_properties`, absent when empty). UI only: tasks keep their values and the API still
+  reads and writes them. Shared helper `packages/api/src/taskProperties.ts`. Off hides the property in task detail, the
+  new task dialog, row chips, Display options (shown property, grouping, ordering, milestone timeline), filter pickers,
+  context menu, command palette, board/list estimate totals, the timeline planning lane and the project settings
+  pages; saved display and filter state that names it reads as unset (`pageDisplay`, `shownFilter`; mobile
+  `shownViewState`). Mobile: the same card, task detail, new task, filters, ordering, project settings cards.
+- Workspace export / Orbit import: `workspace.json` has `task_fields` (gallery with option ids) and each project's
+  `fields` (ids in order); each task file has `field_values` (`{field_id, value}` as stored, removed options left
+  out); no format version bump (old archives import without fields). A personal export has none (no tasks). The
+  import (`orbit_import/fields.rs`, full mode with a project selected) brings the whole gallery before the projects:
+  linked field, else same name (no case) and kind (missing options appended, by name), else a new field, renamed
+  `Name (2)`… when another kind holds the name; at most 200 fields and 100 options, unknown kinds and malformed
+  entries skipped. Options map by name, so values keep their choice; fields append to a project's list; values go
+  through `checked_value` and are inserted per task (`ON CONFLICT DO NOTHING`, no activity rows).
+- Not yet: grouping by a field; timers.
+
+### Time tracking (#95)
+
+Core files: server `repositories/time_entries.rs`, the time_tracking kind in `repositories/tasks/fields.rs`; shared
+`packages/api/src/duration.ts`; web `TimeEntryDialog.tsx`, `TaskFieldProperties.tsx`, `timeLib.ts`; mobile
+`components/tasks/TimeTracking.tsx`, `data/time.ts`.
+
+- Time entries (`task_time_entries`) belong to one person: minutes (1 to 1440), a work day, a note, billable. Everyone
+  logs, edits and deletes their own; `time.manage` covers other members' time.
+- Time tracking is the workspace's time_tracking field: a project takes new entries (REST, app routes, MCP `log_time`,
+  `/spend` in the comment composer) only while it shows that field, else a 422 "Time tracking is off in this
+  project…". Listing, editing and deleting existing entries stay allowed. Imports skip the check.
+- The field stores no values: `field_values` carries `{field_id, value: <own minutes>}` for each task with entries
+  (one grouped query in `values_by_task`), also where the project does not show the field. Setting a value is refused;
+  filters and sorts leave it out (`custom_field_specs`). Clients show the total, "+Xh sub-issues" and Log time at the
+  field's place among the task's properties; `task.logTime` (Shift+T) and `/spend` work only while it is on (else
+  `/spend` posts as text). Time entry cards in the feed always show.
+- The Asana import adds the field (created as "Time tracking" or the existing one) to each project that gets entries;
+  the Orbit import maps a source time_tracking field to this workspace's one, whatever its name. The dev seed turns it
+  on in its project.
+- Migration `20261125131647_time_tracking_backfill` gives each workspace with logged time the field ("Logged time"
+  when the name is taken) and shows it in each project with logged time, for time logged before the field existed.
 
 ### Project workflows
 
@@ -632,7 +703,7 @@ MessageItem,MailHtmlFrame,SafetyBanner,MailSearch}.tsx`), settings in `features/
 Design: `docs/superpowers/specs/2026-10-23-mail-slice-1-design.md` (local file). Operator guide:
 `docs/operations.md#mail`.
 
-Slice 1 receives and reads mail; it does not send. Server (migration `20261111122204_mail`):
+Slice 1 receives and reads mail (migration `20261111122204_mail`); slice 2 sends it (see Slice 2 below). Server:
 
 - Provider intake (`mail_delivery.rs`, `mail_routes/{inbound,providers}.rs`, `crates/mail/src/inbound/`): PostShiba
   (recommended; signed JSON webhook, then the raw message from its API), Cloudflare, Postmark, Mailgun, Resend and SES post to `/api/v1/mail/inbound/{kind}/{id}`; instance and workspace providers
@@ -640,7 +711,7 @@ Slice 1 receives and reads mail; it does not send. Server (migration `2026111112
 - SMTP listener on port 2525 when `ORBIT_MAIL_ENABLED=true`, relay mode (default, trusts the relay's
   `Authentication-Results`) or direct mode (own SPF/DKIM/DMARC checks, STARTTLS, certificate reload every 60 s).
 - Domains per workspace, verified by `_orbit-verify` TXT (`mail.dns_check` every 10 min while pending, daily after);
-  verified → suspended (7-day grace) when the record goes. Root switch **Mail** in Admin → Inbound mail (`instance_settings.mail_enabled`, off by default): off hides
+  verified → suspended (7-day grace) when the record goes. Root switch **Mail** in Admin → Mail (`instance_settings.mail_enabled`, off by default): off hides
   the app, its menu items, shortcuts and settings (`useMailEnabled`, `MailGate`, from `/api/v1/auth/options`) and the
   workspace mail API answers `403 mail_disabled` (`Call::enter`); mail for existing domains still arrives.
 - Personal and shared mailboxes, aliases, `+tag`, catch-all, labels, bulk personal mailboxes.
@@ -651,7 +722,7 @@ Slice 1 receives and reads mail; it does not send. Server (migration `2026111112
 - Admin health card (listener, certificate, client IP, PTR) and a one-time `check-…@domain` test address.
   Failed messages list with Retry.
 
-Web client (`/mail`, sidebar entry with a **Beta** tag; read-only, no compose or reply yet):
+Web client (`/mail`, sidebar entry with a **Beta** tag):
 
 - Three panes: the folder rail (Inbox of all mailboxes, each mailbox with its unread count from `GET counts`, Starred,
   Archive, Spam, Trash, labels; with a mailbox open the folders are that mailbox's), a virtual thread list with cursor
@@ -661,7 +732,7 @@ Web client (`/mail`, sidebar entry with a **Beta** tag; read-only, no compose or
   selects, and a bulk bar archives, moves to spam or trash, restores, marks read or unread, stars and labels.
 - Opening a thread marks it read; only the newest message is expanded. HTML shows in a sandboxed iframe from a
   short-lived `view-url` (height from the frame's own `postMessage`, 80–20,000 px); plain text renders as text.
-- Banners: Failed authentication (DMARC fail), Lookalike name, Outside reply (`external`), External sender, plain
+- Banners: Failed authentication (DMARC fail), Lookalike name, Outside reply (`external`), plain
   text after a parse warning; In Spam (Not spam) and In Trash (Restore). The sender line shows the address and the
   DMARC-aligned domain.
 - Remote images stay off until **Load images** (offered on every HTML message whose sender has no preference, since
@@ -677,16 +748,50 @@ Web client (`/mail`, sidebar entry with a **Beta** tag; read-only, no compose or
 - Empty states fill the pane: **Set up mail** for managers without a mailbox, "Ask an admin for a mailbox" for
   members, and one text for each empty folder, label, Starred and search.
 
+Slice 2 sends mail (migration `20261115110945_mail_send`; design `docs/superpowers/specs/2026-11-14-mail-slice-2-send-design.md`,
+local file; operator guide `docs/operations.md#mail`, section Sending). Server:
+
+- `crates/mail`: MIME build (`compose.rs`, `mail-builder`), DKIM signing (`sign.rs`; keys in `dkim.rs`), DSN and provider event parsing
+  (`events.rs`), route adapters: direct MX delivery, SMTP relay, PostShiba, Postmark, Resend (SMTP), Mailgun, SES,
+  Cloudflare (HTTP; Beta). Sending routes (`mail_send_routes`, instance and workspace, secrets sealed), a route per
+  domain, **Send test**, SSRF checks (resolve, classify, connect to the checked IP).
+- Drafts, send with undo delay (0 to 30 s) and scheduled send held on the server (`mail_outbound`, job `mail.send`),
+  at-least-once delivery with the retry steps 1 m to 24 h over 5 days ("Delayed" after 4 h), `bounce_kind` for each
+  recipient, Sent folder, threading, contacts, signatures and snippets.
+- DKIM per domain: first key active when its TXT matches, rotation with a 7-day retiring period. Send readiness
+  (verified domain, live MX, active DKIM, a route).
+- Bounces: VERP `bounce+<token>@domain` for direct and smtp (reserved `bounce` local part), DSN parsing, provider
+  events at `/api/v1/mail/events/{kind}/{route_id}` (HMAC, Svix, SNS, Basic auth, Cloudflare queue Worker),
+  suppression list (hard bounces that mean a bad address, complaints), retried recipients ignore old events.
+- Limits: tiers `new`, `standard`, `custom` (Cloud starts at `new`), daily promotion, pause on bounce or complaint
+  rate, resume by the root user, tier defaults in Admin. Large files as links (`/mail/f/{token}`, content origin,
+  expiry, revoke, rate limit). Vacation reply (RFC 3834 rules). `mail.purge` also clears cancelled sends, expired
+  links, vacation records and delivery rows after 90 days.
+
+Web: the composer (inline reply, floating windows with a dock, full screen; BlockNote body, inline images, Cc/Bcc,
+send-as, size and suppression warnings, Send as a link), Drafts, Scheduled and Outbox folders, delivery status for each
+recipient with Retry, undo toast, vacation reply, signatures, undo delay in **Settings → Mail → Mail preferences**, incoming
+providers and outgoing routes in one Providers card (**Add provider** → Incoming / Outgoing) in **Settings → Mail → Providers** and Admin → Mail (**Set as default** on a route), suppressions and tier limits in **Settings → Mail → Sending**, Admin → Limits → Email (tier limits,
+sending by workspace with Resume). Admin → Limits has its own sidebar menu (Workspaces, Email). Shortcuts (listed in the shortcut help, from `shortcuts/commands.ts`): `c`, `r`, `a`, `f`,
+`⌘Enter` send, `⌘⇧Enter` send and archive, `⌘⇧E` pop out, `Esc` minimize, global "New email" in ⌘K.
+
 Not done yet (mail stays **Beta** until slices 1 to 5 are done):
 
-- Checked only by automated tests: no real mail from Gmail or Outlook in direct or relay mode, no real PostShiba,
-  Cloudflare, Postmark, Mailgun, Resend or SES account, no click-through of the UI, no `docker build`.
+- Checked only by automated tests: no real mail from Gmail or Outlook in direct, relay or any provider route, no real
+  PostShiba, Cloudflare, Postmark, Mailgun, Resend or SES account (sending or events), no `docker build`, and no
+  click-through of the UI in a browser (the composer, the lists and the settings were not walked through).
+- PostShiba sends through SMTP: its HTTP inject is not used (it may run a template engine over the message).
+  Postmark and Resend raw pass-through (tracking headers) is not verified. Cloudflare Email Sending is Beta.
 - Mobile has no mail screens: the mail app, its settings, the Mail badge and the PDF preview are web only.
+- Known limits: forwarded files cannot be sent as links (a forward over the route limit cannot be sent); a Bcc
+  recipient who replies counts as external; a Bcc-only message shows no recipients in Sent; a late DSN after a Retry
+  is ignored (the retried recipient stays `delivered`); the SES and Mailgun sandbox refusals of an unverified
+  recipient defer instead of bouncing; a draft opened in two tabs keeps only the last save; reload loses the
+  restore after an undo.
 - The Resend download host is not pinned (Resend's docs do not name it); the fetch must be `https`, public and
   without redirects.
 - Rejected deliveries for domains that no workspace has are stored but not listed (Admin has no such list).
-- Next slices: 2 send (compose, reply, forward, DKIM signing, sending through a provider's SMTP, send queue,
-  bounces), 3 spam and safety, 4 client access (IMAP server, SMTP submission, app passwords), 5 migration (import
+- Next slices: 3 spam and safety, 4 client access (IMAP server, SMTP submission, app passwords), 5 migration (import
   from Google Workspace and Fastmail), 6 team inbox, 7 rules and admin.
 
 ## Chat
@@ -785,9 +890,9 @@ turns its routes, navigation and shortcuts off.
   shows "Sent to …" (web toast, mobile note) instead of the link dialog, and without SMTP the three items are disabled
   with "Needs a mail server on Orbit Cloud" (mobile `adminActionBlocked`).
 - Orbit Cloud always needs a mail server (`repositories/instance_settings.rs`): `DELETE /api/v1/admin/settings/smtp`
-  answers 409 `smtp_required` and Admin → Email hides Remove (web and mobile; saving a replacement works), and
+  answers 409 `smtp_required` and Admin → System email hides Remove (web and mobile; saving a replacement works), and
   opening registration needs SMTP even with a sign-in provider (409 `email_not_configured`). While Cloud has no mail
-  server (right after setup), installation admins see a red banner linking to Admin → Email (web `MailServerBanner`
+  server (right after setup), installation admins see a red banner linking to Admin → System email (web `MailServerBanner`
   above the top bar, mobile above the dock; computed from `billing_enabled` and `email_enabled` in `/api/v1/auth/options`),
   and the server logs one `warn!` at startup. Self-hosted servers keep "SMTP or provider" and can remove SMTP.
 - Account → Profile → Delete account (`DELETE /api/v1/auth/me`, typed email + password or fresh sign-in) anonymizes the

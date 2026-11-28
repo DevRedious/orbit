@@ -9,8 +9,6 @@ export default {
     mail: 'Mail',
     settings: 'Settings',
     admin: 'Admin',
-    // The tag beside an area that is still in testing.
-    beta: 'Beta',
     navigation: 'Navigation',
     mobileNavigation: 'Mobile navigation',
     // The name of a link with something unread: "Chat, 3 unread".
@@ -36,6 +34,14 @@ export default {
     newProject: 'New project',
     privateProject: '{{name}}, private',
     favoriteViews: 'Favorite views',
+    // The section of the workspace's custom pages.
+    pages: 'Pages',
+    pullRequests: 'Pull requests',
+    pullRequestsOf: '{{name}} pull requests',
+    // Back row title inside Admin → Limits.
+    limits: 'Limits',
+    // A newer Orbit release is out (self-hosted installation admins).
+    updateTo: 'Update to v{{version}}',
     backToMainMenu: 'Back to the main menu',
     expand: 'Expand sidebar',
     collapse: 'Collapse sidebar',
@@ -89,7 +95,7 @@ export default {
   },
   mailServer: {
     missing: 'Orbit Cloud has no mail server. Email change, invitations by email, password reset and sign-up do not work.',
-    setIt: 'Set it in Admin → Email',
+    setIt: 'Set it in Admin → System email',
   },
   newVersion: {
     available: 'New version available',

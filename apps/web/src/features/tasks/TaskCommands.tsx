@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import type { BulkItem, LabelRecord } from '@orbit/api/generated/types.gen'
+import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { ProjectLock } from '@/features/tasks/components/ProjectLock'
-import { ColorDot } from '@/components/common/ColorDot'
+import { ProjectMark } from '@/components/common/ProjectMark'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import type { Cycle, Task, TaskStatusDef } from '@/features/tasks/api/models'
@@ -26,6 +27,7 @@ import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { taskPath } from '@/lib/taskLinks'
 import { focusTaskRow, focusedTaskId, useTaskTarget } from '@/shortcuts/taskTarget'
 import { useCommand } from '@/shortcuts/useCommand'
+import { writeClipboard } from '@/lib/clipboard'
 
 type TaskField = 'status' | 'priority' | 'assignee' | 'labels' | 'dueDate' | 'project' | 'milestone' | 'cycle' | 'estimate'
 
@@ -83,16 +85,17 @@ export function TaskCommands({ tasks, users, labels, statuses, groupContext, cur
   const oneProject = () => available() && sharedProjectId(targets()) !== null
   // one task only: these have no form for several tasks
   const single = () => targets().length === 1
-  const copy = (text: string, done: string) => void navigator.clipboard.writeText(text).then(() => toast(done), () => toast.error(t('copyFailed')))
+  const copy = (text: string, done: string) => void writeClipboard(text).then(() => toast(done), () => toast.error(t('copyFailed')))
 
   useCommand('task.setStatus', open('status'), { available })
   useCommand('task.setPriority', open('priority'), { available })
   useCommand('task.setAssignee', open('assignee'), { available })
   useCommand('task.setLabels', open('labels'), { available })
   useCommand('task.setDueDate', open('dueDate'), { available })
-  useCommand('task.setMilestone', open('milestone'), { available: oneProject })
-  useCommand('task.setCycle', open('cycle'), { available: oneProject })
-  useCommand('task.setEstimate', open('estimate'), { available })
+  // a built-in property the workspace hides (Settings, Task fields) has no command
+  useCommand('task.setMilestone', showsTaskProperty(workspace, 'milestone') ? open('milestone') : null, { available: oneProject })
+  useCommand('task.setCycle', showsTaskProperty(workspace, 'cycle') ? open('cycle') : null, { available: oneProject })
+  useCommand('task.setEstimate', showsTaskProperty(workspace, 'estimate') ? open('estimate') : null, { available })
   useCommand('task.moveToProject', open('project'), { available: () => available() && projects.length > 1 })
   useCommand('task.assignMe', () => mutate(assignUpdates(targets(), currentUserId)), { available })
   useCommand('task.copyId', () => copy(targets()[0].identifier, t('menu.copiedId')), { available: single })
@@ -215,7 +218,7 @@ export function TaskCommands({ tasks, users, labels, statuses, groupContext, cur
               moveToProject(menuTasks, project)
               close()
             }}>
-              <ColorDot color={project.color} className="size-2" />
+              <ProjectMark project={project} className="size-2" />
               <span className="flex-1 truncate">{project.name}</span>
               <ProjectLock project={project} />
               <span className="text-xs text-muted-foreground tabular-nums">{project.key}</span>

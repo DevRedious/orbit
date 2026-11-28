@@ -21,6 +21,9 @@ dev:
     fi
     api_port="${ORBIT_DEV_API_PORT:-8080}"
     web_port="${ORBIT_DEV_WEB_PORT:-8888}"
+    # The address the web server listens on; `0.0.0.0` opens it to the local network. The API stays on
+    # 127.0.0.1 (Orbit refuses another address in development); the web server proxies it.
+    dev_host="${ORBIT_DEV_HOST:-127.0.0.1}"
     server_pid=""
     web_pid=""
     cleanup() {
@@ -35,7 +38,7 @@ dev:
     trap 'exit 0' INT TERM
     ORBIT_DEV_API_PORT="${api_port}" ORBIT_DEV_WEB_PORT="${web_port}" scripts/dev-server-watch.sh &
     server_pid=$!
-    (cd apps/web && VITE_API_PROXY="http://127.0.0.1:${api_port}" bun run dev -- --host 127.0.0.1 --port "${web_port}" --strictPort) &
+    (cd apps/web && VITE_API_PROXY="http://127.0.0.1:${api_port}" bun run dev -- --host "${dev_host}" --port "${web_port}" --strictPort) &
     web_pid=$!
     wait -n "$server_pid" "$web_pid"
 
@@ -149,14 +152,13 @@ e2e:
 build:
     #!/usr/bin/env bash
     set -euo pipefail
-    revision=$(git rev-parse HEAD)
-    (cd apps/web && ORBIT_BUILD_REVISION="$revision" bun run build)
-    ORBIT_BUILD_REVISION="$revision" cargo build --release --workspace
+    (cd apps/web && bun run build)
+    cargo build --release --workspace
 
 # Print the Orbit version, or set a new one: `just version 0.2.0`.
 version *new:
     bash scripts/version.sh {{ new }}
 
 release-image tag=("orbit:" + `bash scripts/version.sh`):
-    docker build --build-arg ORBIT_BUILD_REVISION="$(git rev-parse HEAD)" -t "{{ tag }}" .
+    docker build -t "{{ tag }}" .
     docker run --rm "{{ tag }}" --help

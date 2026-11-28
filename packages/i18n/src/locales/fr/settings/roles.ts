@@ -45,6 +45,7 @@ export default {
       projects_manage: 'Gérer les paramètres, les membres, les statuts et les étiquettes des projets',
       views_manage_shared: 'Gérer les vues partagées',
       comments_moderate: 'Modérer les commentaires',
+      time_manage: 'Gérer les saisies de temps',
       chat_manage: 'Gérer le Chat',
       mail_manage: 'Gérer Mail',
       storage_manage: 'Gérer le stockage des fichiers',

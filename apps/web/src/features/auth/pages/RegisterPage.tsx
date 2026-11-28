@@ -21,7 +21,8 @@ function RequestRegistration() {
   const [email, setEmail] = useState('')
   if (mutation.isSuccess) return <AuthMessage title={t('checkEmail')} detail={t('register.sentDetail', { detail: acceptedDetail(mutation.data.detail) })} />
   // A provider can create the account without a mail server, so email sign-up may be off while providers are on.
-  const providers = options.data?.provider_registration_open ? options.data.providers : []
+  // OpenID Connect can create accounts also when registration is closed (Admin → Sign-in providers).
+  const providers = options.data?.provider_registration_open ? options.data.providers : options.data?.oidc_provision ? ['oidc' as const] : []
   if (options.data && !options.data.registration_open && providers.length === 0) {
     return <AuthMessage title={t('register.closedTitle')} detail={t('register.closedDetail')} />
   }

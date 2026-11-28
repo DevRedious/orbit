@@ -157,6 +157,7 @@ export default {
       tasks: { name: 'Tâches', hint: 'Dans les projets sélectionnés' },
       docs: { name: 'Docs', hint: 'Y compris les docs privés' },
       chat: { name: 'Chat', hint: 'Y compris les salons privés et les messages privés' },
+      mail: { name: 'Mail', hint: 'Vos boîtes mail et vos brouillons. L’accès Écriture inclut l’envoi d’e-mails.' },
     },
     completeTitle: 'Terminer l’association',
     deniedTitle: 'Association refusée',

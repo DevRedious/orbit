@@ -21,6 +21,7 @@ use crate::{Database, Problem, RateLimitConfig};
 use rate_limit::RateLimiter;
 
 pub use limits::{HttpLimits, LargeUpload};
+pub use rate_limit::rate_limit_ip;
 pub use request_id::RequestId;
 pub use security::{ClientIp, OriginPolicy, RequestTransport, bearer_token};
 
@@ -28,7 +29,7 @@ pub use security::{ClientIp, OriginPolicy, RequestTransport, bearer_token};
 /// `http request failed` log line. The client never sees it: it gets only the request ID.
 #[derive(Clone, Debug)]
 pub struct ErrorCause(pub String);
-use security::{add_security_headers, inspect_request, strip_forwarding_headers};
+use security::{CspSources, add_security_headers, inspect_request, strip_forwarding_headers};
 
 /// Applies Orbit's request identity, proxy, origin, limit, and response policy.
 #[derive(Clone, Debug)]
@@ -36,7 +37,7 @@ pub struct HttpPlatformLayer {
     origin_policy: OriginPolicy,
     limits: HttpLimits,
     contract_id: Option<String>,
-    csp_script_hash: Option<String>,
+    csp: CspSources,
     rate_limiter: RateLimiter,
     secure_transport_required: bool,
 }
@@ -48,7 +49,7 @@ impl HttpPlatformLayer {
             origin_policy,
             limits: HttpLimits::default(),
             contract_id: None,
-            csp_script_hash: None,
+            csp: CspSources::default(),
             rate_limiter: RateLimiter::default(),
             secure_transport_required: false,
         }
@@ -68,7 +69,14 @@ impl HttpPlatformLayer {
 
     #[must_use]
     pub fn with_csp_script_hash(mut self, hash: impl Into<String>) -> Self {
-        self.csp_script_hash = Some(hash.into());
+        self.csp.script_hash = Some(hash.into());
+        self
+    }
+
+    /// Lets the app frame pages of `origin` (the mail view documents' own origin, when they have one).
+    #[must_use]
+    pub fn with_csp_frame_source(mut self, origin: impl Into<String>) -> Self {
+        self.csp.frame_sources.push(origin.into());
         self
     }
 
@@ -100,6 +108,9 @@ impl HttpPlatformLayer {
     }
 }
 
+/// HTTP-01 challenge answers: the only path served without HTTPS in production.
+const ACME_CHALLENGE_PREFIX: &str = "/.well-known/acme-challenge/";
+
 impl<S> Layer<S> for HttpPlatformLayer {
     type Service = HttpPlatformService<S>;
 
@@ -109,7 +120,7 @@ impl<S> Layer<S> for HttpPlatformLayer {
             origin_policy: self.origin_policy.clone(),
             limits: self.limits,
             contract_id: self.contract_id.clone(),
-            csp_script_hash: self.csp_script_hash.clone(),
+            csp: self.csp.clone(),
             rate_limiter: self.rate_limiter.clone(),
             secure_transport_required: self.secure_transport_required,
             readiness: InnerReadiness::Checking,
@@ -130,7 +141,7 @@ pub struct HttpPlatformService<S> {
     origin_policy: OriginPolicy,
     limits: HttpLimits,
     contract_id: Option<String>,
-    csp_script_hash: Option<String>,
+    csp: CspSources,
     rate_limiter: RateLimiter,
     secure_transport_required: bool,
     readiness: InnerReadiness,
@@ -143,7 +154,7 @@ impl<S: Clone> Clone for HttpPlatformService<S> {
             origin_policy: self.origin_policy.clone(),
             limits: self.limits,
             contract_id: self.contract_id.clone(),
-            csp_script_hash: self.csp_script_hash.clone(),
+            csp: self.csp.clone(),
             rate_limiter: self.rate_limiter.clone(),
             secure_transport_required: self.secure_transport_required,
             readiness: InnerReadiness::Checking,
@@ -185,7 +196,7 @@ where
         let policy = self.origin_policy.clone();
         let limits = self.limits;
         let contract_id = self.contract_id.clone();
-        let csp_script_hash = self.csp_script_hash.clone();
+        let csp = self.csp.clone();
         let rate_limiter = self.rate_limiter.clone();
         let secure_transport_required = self.secure_transport_required;
 
@@ -210,12 +221,16 @@ where
                         ),
                         &request_id,
                         false,
-                        csp_script_hash.as_deref(),
+                        &csp,
                     ));
                 }
             };
 
-            if secure_transport_required && !transport.is_secure() {
+            // The ACME CA fetches HTTP-01 challenges over plain HTTP (RFC 8555 §8.3).
+            if secure_transport_required
+                && !transport.is_secure()
+                && !request.uri().path().starts_with(ACME_CHALLENGE_PREFIX)
+            {
                 return Ok(finish_response(
                     problem_response(
                         StatusCode::BAD_REQUEST,
@@ -227,7 +242,7 @@ where
                     ),
                     &request_id,
                     false,
-                    csp_script_hash.as_deref(),
+                    &csp,
                 ));
             }
 
@@ -243,7 +258,7 @@ where
                     ),
                     &request_id,
                     transport.is_secure(),
-                    csp_script_hash.as_deref(),
+                    &csp,
                 ));
             }
 
@@ -264,7 +279,7 @@ where
                     ),
                     &request_id,
                     transport.is_secure(),
-                    csp_script_hash.as_deref(),
+                    &csp,
                 ));
             }
 
@@ -295,7 +310,7 @@ where
                         response,
                         &request_id,
                         transport.is_secure(),
-                        csp_script_hash.as_deref(),
+                        &csp,
                     ));
                 }
             };
@@ -305,7 +320,7 @@ where
                     too_large_response(&request_id, request.uri().path()),
                     &request_id,
                     transport.is_secure(),
-                    csp_script_hash.as_deref(),
+                    &csp,
                 ));
             }
 
@@ -319,7 +334,7 @@ where
                     Problem::internal(request_id.as_str(), request.uri().path()).into_response(),
                     &request_id,
                     transport.is_secure(),
-                    csp_script_hash.as_deref(),
+                    &csp,
                 ));
             }
 
@@ -374,7 +389,7 @@ where
                             ),
                             &request_id,
                             transport.is_secure(),
-                            csp_script_hash.as_deref(),
+                            &csp,
                         ));
                     }
                 },
@@ -394,7 +409,7 @@ where
                         Problem::internal(request_id.as_str(), &instance).into_response(),
                         &request_id,
                         transport.is_secure(),
-                        csp_script_hash.as_deref(),
+                        &csp,
                     ));
                 }
             };
@@ -440,7 +455,7 @@ where
                 response,
                 &request_id,
                 transport.is_secure(),
-                csp_script_hash.as_deref(),
+                &csp,
             ))
         })
     }
@@ -503,14 +518,20 @@ fn finish_response(
     mut response: AxumResponse,
     request_id: &RequestId,
     secure: bool,
-    csp_script_hash: Option<&str>,
+    csp: &CspSources,
 ) -> AxumResponse {
     let request_id = HeaderValue::from_str(request_id.as_str())
         .expect("validated request IDs are valid header values");
     response
         .headers_mut()
         .insert(HeaderName::from_static("x-request-id"), request_id);
-    add_security_headers(response.headers_mut(), secure, csp_script_hash);
+    let custom = response.extensions_mut().remove::<crate::CspFrameSources>();
+    add_security_headers(
+        response.headers_mut(),
+        secure,
+        csp,
+        custom.as_ref().map_or(&[], |sources| sources.0.as_slice()),
+    );
     response
 }
 

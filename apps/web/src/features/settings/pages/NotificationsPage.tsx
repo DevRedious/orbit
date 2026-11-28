@@ -35,6 +35,7 @@ const PREFERENCES: { field: keyof NotificationPrefs; chat?: true }[] = [
   { field: 'channel_messages', chat: true },
   { field: 'task_assigned' },
   { field: 'mentions' },
+  { field: 'github' },
 ]
 
 /** Whether this browser gets notifications, with the button that changes it. */
@@ -150,7 +151,7 @@ function Preferences() {
             <span className="text-sm font-medium text-foreground">{label}</span>
             <Switch
               aria-label={label}
-              checked={current[field]}
+              checked={current[field] ?? true}
               onCheckedChange={(checked: boolean) =>
                 save.mutate({ ...current, [field]: checked }, { onError: () => toast.error(t('notifications.saveFailed')) })
               }

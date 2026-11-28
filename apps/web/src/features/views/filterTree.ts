@@ -1,5 +1,5 @@
 import { i18n } from '@/i18n'
-import { FIELD_META, MAX_FILTER_CONDITIONS, isCompleteCondition } from './filterFields'
+import { MAX_FILTER_CONDITIONS, isCompleteCondition } from './filterFields'
 import { countConditions, isGroup, type Condition, type FilterGroup, type FilterNode } from './viewState'
 
 export { MAX_FILTER_CONDITIONS }
@@ -88,7 +88,7 @@ export function firstLocalIssue(root: FilterGroup): FilterIssue | null {
       } else if (!isCompleteCondition(child)) {
         return {
           path: `${toIssuePath(childPath)}.value`,
-          message: FIELD_META[child.field].kind === 'text' ? i18n.t('views:filter.enterText') : i18n.t('views:filter.chooseValue'),
+          message: child.operator === 'contains' ? i18n.t('views:filter.enterText') : child.field === 'custom_field' && !child.field_id ? i18n.t('views:filter.chooseField') : i18n.t('views:filter.chooseValue'),
         }
       }
     }

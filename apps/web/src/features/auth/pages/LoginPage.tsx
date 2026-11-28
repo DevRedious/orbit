@@ -62,7 +62,7 @@ export function LoginPage() {
         {t('login.passkey')}
       </Button> : null}
       <ProviderButtons providers={options.data?.providers ?? []} returnTo={params.get('return_to')} disabled={mutation.isPending || passkey.isPending} />
-    </>} footer={options.data?.registration_open || options.data?.provider_registration_open ? <Trans t={t} i18nKey="login.newToOrbit" components={{ link: <Link to="/register" className="font-medium text-foreground" /> }} /> : undefined}>
+    </>} footer={options.data?.registration_open || options.data?.provider_registration_open || options.data?.oidc_provision ? <Trans t={t} i18nKey="login.newToOrbit" components={{ link: <Link to="/register" className="font-medium text-foreground" /> }} /> : undefined}>
       <AuthInput label={t('fields.email')} type="email" value={email} onChange={setEmail} />
       <AuthInput label={t('fields.password')} type="password" value={password} onChange={setPassword} />
       <Link to="/recovery" className="justify-self-end text-[0.8125rem] text-muted-foreground hover:text-foreground">{t('login.forgotPassword')}</Link>

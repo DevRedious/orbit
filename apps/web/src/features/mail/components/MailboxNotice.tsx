@@ -17,7 +17,7 @@ export function MailboxNotice({ mailboxes, canManage }: { mailboxes: MailMeMailb
   const [first] = suspended
   const one = suspended.length === 1
   return (
-    <Alert data-slot="mailbox-notice" className="m-3 w-auto">
+    <Alert data-slot="mailbox-notice">
       <PauseCircle />
       <AlertTitle>{one ? t('notice.suspendedOne', { name: first.name }) : t('notice.suspendedSeveral', { count: suspended.length })}</AlertTitle>
       <AlertDescription>

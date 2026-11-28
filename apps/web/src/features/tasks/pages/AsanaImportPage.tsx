@@ -447,6 +447,8 @@ function ResultStep({ workspaceId, item }: { workspaceId: string; item: AsanaImp
       notes.push(t('import.asana.notes.unmatchedAssignees', { count: report.unmatched_assignees }))
     if (report.missing_files > 0) notes.push(t('import.asana.notes.missingFiles', { count: report.missing_files }))
     if (report.skipped_subtasks > 0) notes.push(t('import.asana.notes.skippedSubtasks', { count: report.skipped_subtasks }))
+    if (report.time_entries_imported > 0) notes.push(t('import.asana.notes.timeEntriesImported', { count: report.time_entries_imported }))
+    if (report.skipped_time_entries > 0) notes.push(t('import.asana.notes.skippedTimeEntries', { count: report.skipped_time_entries }))
   }
   return (
     <>

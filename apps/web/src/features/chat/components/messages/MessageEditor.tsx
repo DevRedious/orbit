@@ -3,7 +3,8 @@ import { Trans, useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
-import { MESSAGE_MAX_LENGTH, type Message } from '../../api/types'
+import { useMessageMaxLength } from '../../api/queries'
+import type { Message } from '../../api/types'
 import { replaceEmoticons } from '../../lib/emoticons'
 import { decodeMentions, encodeMentions } from '../../lib/mentionTokens'
 import { useAutosize } from '../composer/useAutosize'
@@ -27,7 +28,8 @@ export function MessageEditor({ message }: { message: Message }) {
 
   const typed = encodeMentions(text.trim(), people.members, people.channels)
   const body = encodeMentions(replaceEmoticons(text.trim()), people.members, people.channels)
-  const tooLong = body.length > MESSAGE_MAX_LENGTH
+  const maxLength = useMessageMaxLength()
+  const tooLong = body.length > maxLength
   const canSave = !tooLong && (body !== '' || message.attachments.length > 0)
 
   function save() {
@@ -70,7 +72,7 @@ export function MessageEditor({ message }: { message: Message }) {
           {t('messages.editor.cancel')}
         </Button>
         {tooLong ? (
-          <span className="text-destructive">{t('messages.editor.overLimit', { count: body.length - MESSAGE_MAX_LENGTH })}</span>
+          <span className="text-destructive">{t('messages.editor.overLimit', { count: body.length - maxLength })}</span>
         ) : (
           <span className="max-[899px]:hidden">
             <Trans t={t} i18nKey="messages.editor.hint" components={{ enter: <Kbd>Enter</Kbd>, esc: <Kbd>Esc</Kbd> }} />

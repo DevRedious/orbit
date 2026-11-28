@@ -34,7 +34,7 @@ export function NewChannelDialog({ open, onOpenChange, defaultCategoryId, defaul
   const { t } = useTranslation('chat')
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-y-auto sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('dialogs.newChannel.title')}</DialogTitle>
           <DialogDescription>{t('dialogs.newChannel.description')}</DialogDescription>

@@ -156,6 +156,7 @@ export default {
       tasks: { name: 'Tasks', hint: 'In the selected projects' },
       docs: { name: 'Docs', hint: 'Including private docs' },
       chat: { name: 'Chat', hint: 'Including private channels and direct messages' },
+      mail: { name: 'Mail', hint: 'Your mailboxes and drafts. Write includes sending mail.' },
     },
     completeTitle: 'Complete the connection',
     deniedTitle: 'Connection denied',

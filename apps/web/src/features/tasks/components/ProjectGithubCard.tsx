@@ -86,6 +86,7 @@ function GithubCardContent({ settings, workspaceId, save, remove, onPendingChang
         <p className="text-sm text-muted-foreground"><Trans t={t} i18nKey="github.setUpApp" components={{ settingsLink: <Link className="text-primary underline" to={`/settings/github?workspace=${workspaceId}`} /> }} /></p>
       ) : (
         <>
+          {settings.needs_recreate ? <p role="alert" className="text-sm text-muted-foreground"><Trans t={t} i18nKey="github.needsRecreate" components={{ settingsLink: <Link className="text-primary underline" to={`/settings/github?workspace=${workspaceId}`} /> }} /></p> : null}
           {settings.repositories.length === 0 ? <p className="text-sm text-muted-foreground"><Trans t={t} i18nKey="github.installApp" components={{ settingsLink: <Link className="text-primary underline" to={`/settings/github?workspace=${workspaceId}`} /> }} /></p> : null}
           {settings.can_manage ? <>
             <div className="grid gap-1.5">

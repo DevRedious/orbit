@@ -7,10 +7,11 @@ import docs from './docs'
 import errors from './errors'
 import mail from './mail'
 import profile from './profile'
+import pulls from './pulls'
 import settings from './settings'
 import shell from './shell'
 import tasks from './tasks'
 import views from './views'
 import workspaces from './workspaces'
 
-export const fr = { common, errors, shell, auth, profile, admin, tasks, views, settings, docs, database, chat, workspaces, mail } as const
+export const fr = { common, errors, shell, auth, profile, admin, tasks, views, settings, docs, database, chat, workspaces, mail, pulls } as const

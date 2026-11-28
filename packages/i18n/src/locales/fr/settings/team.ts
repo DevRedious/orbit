@@ -114,7 +114,7 @@ export default {
     },
     kinds: {
       access: {
-        label: 'Tâches, Docs et Chat',
+        label: 'Tâches, Docs, Chat et Mail',
         description: 'Pour les scripts, les bots et les clients IA.',
       },
       workspaceExport: {
@@ -139,7 +139,9 @@ export default {
       docs: 'Docs',
       docsHint: 'Y compris vos documents privés',
       chat: 'Chat',
-      chatHint: 'Y compris vos salons privés et messages privés. MCP uniquement.',
+      chatHint: 'Y compris vos salons privés et messages privés. Lecture seule.',
+      mail: 'Mail',
+      mailHint: 'Vos boîtes mail, vos brouillons et vos paramètres mail. L’écriture comprend l’envoi de mails.',
     },
     active: {
       title: 'Jetons d’API actifs',

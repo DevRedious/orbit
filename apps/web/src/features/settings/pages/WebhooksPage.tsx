@@ -23,6 +23,7 @@ import { useCan } from '@/features/workspaces/permissions'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { RequiredMark, RowIcon, SettingsRow } from '@/features/settings/components/SettingsParts'
 import { useCreateWebhook, useDeleteWebhook, useRetryWebhookDelivery, useRotateWebhookSecret, useUpdateWebhook, useWebhookDeliveries, useWebhooks } from '@/features/settings/api/webhooks'
+import { writeClipboard } from '@/lib/clipboard'
 
 type SettingsT = TFunction<'settings'>
 
@@ -92,7 +93,7 @@ export function WebhooksPage() {
         <strong>{t('webhooks.copySecret', { name: secret.name })}</strong>
         <div className="flex items-center gap-2">
           <code className="min-w-0 flex-1 [overflow-wrap:anywhere] select-all">{secret.value}</code>
-          <Button variant="outline" type="button" onClick={() => { void navigator.clipboard.writeText(secret.value).then(() => { setCopied(true); toast(t('webhooks.secretCopied')) }, () => toast.error(t('webhooks.secretCopyFailed'))) }}><Copy className="size-4" /> {copied ? t('copied') : t('copy')}</Button>
+          <Button variant="outline" type="button" onClick={() => { void writeClipboard(secret.value).then(() => { setCopied(true); toast(t('webhooks.secretCopied')) }, () => toast.error(t('webhooks.secretCopyFailed'))) }}><Copy className="size-4" /> {copied ? t('copied') : t('copy')}</Button>
         </div>
       </div> : <p className="m-0 text-muted-foreground"><Trans t={t} i18nKey="webhooks.signatureHint" components={{ code: <code /> }} /></p>}
     </SettingsCard>

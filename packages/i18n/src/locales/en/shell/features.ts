@@ -75,6 +75,12 @@ export default {
     importFailedTitleUnknown: 'An import failed',
     importCompleteBody: 'Open the import to see what was imported.',
     importFailedBody: 'Open the import to see what happened.',
+    // GitHub pull request notices; {{actor}} is the GitHub login.
+    githubReviewRequestedTitle: '{{actor}} asked for your review',
+    githubMergedTitle: '{{actor}} merged your pull request',
+    githubApprovedTitle: '{{actor}} approved your pull request',
+    githubChangesRequestedTitle: '{{actor}} requested changes',
+    githubCommentedTitle: '{{actor}} commented on your pull request',
   },
   onboarding: {
     step: 'Step {{step}} of 2',

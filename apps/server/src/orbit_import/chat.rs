@@ -20,7 +20,9 @@ use super::tasks::{author_header, read_file, source_time};
 use super::{Item, OrbitImportService, Run, record_link_in};
 use crate::notion::files::sanitize_file_name;
 use crate::notion::import::clamp;
-use crate::repositories::chat::{ChannelCreate, ChatError, ConversationKind, MESSAGE_MAX_CHARS};
+use crate::repositories::chat::{
+    ChannelCreate, ChatError, ConversationKind, MESSAGE_MAX_CHARS_CEILING,
+};
 use crate::task_import::Failure;
 use crate::workspace_export::ExportMode;
 
@@ -449,7 +451,7 @@ async fn insert_message(
             )
         }
     };
-    let body: String = body.chars().take(MESSAGE_MAX_CHARS).collect();
+    let body: String = body.chars().take(MESSAGE_MAX_CHARS_CEILING).collect();
     let created_at = source_time(&message.created_at);
     let reply_to = match &message.reply_to_id {
         Some(source) => service.linked(run, "message", source).await?,
@@ -554,6 +556,15 @@ async fn write_message(
     new: NewImportedMessage<'_>,
 ) -> Result<Id, Failure> {
     let finalization = service.inner.uploads.begin_finalization().await;
+    let mut prepared = Vec::with_capacity(new.staged.len());
+    for (_, upload) in new.staged {
+        prepared.push(
+            finalization
+                .prepare(upload)
+                .await
+                .map_err(|error| Failure::Transient(error.to_string()))?,
+        );
+    }
     let now = service.database().database_now().await?;
     let mut tx = service.database().immediate_transaction().await?;
     let id = Id::new_v7();
@@ -604,9 +615,9 @@ async fn write_message(
         .execute(&mut *tx)
         .await?;
     }
-    for (source_file_id, upload) in new.staged {
+    for ((source_file_id, upload), prepared) in new.staged.iter().zip(&prepared) {
         let blob = finalization
-            .finalize_blob_in_transaction(&mut tx, upload, now)
+            .finalize_blob_in_transaction(&mut tx, prepared, now)
             .await
             .map_err(|error| Failure::Transient(error.to_string()))?;
         let file_id = Id::new_v7();

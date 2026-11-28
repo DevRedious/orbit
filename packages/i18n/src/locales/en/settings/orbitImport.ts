@@ -50,6 +50,8 @@ export default {
       teamspaces: 'Teamspaces',
       privatePagesAria: 'Import my private pages',
       privatePages: 'My private pages',
+      customPagesAria: 'Import the custom pages',
+      customPages: 'Custom pages',
       /** Keyed by channel kind. */
       channelGroups: {
         public: 'Public channels',
@@ -79,6 +81,7 @@ export default {
       channels: 'Channels',
       messages: 'Messages',
       files: 'Files',
+      customPages: 'Custom pages',
       skipped_one: '{{count}} item was imported before and skipped.',
       skipped_other: '{{count}} items were imported before and skipped.',
       unmatchedAria: 'Unmatched people',

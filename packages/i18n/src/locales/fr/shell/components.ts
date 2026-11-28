@@ -139,6 +139,9 @@ export default {
     showPassword: 'Afficher le mot de passe',
     hidePassword: 'Masquer le mot de passe',
   },
+  tagInput: {
+    remove: 'Retirer {{value}}',
+  },
   image: 'Image',
   customTheme: {
     yourColors: 'Vos couleurs',

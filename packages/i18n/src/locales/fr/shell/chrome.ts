@@ -10,7 +10,6 @@ export default {
     mail: 'Mail',
     settings: 'Paramètres',
     admin: 'Administration',
-    beta: 'Bêta',
     navigation: 'Navigation',
     mobileNavigation: 'Navigation mobile',
     unreadCount_one: '{{label}}, {{count}} non lu',
@@ -35,6 +34,11 @@ export default {
     newProject: 'Nouveau projet',
     privateProject: '{{name}}, privé',
     favoriteViews: 'Vues favorites',
+    pages: 'Pages',
+    pullRequests: 'Pull requests',
+    pullRequestsOf: 'Pull requests de {{name}}',
+    limits: 'Limites',
+    updateTo: 'Mettre à jour vers la v{{version}}',
     backToMainMenu: 'Retour au menu principal',
     expand: 'Déplier la barre latérale',
     collapse: 'Replier la barre latérale',
@@ -87,7 +91,7 @@ export default {
   },
   mailServer: {
     missing: 'Orbit Cloud n’a pas de serveur de messagerie. Le changement d’adresse e-mail, les invitations par e-mail, la réinitialisation du mot de passe et l’inscription ne fonctionnent pas.',
-    setIt: 'Le configurer dans Administration → E-mail',
+    setIt: 'Le configurer dans Administration → E-mail système',
   },
   newVersion: {
     available: 'Nouvelle version disponible',

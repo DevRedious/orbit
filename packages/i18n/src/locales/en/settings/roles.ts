@@ -43,6 +43,7 @@ export default {
       projects_manage: 'Manage project settings, members, statuses and labels',
       views_manage_shared: 'Manage shared views',
       comments_moderate: 'Moderate comments',
+      time_manage: 'Manage time entries',
       chat_manage: 'Manage chat',
       mail_manage: 'Manage mail',
       storage_manage: 'Manage file storage',

@@ -7,6 +7,7 @@ import { useConversationState } from '@/features/chat/api/queries'
 import type { Conversation, NotifyLevel } from '@/features/chat/api/types'
 import { conversationPath } from '@/features/chat/chatRoutes'
 import { useMembers } from '@/features/workspaces/api'
+import { writeClipboard } from '@/lib/clipboard'
 
 /** The current user is a workspace owner or admin: they manage every channel and the shared categories. */
 export function useIsChatAdmin(): boolean {
@@ -50,8 +51,7 @@ export function useConversationActions(conversation: Conversation) {
       ),
     setNotify: (notify: NotifyLevel) => setNotify.mutate({ conversationId: id, notify }, { onError: failed(t('sidebar.actions.notifyFailed')) }),
     copyLink: () => {
-      navigator.clipboard
-        .writeText(`${window.location.origin}${conversationPath(id)}`)
+      writeClipboard(`${window.location.origin}${conversationPath(id)}`)
         .then(() => toast.success(t('sidebar.actions.linkCopied')))
         .catch(failed(t('sidebar.actions.copyLinkFailed')))
     },

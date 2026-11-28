@@ -26,11 +26,12 @@ import { authorName, useChatPeople } from '@/features/chat/components/messages/p
 import { relativeAgo } from '@/features/chat/lib/time'
 import { i18n } from '@/i18n'
 import { chatErrorMessage } from './channelLib'
+import { writeClipboard } from '@/lib/clipboard'
 
 const NAME_MAX = 80
 
 function copy(text: string, done: string) {
-  navigator.clipboard.writeText(text).then(
+  writeClipboard(text).then(
     () => toast.success(done),
     () => toast.error(i18n.t('chat:webhooks.copyFailed')),
   )

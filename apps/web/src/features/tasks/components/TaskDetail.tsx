@@ -1,10 +1,11 @@
 import { useCommand } from '@/shortcuts/useCommand'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from 'cn'
 import { useQueryClient } from '@tanstack/react-query'
 import { confirmAction } from '@/components/common/confirmAction'
 import { recurrenceLabel } from '@orbit/api/recurrence'
+import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { Add as Plus, ArrowLeft, Calendar, Diamonds, Hierarchy2, Link2, RefreshCircle, Repeat, Tag, TaskSquare as SquareCheck, Triangle, User as UserIcon, Xmark as X } from 'reicon-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -42,11 +43,12 @@ import { pickerTitle, relatedTaskIds, type RelationKind } from '@/features/tasks
 import { useDuplicateActions } from '@/features/tasks/useDuplicateActions'
 import { useParentActions } from '@/features/tasks/useParentActions'
 import { useMoveToProject } from '@/features/tasks/useMoveToProject'
-import { ColorDot } from '@/components/common/ColorDot'
+import { ProjectMark } from '@/components/common/ProjectMark'
 import { descendantCount, parentPickerTitle, trashConfirmDescription } from '@/features/tasks/subIssuesLib'
 import { TaskPickerDialog } from './TaskPickerDialog'
 import { AddRelationMenu, DuplicateBanner, TaskRelationsSection } from './TaskRelations'
 import { TaskBreadcrumb } from './TaskBreadcrumb'
+import { TaskPullRequests } from '@/features/pulls/components/TaskPullRequests'
 import { SubIssuesSection } from './TaskSubIssues'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useWorkspaceReadOnly } from '@/features/workspaces/billing'
@@ -57,6 +59,10 @@ import { LabelPicker, LabelPill } from './TaskLabels'
 import { TaskDescriptionEditor, type TaskDescriptionHandle } from './TaskDescriptionEditor'
 import { TaskTextFields } from './TaskTextFields'
 import { RecurrenceEditor } from './RecurrenceEditor'
+import { TimeEntryDialog } from './TimeEntryDialog'
+import { PropertyButton, PropertyGroup } from './TaskPropertyParts'
+import { TaskFieldProperties } from './TaskFieldProperties'
+import { useTimeTrackingField } from '@/features/tasks/api/fields'
 
 interface TaskDetailProps {
   task: Task | undefined
@@ -76,7 +82,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
   const { workspace } = useWorkspace()
   const updateTask = useUpdateTask(workspace.id)
   const deleteAttachment = useDeleteTaskAttachment(workspace.id, task?.id ?? '')
-  const createComment = useCreateTaskComment(workspace.id, task?.id ?? '')
+  const timeTracking = useTimeTrackingField(workspace.id, task?.projectId)
+  const createComment = useCreateTaskComment(workspace.id, task?.id ?? '', Boolean(timeTracking))
   const deleteTask = useDeleteTask(workspace.id)
   const githubLinks = useTaskGithubLinks(workspace.id, task?.id)
   const workspaceReadOnly = useWorkspaceReadOnly()
@@ -84,7 +91,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
   // Orbit Cloud without a subscription: the description socket drops edits, so offer none.
   const contentReadOnly = githubContentReadOnly || workspaceReadOnly
   const githubSyncPaused = githubLinks.data?.some((link) => link.source && link.state === 'paused')
-  const githubPullRequests = githubLinks.data?.filter((link) => link.kind === 'pull_request' && !link.source) ?? []
+  // a synced pull request (`source`) is listed too: its row opens Orbit's viewer, the source link opens GitHub
+  const githubPullRequests = githubLinks.data?.filter((link) => link.kind === 'pull_request') ?? []
   // the task is the GitHub issue or pull request it syncs from: the server refuses to move it to another project
   const githubIssueLinked = githubLinks.data?.some((link) => link.source) ?? false
   const taskLabels = task ? projectLabels(state.labels, task.projectId).filter((label) => task.labels.includes(label.id)).sort((a, b) => a.name.localeCompare(b.name)) : []
@@ -164,6 +172,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
   useCommand('task.addSubIssue', task ? () => setComposingSubIssue(true) : null)
   const [relationMenuOpen, setRelationMenuOpen] = useState(false)
   useCommand('task.addRelation', task ? () => setRelationMenuOpen(true) : null)
+  const [loggingTime, setLoggingTime] = useState(false)
+  useCommand('task.logTime', task && timeTracking ? () => setLoggingTime(true) : null)
 
   return (
     <Pane>
@@ -237,13 +247,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
 
             {githubPullRequests.length > 0 ? <section aria-label={t('detail.githubLinks')} className="mt-6 border-t pt-4">
               <h3 className="mb-2 text-xs font-semibold text-muted-foreground">GitHub</h3>
-              <div className="grid gap-1">
-                {githubPullRequests.map((link) => <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground transition-colors duration-150 ease-out hover:bg-muted">
-                  <Link2 className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{link.title}</span>
-                  <span className="ml-auto shrink-0 text-muted-foreground">{link.state === 'paused' ? t('detail.pullRequest.paused') : link.state === 'merged' ? t('detail.pullRequest.merged') : link.state === 'closed' ? t('detail.pullRequest.closed') : t('detail.pullRequest.open')}</span>
-                </a>)}
-              </div>
+              <TaskPullRequests links={githubPullRequests} />
             </section> : null}
             <SubIssuesSection
               parent={task}
@@ -348,7 +352,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                   </PropertyButton>
                 }
               />
-              <MilestonePicker
+              {showsTaskProperty(workspace, 'milestone') ? <MilestonePicker
                 milestones={milestones}
                 value={task.milestoneId ?? null}
                 onChange={(milestoneId) => updateTask.mutate({ taskId: task.id, body: { expected_version: task.version, milestone_id: milestoneId } })}
@@ -358,8 +362,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                     <span className="truncate">{milestone?.name ?? t('milestone.set')}</span>
                   </PropertyButton>
                 }
-              />
-              <CyclePicker
+              /> : null}
+              {showsTaskProperty(workspace, 'cycle') ? <CyclePicker
                 cycles={cycles}
                 value={task.cycleId ?? null}
                 onChange={(cycleId) => updateTask.mutate({ taskId: task.id, body: { expected_version: task.version, cycle_id: cycleId } })}
@@ -369,8 +373,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                     <span className="truncate">{cycle ? cycleName(cycle) : t('cycle.set')}</span>
                   </PropertyButton>
                 }
-              />
-              <EstimatePicker
+              /> : null}
+              {showsTaskProperty(workspace, 'estimate') ? <EstimatePicker
                 value={task.estimate ?? null}
                 onChange={(estimate) => updateTask.mutate({ taskId: task.id, body: { expected_version: task.version, estimate } })}
                 trigger={
@@ -379,7 +383,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                     {task.estimate == null ? t('estimate.set') : estimateLabel(task.estimate)}
                   </PropertyButton>
                 }
-              />
+              /> : null}
               {task.parent ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger render={
@@ -426,6 +430,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
               />
             </PropertyGroup>
 
+            <TaskFieldProperties workspaceId={workspace.id} taskId={task.id} projectId={task.projectId} readOnly={workspaceReadOnly} onLogTime={() => setLoggingTime(true)} />
+
             <PropertyGroup title={t('detail.project')}>
               {githubIssueLinked ? (
                 // GitHub sync finds the task through its project's repository, so it cannot move
@@ -447,7 +453,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                   trigger={
                     // the pill is the trigger, like "Add label": a ghost button around a badge reads as two controls
                     <Button variant="outline" size="xs" className="h-5 max-w-full rounded-full font-medium" aria-label={project ? t('project.current', { name: project.name }) : t('project.currentNone')}>
-                      {project ? <ColorDot color={project.color} /> : null}
+                      {project ? <ProjectMark project={project} iconClassName="size-3.5" /> : null}
                       <span className="truncate">{project?.name ?? t('detail.setProject')}</span>
                     </Button>
                   }
@@ -555,6 +561,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
               onSelect={choose}
             />
           ) : null}
+          {loggingTime ? <TimeEntryDialog task={task} users={users} currentUserId={state.currentUserId} onClose={() => setLoggingTime(false)} /> : null}
           {parentPicker ? (
             <TaskPickerDialog
               open
@@ -574,26 +581,5 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
         </div>
       )}
     </Pane>
-  )
-}
-
-/** A titled block of the properties sidebar; on phones the sidebar becomes a two-column grid of these. */
-function PropertyGroup({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
-  return (
-    <div data-slot="property-group" className={cn('mb-6 flex flex-col items-start gap-0.5 max-[899px]:mb-0 max-[899px]:min-w-0', className)}>
-      <h4 data-slot="property-heading" className="mb-1.5 text-xs font-medium text-muted-foreground/70">{title}</h4>
-      {children}
-    </div>
-  )
-}
-
-/** A sidebar property value that opens its editor: a ghost button pulled left so its text lines up with the heading. */
-function PropertyButton({ className, ...props }: ComponentProps<typeof Button>) {
-  return (
-    <Button
-      variant="ghost"
-      className={cn('-ml-2 text-[0.8125rem] max-[899px]:h-7 max-[899px]:max-w-full max-[899px]:px-1.5 max-[899px]:text-xs', className)}
-      {...props}
-    />
   )
 }

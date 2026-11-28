@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import type { MailboxKind, MailDomain } from '@orbit/api/generated/types.gen'
+import { InfoTip } from '@/components/common/InfoTip'
 import { Button } from '@/components/ui/button'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
@@ -108,7 +109,7 @@ export function MailboxForm({ domains, members, owners, onDone }: { domains: Mai
         </Field>
       ) : null}
       <Field>
-        <FieldLabel htmlFor={`${ids}-name`}>{t('mail.mailboxForm.name')}</FieldLabel>
+        <FieldLabel htmlFor={`${ids}-name`}>{t('mail.mailboxForm.senderName')} <InfoTip text={t('mail.mailboxForm.senderNameHint')} /></FieldLabel>
         <Input id={`${ids}-name`} maxLength={80} placeholder={kind === 'shared' ? t('mail.mailboxForm.namePlaceholderShared') : t('mail.mailboxForm.namePlaceholderPersonal')} value={name} onChange={(event) => setName(event.target.value)} />
       </Field>
       <Field>

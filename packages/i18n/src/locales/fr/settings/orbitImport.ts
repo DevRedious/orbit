@@ -52,6 +52,8 @@ export default {
       teamspaces: 'Espaces d’équipe',
       privatePagesAria: 'Importer mes pages privées',
       privatePages: 'Mes pages privées',
+      customPagesAria: 'Importer les pages personnalisées',
+      customPages: 'Pages personnalisées',
       /** Keyed by channel kind. */
       channelGroups: {
         public: 'Salons publics',
@@ -81,6 +83,7 @@ export default {
       channels: 'Salons',
       messages: 'Messages',
       files: 'Fichiers',
+      customPages: 'Pages personnalisées',
       skipped_one: '{{count}} élément avait déjà été importé et a été ignoré.',
       skipped_other: '{{count}} éléments avaient déjà été importés et ont été ignorés.',
       unmatchedAria: 'Personnes sans correspondance',

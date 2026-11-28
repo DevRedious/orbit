@@ -20,6 +20,7 @@ import {
   serializeCustomTheme,
   type CustomTheme,
 } from '@/lib/customTheme'
+import { writeClipboard } from '@/lib/clipboard'
 
 /** The colours the fields start from when the user edits the Orbit default. */
 const CUSTOM_BASE: CustomTheme = { sidebar: '#1f1f23', selected: '#34343b', accent: '#f2458f', chat: '#26262b' }
@@ -48,7 +49,7 @@ export function CustomThemeDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -157,7 +158,7 @@ function CustomThemeForm({ value, onSave }: { value: CustomTheme | null; onSave:
                   size="icon-xs"
                   aria-label={t('customTheme.copyShareCode')}
                   onClick={() => {
-                    void navigator.clipboard.writeText(serializeCustomTheme(colors)).then(
+                    void writeClipboard(serializeCustomTheme(colors)).then(
                       () => toast.success(t('customTheme.copied')),
                       () => toast.error(t('customTheme.copyFailed')),
                     )

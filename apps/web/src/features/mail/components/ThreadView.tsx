@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, ArrowLeft, DirectInbox, ShieldCross, Sms as Mail, Star, Tag, Trash, Undo } from 'reicon-react'
+import { Archive, ArrowLeft, DirectInbox, More, ShieldCross, Sms as Mail, Star, Tag, Trash, Undo } from 'reicon-react'
 import { Link } from 'react-router'
 import { cn } from 'cn'
 import type { MailLabel, MailThreadDetail } from '@orbit/api/generated/types.gen'
 import { ColorDot } from '@/components/common/ColorDot'
-import { PaneHeader, PaneTitle } from '@/components/common/Pane'
+import { PaneHeader } from '@/components/common/Pane'
 import { Tip } from '@/components/common/Tip'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -17,13 +17,21 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { printPage } from '@/lib/print'
-import { folderLabel } from '@/features/mail/mailLib'
+import { folderLabel, foldedRange } from '@/features/mail/mailLib'
+import type { CommandId } from '@/shortcuts/commands'
+import { Shortcut } from '@/shortcuts/Shortcut'
+import { ThreadReply, type ThreadReplyHandle } from '@/features/mail/compose/ThreadReply'
 import { MailEmptyState } from './MailEmptyState'
 import { MessageItem } from './MessageItem'
+import { useMailAvatar } from './useMailAvatar'
 
 /** Which threads of a target have a label. */
 export type LabelState = 'all' | 'some' | 'none'
@@ -103,11 +111,13 @@ interface ThreadViewProps {
   actions: ThreadActions
   labelMenuOpen: boolean
   onLabelMenuOpenChange: (open: boolean) => void
+  /** R / A / F act on the reply at the end of the thread. */
+  replyRef?: Ref<ThreadReplyHandle>
 }
 
-function HeaderButton({ label, onClick, children, pressed }: { label: string; onClick: () => void; children: ReactNode; pressed?: boolean }) {
+function HeaderButton({ label, command, onClick, children, pressed }: { label: string; command?: CommandId; onClick: () => void; children: ReactNode; pressed?: boolean }) {
   return (
-    <Tip label={label} side="bottom">
+    <Tip label={command ? <span className="flex items-center gap-2">{label} <Shortcut id={command} /></span> : label} side="bottom">
       <Button variant="ghost" size="icon-sm" className="text-muted-foreground/70" aria-label={label} aria-pressed={pressed} onClick={onClick}>
         {children}
       </Button>
@@ -115,10 +125,89 @@ function HeaderButton({ label, onClick, children, pressed }: { label: string; on
   )
 }
 
+/** On phones, the thread's actions in one "…" menu: a row of icons does not fit next to Back. */
+function PhoneThreadMenu({ thread, labels, canManage, actions }: { thread: MailThreadDetail['thread']; labels: MailLabel[]; canManage: boolean; actions: ThreadActions }) {
+  const { t } = useTranslation('mail')
+  const inTrash = thread.folder === 'trash'
+  const inSpam = thread.folder === 'spam'
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="hidden text-muted-foreground/70 max-[899px]:inline-flex" aria-label={t('thread.actions')} />}>
+        <More className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-48">
+        <DropdownMenuItem onClick={actions.star}>
+          <Star className={cn(thread.starred && 'fill-[#fcd452] text-[#fcd452]')} /> {thread.starred ? t('actions.unstar') : t('actions.star')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={actions.markUnread}>
+          <Mail /> {t('actions.markUnread')}
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Tag /> {t('labelMenu.title')}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-auto min-w-44">
+            {labels.map((label) => (
+              <DropdownMenuCheckboxItem key={label.id} checked={thread.labels.includes(label.id)} onCheckedChange={() => actions.toggleLabel(label.id)}>
+                <ColorDot color={label.color} className="size-2" />
+                {label.name}
+              </DropdownMenuCheckboxItem>
+            ))}
+            {labels.length === 0 ? (
+              canManage ? (
+                <DropdownMenuItem render={<Link to="/settings/mail/labels" />}>{t('labelMenu.create')}</DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem disabled>{t('labelMenu.none')}</DropdownMenuItem>
+              )
+            ) : null}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        {thread.folder === 'archive' ? (
+          <DropdownMenuItem onClick={actions.archive}>
+            <DirectInbox /> {t('actions.moveToInbox')}
+          </DropdownMenuItem>
+        ) : !inTrash && !inSpam ? (
+          <DropdownMenuItem onClick={actions.archive}>
+            <Archive /> {t('actions.archive')}
+          </DropdownMenuItem>
+        ) : null}
+        {!inTrash ? (
+          <DropdownMenuItem onClick={actions.spam}>
+            {inSpam ? <DirectInbox /> : <ShieldCross />} {inSpam ? t('actions.notSpam') : t('actions.reportSpam')}
+          </DropdownMenuItem>
+        ) : null}
+        {inTrash ? (
+          <DropdownMenuItem onClick={actions.restore}>
+            <Undo /> {t('actions.restore')}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem variant="destructive" onClick={actions.trash}>
+            <Trash /> {t('actions.moveToTrash')}
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /** The reading pane: the thread's actions, then its messages, oldest first; only the newest is open at first. */
-export function ThreadView({ detail, status, onRetry, labels, labelsById, canManage, onBack, actions, labelMenuOpen, onLabelMenuOpenChange }: ThreadViewProps) {
+export function ThreadView({ detail, status, onRetry, labels, labelsById, canManage, onBack, actions, labelMenuOpen, onLabelMenuOpenChange, replyRef }: ThreadViewProps) {
   const { t } = useTranslation('mail')
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  /** The middle of a long thread is shown (it folds into "N more messages" at first). */
+  const [showAll, setShowAll] = useState(false)
+  // the fold button goes away on click: the focus moves to the first message it showed
+  const messagesRef = useRef<HTMLDivElement>(null)
+  const focusFrom = useRef<number | null>(null)
+  useEffect(() => {
+    if (!showAll || focusFrom.current === null) return
+    // the header of that message (its first `role=button`; the body may hold others)
+    const shown = messagesRef.current?.querySelectorAll('[data-slot="mail-message"]')[focusFrom.current]?.querySelector<HTMLElement>('[role="button"]')
+    focusFrom.current = null
+    shown?.focus()
+  }, [showAll])
+  const avatarOf = useMailAvatar()
   if (!detail) {
     return (
       <>
@@ -156,6 +245,9 @@ export function ThreadView({ detail, status, onRetry, labels, labelsById, canMan
   const chips = thread.labels.flatMap((id) => labelsById.get(id) ?? [])
   const inTrash = thread.folder === 'trash'
   const inSpam = thread.folder === 'spam'
+  const range = showAll ? null : foldedRange(messages.length)
+  // a message opened by hand stays out of the fold
+  const fold = range && !messages.slice(range[0], range[1]).some((message) => expanded[message.id]) ? range : null
 
   return (
     <>
@@ -163,12 +255,17 @@ export function ThreadView({ detail, status, onRetry, labels, labelsById, canMan
         <Button variant="ghost" size="icon-sm" className="hidden text-muted-foreground/70 max-[899px]:inline-flex" aria-label={t('actions.back')} onClick={onBack}>
           <ArrowLeft className="size-4" />
         </Button>
-        <PaneTitle className="min-w-0 shrink">{subject}</PaneTitle>
+        {/* on phones the subject and folder sit in the header row, so the messages start one row higher */}
+        <h1 className="m-0 hidden min-w-0 truncate text-[0.9375rem] font-semibold text-foreground max-[899px]:block">{subject}</h1>
+        <Badge variant="secondary" className="hidden shrink-0 max-[899px]:inline-flex">
+          {folderLabel(thread.folder)}
+        </Badge>
         <span className="flex-1" />
-        <HeaderButton label={thread.starred ? t('actions.unstar') : t('actions.star')} pressed={thread.starred} onClick={actions.star}>
+        <div className="contents max-[899px]:hidden">
+        <HeaderButton label={thread.starred ? t('actions.unstar') : t('actions.star')} command="mail.star" pressed={thread.starred} onClick={actions.star}>
           <Star className={cn('size-4', thread.starred && 'fill-[#fcd452] text-[#fcd452]')} />
         </HeaderButton>
-        <HeaderButton label={t('actions.markUnread')} onClick={actions.markUnread}>
+        <HeaderButton label={t('actions.markUnread')} command="mail.read" onClick={actions.markUnread}>
           <Mail className="size-4" />
         </HeaderButton>
         <LabelMenu
@@ -180,16 +277,16 @@ export function ThreadView({ detail, status, onRetry, labels, labelsById, canMan
           canManage={canManage}
         />
         {thread.folder === 'archive' ? (
-          <HeaderButton label={t('actions.moveToInbox')} onClick={actions.archive}>
+          <HeaderButton label={t('actions.moveToInbox')} command="mail.archive" onClick={actions.archive}>
             <DirectInbox className="size-4" />
           </HeaderButton>
         ) : !inTrash && !inSpam ? (
-          <HeaderButton label={t('actions.archive')} onClick={actions.archive}>
+          <HeaderButton label={t('actions.archive')} command="mail.archive" onClick={actions.archive}>
             <Archive className="size-4" />
           </HeaderButton>
         ) : null}
         {!inTrash ? (
-          <HeaderButton label={inSpam ? t('actions.notSpam') : t('actions.reportSpam')} onClick={actions.spam}>
+          <HeaderButton label={inSpam ? t('actions.notSpam') : t('actions.reportSpam')} command="mail.spam" onClick={actions.spam}>
             {inSpam ? <DirectInbox className="size-4" /> : <ShieldCross className="size-4" />}
           </HeaderButton>
         ) : null}
@@ -198,16 +295,20 @@ export function ThreadView({ detail, status, onRetry, labels, labelsById, canMan
             <Undo className="size-4" />
           </HeaderButton>
         ) : (
-          <HeaderButton label={t('actions.moveToTrash')} onClick={actions.trash}>
+          <HeaderButton label={t('actions.moveToTrash')} command="mail.trash" onClick={actions.trash}>
             <Trash className="size-4" />
           </HeaderButton>
         )}
+        </div>
+        <PhoneThreadMenu thread={thread} labels={labels} canManage={canManage} actions={actions} />
       </PaneHeader>
       <div data-print-root="" className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[800px] flex-col px-5 pt-6 pb-8">
-          <div className="flex flex-wrap items-center gap-2.5 pb-2">
-            <h1 className="m-0 text-xl font-semibold break-words text-foreground">{subject}</h1>
-            <Badge variant="secondary">{folderLabel(thread.folder)}</Badge>
+        <div ref={messagesRef} className="mx-auto flex max-w-[800px] flex-col px-5 pt-6 pb-8 max-[899px]:pt-3">
+          <div className={cn('flex flex-wrap items-center gap-2.5 pb-2', chips.length === 0 && 'max-[899px]:hidden')}>
+            <h1 className="m-0 text-xl font-semibold break-words text-foreground max-[899px]:hidden">{subject}</h1>
+            <Badge variant="secondary" className="max-[899px]:hidden">
+              {folderLabel(thread.folder)}
+            </Badge>
             {chips.map((label) => (
               <Badge key={label.id} variant="outline">
                 <ColorDot color={label.color} />
@@ -240,17 +341,40 @@ export function ThreadView({ detail, status, onRetry, labels, labelsById, canMan
             </Alert>
           ) : null}
           {messages.map((message, index) => {
+            // a long thread folds its middle (not the ones the user opened)
+            if (fold && index >= fold[0] && index < fold[1]) {
+              return index === fold[0] ? (
+                <button
+                  key="fold"
+                  type="button"
+                  data-slot="mail-thread-fold"
+                  data-print-hide=""
+                  className="group/fold relative my-1 flex h-8 w-full items-center justify-center text-xs text-muted-foreground outline-none before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed hover:text-foreground focus-visible:text-foreground"
+                  onClick={() => {
+                    focusFrom.current = fold[0]
+                    setShowAll(true)
+                  }}
+                >
+                  <span className="relative rounded-full border bg-background px-3 py-1 transition-colors group-hover/fold:bg-muted group-focus-visible/fold:ring-2 group-focus-visible/fold:ring-ring/50">
+                    {t('thread.moreMessages', { count: fold[1] - fold[0] })}
+                  </span>
+                </button>
+              ) : null
+            }
             const open = expanded[message.id] ?? index === lastIndex
             return (
               <MessageItem
                 key={message.id}
+                threadId={thread.id}
                 message={message}
                 expanded={open}
+                avatarOf={avatarOf}
                 onToggle={() => setExpanded((previous) => ({ ...previous, [message.id]: !open }))}
                 onPrint={() => printPage(subject)}
               />
             )
           })}
+          <ThreadReply ref={replyRef} threadId={thread.id} last={messages.at(-1)} />
         </div>
       </div>
     </>

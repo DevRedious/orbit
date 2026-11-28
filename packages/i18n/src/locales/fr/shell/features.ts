@@ -74,6 +74,11 @@ export default {
     importFailedTitleUnknown: 'Un import a échoué',
     importCompleteBody: 'Ouvrez l’import pour voir ce qui a été importé.',
     importFailedBody: 'Ouvrez l’import pour voir ce qui s’est passé.',
+    githubReviewRequestedTitle: '{{actor}} vous demande une revue',
+    githubMergedTitle: '{{actor}} a fusionné votre pull request',
+    githubApprovedTitle: '{{actor}} a approuvé votre pull request',
+    githubChangesRequestedTitle: '{{actor}} a demandé des modifications',
+    githubCommentedTitle: '{{actor}} a commenté votre pull request',
   },
   onboarding: {
     step: 'Étape {{step}} sur 2',

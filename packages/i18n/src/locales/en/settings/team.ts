@@ -112,7 +112,7 @@ export default {
     },
     kinds: {
       access: {
-        label: 'Tasks, docs and chat',
+        label: 'Tasks, docs, chat and mail',
         description: 'For scripts, bots and AI clients.',
       },
       workspaceExport: {
@@ -137,7 +137,9 @@ export default {
       docs: 'Docs',
       docsHint: 'Including your private docs',
       chat: 'Chat',
-      chatHint: 'Including your private channels and DMs. MCP only.',
+      chatHint: 'Including your private channels and DMs. Read only.',
+      mail: 'Mail',
+      mailHint: 'Your mailboxes, drafts and mail settings. Write includes sending mail.',
     },
     active: {
       title: 'Active API tokens',

@@ -1,9 +1,9 @@
-import { recurrenceChangeText } from '@orbit/api/recurrence'
 import type { Cycle, Milestone, StatusCategory, Task, TaskActivity, TaskChange, TaskComment, TaskPriority, TaskStatusDef, TaskViewState, TimeEntry } from '@/features/tasks/api/models'
 import { relativeTime, shortDate } from '@/lib/format'
 import { i18n } from '@/i18n'
 import { cycleName, estimateLabel } from './planningLib'
 import { defaultStatusOf, PRIORITY_LABEL, sortStatuses, statusKeyOf } from './taskMeta'
+import { recurrenceChangeSentence } from './recurrenceText'
 
 /** Local quick search (never saved): title, description or identifier contains the text. */
 export function quickSearchTasks(tasks: Task[], search: string): Task[] {
@@ -145,7 +145,7 @@ export function activityChangeText(
     case 'source_url':
       return i18n.t('tasks:activity.change.sourceUrl')
     case 'recurrence':
-      return recurrenceChangeText(change.rule)
+      return recurrenceChangeSentence(change.rule)
     case 'milestone': {
       if (!change.to) return i18n.t('tasks:activity.change.milestoneRemoved')
       return i18n.t('tasks:activity.change.milestone', { name: planning.milestones.find((milestone) => milestone.id === change.to)?.name ?? i18n.t('tasks:activity.change.anotherMilestone') })

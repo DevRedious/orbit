@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { cn } from 'cn'
 import { useQueryClient } from '@tanstack/react-query'
 import { confirmAction } from '@/components/common/confirmAction'
-import { recurrenceLabel } from '@orbit/api/recurrence'
 import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { Add as Plus, ArrowLeft, Calendar, Diamonds, Hierarchy2, Link2, RefreshCircle, Repeat, Tag, TaskSquare as SquareCheck, Triangle, User as UserIcon, Xmark as X } from 'reicon-react'
 import { Badge } from '@/components/ui/badge'
@@ -59,6 +58,7 @@ import { LabelPicker, LabelPill } from './TaskLabels'
 import { TaskDescriptionEditor, type TaskDescriptionHandle } from './TaskDescriptionEditor'
 import { TaskTextFields } from './TaskTextFields'
 import { RecurrenceEditor } from './RecurrenceEditor'
+import { recurrenceText } from '@/features/tasks/recurrenceText'
 import { TimeEntryDialog } from './TimeEntryDialog'
 import { PropertyButton, PropertyGroup } from './TaskPropertyParts'
 import { TaskFieldProperties } from './TaskFieldProperties'
@@ -520,7 +520,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                   render={
                     <PropertyButton type="button" aria-label={t('recurrence.title')} className={task.recurrence ? undefined : 'text-muted-foreground'}>
                       <Repeat className="size-3.5" aria-hidden="true" />
-                      <span className="truncate">{recurrenceLabel(task.recurrence)}</span>
+                      <span className="truncate">{recurrenceText(task.recurrence)}</span>
                     </PropertyButton>
                   }
                 />

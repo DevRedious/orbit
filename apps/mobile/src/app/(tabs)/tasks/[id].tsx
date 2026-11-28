@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { recurrenceLabel } from '@orbit/api/recurrence'
 import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { openURL } from 'expo-linking'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -44,6 +43,7 @@ import { createTimeEntry, takeSpend, timeTotalLabel, todayLocal, type TimeEntry 
 import { linkTaskIdsInMarkdown } from '../../../data/taskIds'
 import * as api from '../../../data/orbit'
 import * as taskApi from '../../../data/task-api'
+import { recurrenceText } from '../../../data/recurrence-text'
 import {
   attachmentPath,
   bodyWithFiles,
@@ -486,7 +486,7 @@ export default function TaskScreen() {
               <View className="-ml-2 flex-row">
                 <Chip label={t('recurrence.repeat')} onPress={() => sheets.open({ kind: 'repeat' })}>
                   <Icon name="repeat" size={14} color={current.recurrence ? colors.foreground : colors.mutedForeground} />
-                  <ChipText muted={!current.recurrence}>{recurrenceLabel(current.recurrence)}</ChipText>
+                  <ChipText muted={!current.recurrence}>{recurrenceText(current.recurrence)}</ChipText>
                 </Chip>
               </View>
             </PropertyGroup>

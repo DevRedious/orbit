@@ -4,13 +4,13 @@
  */
 import { fieldActivityText } from '@orbit/api/taskFields'
 import type { TaskRecurrence } from '@orbit/api/generated/types.gen'
-import { recurrenceChangeText } from '@orbit/api/recurrence'
 import i18next from 'i18next'
 
 import { shortDate } from './format'
 import type { CommentRecord, TaskActivityEvent } from './orbit'
 import { estimateLabel, PRIORITY_LABEL, type Priority } from './tasks'
 import type { TimeEntry } from './time'
+import { recurrenceChangeSentence } from './recurrence-text'
 
 interface Named {
   id: string
@@ -112,7 +112,7 @@ function changeRows(metadata: Record<string, unknown>, context: ActivityContext)
   return Object.entries(changes as Record<string, unknown>).flatMap(([field, value]) => {
     if (field === 'description') return [{ field, text: t('tasks:activity.change.description') }]
     if (field === 'source_url') return [{ field, text: t('tasks:activity.change.sourceUrl') }]
-    if (field === 'recurrence') return [{ field, text: recurrenceChangeText(value as TaskRecurrence | null) }]
+    if (field === 'recurrence') return [{ field, text: recurrenceChangeSentence(value as TaskRecurrence | null) }]
     if (typeof value !== 'object' || value === null) return []
     const change = value as Record<string, unknown>
     const from = string(change.from) ?? ''

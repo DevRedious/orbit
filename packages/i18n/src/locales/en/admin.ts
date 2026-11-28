@@ -50,6 +50,12 @@ export default {
       save: 'Save',
       saved: 'Custom page settings saved',
       saveFailed: 'The settings could not be saved.',
+      mobile: {
+        description: 'Workspace owners and admins can show web pages in their sidebar. Orbit frames them in a sandbox; each site must allow Orbit in its frame-ancestors.',
+        any: 'Any site',
+        listed: 'Only these',
+        listedHelp: 'Pages must be on one of these origins. A page whose origin you remove stays, but Orbit does not show it.',
+      },
     },
   },
   audit: {
@@ -64,6 +70,10 @@ export default {
     system: 'System',
     loadingMore: 'Loading…',
     loadOlder: 'Load older events',
+    mobile: {
+      exporting: 'Exporting…',
+      exportFailed: 'The export could not be opened. {{error}}',
+    },
   },
   limits: {
     title: 'Limits',
@@ -78,6 +88,11 @@ export default {
     chatChars: 'Chat message length (characters)',
     chatCharsHint: 'The most characters a new or edited chat message can have: {{min}}–{{max}}. Existing messages keep their text. A longer message must be shortened to be edited.',
     chatCharsInvalid: 'Enter a chat message length from {{min}} to {{max}}.',
+    mobile: {
+      invalid: 'Enter a number, or leave the field empty for no limit. The chat message length is {{min}}–{{max}}.',
+      saved: 'Limits saved.',
+      imageSaved: 'Image limit saved.',
+    },
     images: {
       title: 'Outside images',
       description: 'Images from other servers (in mail, messages, pages and link cards) load through Orbit, so those servers do not learn who reads them.',
@@ -120,6 +135,9 @@ export default {
     perWorkspace: 'Per workspace',
     allServersLabel: '{{label}} on all servers',
     perWorkspaceLabel: '{{label}} per workspace',
+    mobile: {
+      saved: 'Job limits saved.',
+    },
   },
   backups: {
     title: 'Backups',
@@ -140,6 +158,11 @@ export default {
     download: 'Download',
     downloadLabel: 'Download backup from {{date}}',
     deleteLabel: 'Delete backup from {{date}}',
+    mobile: {
+      loading: 'Loading backups…',
+      deleteFailed: 'The backup could not be deleted. {{error}}',
+      downloadOnWeb: 'Download backups from Orbit in a browser.',
+    },
   },
   backupBrowse: {
     restored: 'Restored as {{title}}',
@@ -182,6 +205,18 @@ export default {
     restoring: 'Restoring…',
     restore: 'Restore copy',
     includeSubPages: 'Include sub-pages',
+    mobile: {
+      backup: 'Backup',
+      opening: 'Opening the backup… The first open of a backup in S3 can take a while.',
+      kind: 'Kind',
+      restored: 'Restored as {{title}}.',
+      noMatch: 'Nothing matches this search.',
+      noPages: 'No pages in this backup.',
+      noTasks: 'No tasks in this backup.',
+      restoreTitle: 'Restore a copy of {{title}}?',
+      restorePage: 'A new page is created from the backup. Current data does not change.',
+      restoreTask: 'A new task is created from the backup. Current data does not change.',
+    },
   },
   signInProviders: {
     title: 'Sign-in providers',
@@ -199,6 +234,10 @@ export default {
     clientSecret: 'Client secret',
     storedEncrypted: 'Stored encrypted.',
     save: 'Save {{name}}',
+    mobile: {
+      saved: '{{name}} saved.',
+      removed: '{{name}} removed.',
+    },
     oidc: {
       title: 'OpenID Connect',
       description: 'Sign in with your own identity provider (Authentik, Keycloak, Authelia, Zitadel, Pocket ID…). Register Orbit as a confidential client with the callback URL as its redirect URI, and the scopes openid, email and profile.',
@@ -241,6 +280,10 @@ export default {
     fromName: 'From name',
     cloudNeedsServer: 'Orbit Cloud needs a mail server. Save a different one instead.',
     save: 'Save mail settings',
+    mobile: {
+      testSent: 'Test email sent to {{email}}.',
+      saved: 'Mail settings saved.',
+    },
   },
   storage: {
     title: 'Storage',
@@ -258,6 +301,11 @@ export default {
       removeFailed: 'The bucket could not be removed.',
       saved: 'Bucket saved',
       saveFailed: 'The bucket could not be saved.',
+      mobile: {
+        pathStyle: 'Path-style URLs',
+        saved: 'Bucket saved.',
+        required: 'Fill in the required fields.',
+      },
     },
     usage: {
       title: 'Usage',
@@ -370,6 +418,11 @@ export default {
     sendReset: 'Send password reset email',
     createRecovery: 'Create password recovery link',
     more: 'Showing the first {{limit}} matches. Type more of the name or email to narrow the search.',
+    mobile: {
+      loadMore: 'Load more users',
+      resetEmailSent: 'Password reset email sent to {{email}}',
+      shareLink: 'Share link',
+    },
   },
   recoveryLink: {
     copied: 'Recovery link copied',
@@ -393,6 +446,9 @@ export default {
     loading: 'Loading mail settings…',
     loadFailed: 'Mail settings could not be loaded.',
     saveFailed: 'The setting could not be saved.',
+    mobile: {
+      healthItem: '{{label}}: {{state}}',
+    },
     description: 'Orbit receives and sends mail for the verified domains of each workspace, through its own SMTP listener or through a mail provider. Enabled: every workspace gets the Mail app and its settings. Disabled: Mail is hidden for everyone and the workspace mail API refuses. Mail for domains added before still arrives and shows again when you enable it.',
     disableTitle: 'Disable Mail?',
     disableDescription: 'Mail is hidden for everyone and the workspace mail API refuses. Mail for domains added before still arrives and shows again when you enable it.',
@@ -558,6 +614,10 @@ export default {
         unlimited: 'Unlimited',
       },
       invalid: 'Each number must be a whole number from 1 to {{max}}.',
+      mobile: {
+        tiersSaved: 'Tier limits saved.',
+        resumed: '{{name}} sends again.',
+      },
       save: 'Save',
       tiers: {
         title: 'Tier limits',

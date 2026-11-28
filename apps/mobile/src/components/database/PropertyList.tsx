@@ -4,6 +4,7 @@ import type { CellValue, Property, Row, SelectOption } from '@orbit/database/typ
 import { apiValue, cellOf, readsEmpty } from '@orbit/database/values'
 import { repairConfig } from '@orbit/database/view'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, Pressable, View } from 'react-native'
 
 import { PROPERTY_ICONS, pickView } from '../../data/database'
@@ -20,6 +21,7 @@ import { ValueEditor } from './ValueEditor'
  * in the column order of the database's first view. A tap on a value opens its sheet editor; a checkbox toggles.
  */
 export function PropertyList({ databaseId, rowId, notify }: { databaseId: string; rowId: string; notify: Notify }) {
+  const { t } = useTranslation(['database', 'common'])
   const query = useDatabase(databaseId)
   const ctx = withRelatedPages(useViewContext(), query.data)
   const readOnly = useWorkspaceReadOnly()
@@ -47,7 +49,7 @@ export function PropertyList({ databaseId, rowId, notify }: { databaseId: string
 
   return (
     <ButtonPressContext.Provider value={{ databaseId, linkId: '', notify }}>
-    <View accessibilityLabel="Properties" className="mx-3 mb-4 pb-3 border-b border-border">
+    <View accessibilityLabel={t('property.listLabel')} className="mx-3 mb-4 pb-3 border-b border-border">
       {properties.map((property) => (
         <PropertyLine
           key={property.id}
@@ -62,7 +64,7 @@ export function PropertyList({ databaseId, rowId, notify }: { databaseId: string
           ctx={ctx}
         />
       ))}
-      {canEditSchema ? <Text className="text-[12px] px-1.5 pt-1.5 text-muted-foreground/70">Add and change properties on the web.</Text> : null}
+      {canEditSchema ? <Text className="text-[12px] px-1.5 pt-1.5 text-muted-foreground/70">{t('mobile.properties.editOnWeb')}</Text> : null}
       <Sheet visible={visible} title={edited?.name ?? ''} onClose={() => setVisible(false)}>
         {edited ? (
           <ValueEditor
@@ -89,14 +91,15 @@ function PropertyLine({ property, row, editable, onEdit, onToggle, ctx }: {
   ctx: ReturnType<typeof useViewContext>
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   const value = cellOf(row, property)
   const checkbox = property.type === 'checkbox'
   // Formulas and rollups run on the server and are edited on the web (spec P3 15.10, 11.8).
-  const webOnly = property.type === 'formula' ? 'Edit this formula on the web.' : property.type === 'rollup' ? 'Edit this rollup on the web.' : null
+  const webOnly = property.type === 'formula' ? t('mobile.properties.formulaOnWeb') : property.type === 'rollup' ? t('mobile.properties.rollupOnWeb') : null
   return (
     <Pressable
       accessibilityRole={editable || webOnly ? 'button' : undefined}
-      accessibilityLabel={editable ? `Edit ${property.name}` : property.name}
+      accessibilityLabel={editable ? t('property.editValue', { name: property.name }) : property.name}
       accessibilityHint={webOnly ?? undefined}
       disabled={!editable && !webOnly}
       onPress={webOnly ? () => Alert.alert(property.name, webOnly) : checkbox ? onToggle : onEdit}
@@ -112,7 +115,7 @@ function PropertyLine({ property, row, editable, onEdit, onToggle, ctx }: {
         {checkbox ? (
           <Icon name={value ? 'checkSquare' : 'square'} size={18} color={value ? colors.primary : colors.mutedForeground} />
         ) : readsEmpty(row, property) ? (
-          <Text className="text-[14px] text-muted-foreground/70">Empty</Text>
+          <Text className="text-[14px] text-muted-foreground/70">{t('property.empty')}</Text>
         ) : (
           <ValueView property={property} row={row} ctx={ctx} />
         )}

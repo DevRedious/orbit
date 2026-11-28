@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { type ReactNode, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { TextInput } from '../ui/scaled'
 
 import { keys } from '../data/keys'
+import { i18n } from '../i18n'
 import * as api from '../data/orbit'
 import * as taskApi from '../data/task-api'
 import {
@@ -40,7 +42,7 @@ import { ProjectMark } from '../ui/ProjectMark'
 /** Relations a new task can have: a duplicate needs a canonical task, which it cannot be marked as before it exists. */
 type PendingKind = Exclude<RelationKind, 'duplicate'>
 const PENDING_RELATIONS = RELATION_OPTIONS.filter((option): option is { kind: PendingKind; label: string } => option.kind !== 'duplicate')
-const RELATION_LABEL: Record<PendingKind, string> = { blocks: 'Blocks', blocked_by: 'Blocked by', related: 'Related to' }
+const relationLabel = (kind: PendingKind) => i18n.t(`tasks:newTaskDialog.relation.${kind}`)
 
 type DialogSheet =
   | { kind: 'project' | 'status' | 'priority' | 'assignees' | 'labels' | 'due' | 'milestone' | 'cycle' | 'estimate' | 'parent-menu' | 'relation-menu' | 'attach' }
@@ -50,31 +52,31 @@ function sheetTitle(sheet: DialogSheet | null): string {
   if (!sheet) return ''
   switch (sheet.kind) {
     case 'project':
-      return 'Project'
+      return i18n.t('tasks:detail.project')
     case 'status':
-      return 'Status'
+      return i18n.t('tasks:menu.status')
     case 'priority':
-      return 'Priority'
+      return i18n.t('tasks:menu.priority')
     case 'assignees':
-      return 'Assignees'
+      return i18n.t('tasks:assignee.title')
     case 'labels':
-      return 'Labels'
+      return i18n.t('tasks:labels.title')
     case 'due':
-      return 'Due date'
+      return i18n.t('tasks:menu.dueDate')
     case 'milestone':
-      return 'Milestone'
+      return i18n.t('tasks:milestone.label')
     case 'cycle':
-      return 'Cycle'
+      return i18n.t('tasks:cycle.label')
     case 'estimate':
-      return 'Estimate'
+      return i18n.t('tasks:estimate.label')
     case 'parent-menu':
-      return 'Parent'
+      return i18n.t('tasks:newTaskDialog.parent')
     case 'relation-menu':
-      return 'Add relation'
+      return i18n.t('tasks:relations.add.menu')
     case 'attach':
-      return 'Attach'
+      return i18n.t('tasks:attach')
     case 'pick-task':
-      return sheet.purpose === 'parent' ? 'New task: Parent…' : `New task: ${RELATION_LABEL[sheet.purpose]}…`
+      return sheet.purpose === 'parent' ? i18n.t('tasks:newTaskDialog.pickerTitleParent') : i18n.t('tasks:newTaskDialog.pickerTitle', { relation: relationLabel(sheet.purpose) })
   }
 }
 
@@ -89,6 +91,7 @@ export interface NewTaskDefaults {
  * exists; the files go into the description, after its text, as on the web.
  */
 export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults; onClose: () => void }) {
+  const { t } = useTranslation(['tasks', 'common'])
   const { client, workspace, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const { colors, scheme } = useTheme()
@@ -130,7 +133,7 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
 
   const create = useMutation({
     mutationFn: async () => {
-      if (!project || !status) throw new Error('Choose a project first.')
+      if (!project || !status) throw new Error(t('newTaskDialog.chooseProject'))
       const task = await taskApi.createTaskWith(
         client,
         workspaceId,
@@ -139,20 +142,23 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
       const problems: string[] = []
       if (relations.length > 0) {
         const results = await Promise.allSettled(relations.map((relation) => taskApi.addRelation(client, workspaceId, task.id, { type: relation.kind, task_id: relation.task.id })))
-        if (results.some((result) => result.status === 'rejected')) problems.push('some relations were not added')
+        if (results.some((result) => result.status === 'rejected')) problems.push(t('newTaskDialog.problem.relations'))
       }
       if (files.length > 0) {
         const uploaded = await Promise.allSettled(files.map((file) => taskApi.uploadInline(client, workspaceId, task.id, file)))
         const links = uploaded.flatMap((result, index) => (result.status === 'fulfilled' ? [{ name: files[index]!.name, path: attachmentPath(result.value), image: isImageType(result.value.media_type) }] : []))
-        if (links.length < files.length) problems.push('some files were not added')
+        if (links.length < files.length) problems.push(t('newTaskDialog.problem.files'))
         const body = bodyWithFiles(description, links)
-        if (body) await api.changeTask(client, workspaceId, task.id, { description: body, expected_version: task.version }).catch(() => problems.push('the description was not saved'))
+        if (body) await api.changeTask(client, workspaceId, task.id, { description: body, expected_version: task.version }).catch(() => problems.push(t('newTaskDialog.problem.description')))
       }
       return { task, problems }
     },
     onSuccess: ({ task, problems }) => {
       void queryClient.invalidateQueries({ queryKey: keys.tasks(workspaceId) })
-      if (problems.length > 0) Alert.alert('Task created', `The task was created, but ${problems.join(' and ')}.`)
+      if (problems.length > 0) {
+        const joined = problems.reduce((first, second) => t('newTaskDialog.problem.join', { first, second }))
+        Alert.alert(t('newTaskDialog.createdTitle'), t('newTaskDialog.createdWithProblems', { problems: joined }))
+      }
       if (createMore) {
         // the properties stay for the next task of the batch
         setCreated(task)
@@ -174,7 +180,7 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
       const picked = await pickFiles(source)
       setFiles((list) => [...list, ...picked])
     } catch (error) {
-      Alert.alert('Could not open the picker', errorMessage(error))
+      Alert.alert(t('files.pickerFailed'), errorMessage(error))
     } finally {
       sheets.close()
     }
@@ -182,7 +188,7 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} className="absolute inset-0 bg-black/10" />
+      <Pressable accessibilityLabel={t('common:close')} onPress={onClose} className="absolute inset-0 bg-black/10" />
       <KeyboardSpace className="flex-1" pointerEvents="box-none">
         <View
           accessibilityViewIsModal
@@ -192,26 +198,26 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
             <View className="flex-row items-center gap-1.5 pr-8">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Project: ${project?.name ?? 'none'}`}
+                accessibilityLabel={project ? t('project.current', { name: project.name }) : t('project.currentNone')}
                 onPress={() => sheets.open({ kind: 'project' })}
                 className="h-6 flex-row items-center gap-1 px-2 rounded-md border border-input bg-input/30" style={{ boxShadow: `0 2px 0 ${alpha(scheme === 'dark' ? cssColors.white : cssColors.black, scheme === 'dark' ? 0.08 : 0.22)}` }}
               >
                 {project ? <ProjectMark project={project} className="size-1.5 rounded-full" iconSize={14} /> : null}
                 <Text numberOfLines={1} className="text-[12px] leading-[16px] max-w-42.5">
-                  {project?.name ?? 'No project'}
+                  {project?.name ?? t('newTaskDialog.noProject')}
                 </Text>
               </Pressable>
               <Icon name="chevronRight" size={12} color={alpha(colors.mutedForeground, 0.7)} />
-              <Text className="text-[12px] leading-[16px] text-muted-foreground">New task</Text>
+              <Text className="text-[12px] leading-[16px] text-muted-foreground">{t('newTask')}</Text>
             </View>
             <View className="absolute top-2 right-2">
-              <IconButton icon="close" label="Close" onPress={onClose} />
+              <IconButton icon="close" label={t('common:close')} onPress={onClose} />
             </View>
 
             <View className="gap-1.5">
               <TextInput
-                accessibilityLabel="Task title"
-                placeholder="Task title"
+                accessibilityLabel={t('text.title')}
+                placeholder={t('text.title')}
                 placeholderTextColor={colors.mutedForeground}
                 selectionColor={colors.primary}
                 keyboardAppearance={scheme}
@@ -221,8 +227,8 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
                 className="font-noto-medium text-[16px] leading-[25px] p-0 text-foreground"
               />
               <TextInput
-                accessibilityLabel="Description"
-                placeholder="Add description…"
+                accessibilityLabel={t('text.description')}
+                placeholder={t('newTaskDialog.descriptionPlaceholder')}
                 placeholderTextColor={colors.mutedForeground}
                 selectionColor={colors.primary}
                 keyboardAppearance={scheme}
@@ -234,7 +240,7 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
               {files.length > 0 || relations.length > 0 ? (
                 <View className="flex-row flex-wrap gap-1.5">
                   {files.map((file, index) => (
-                    <Pending key={`${file.uri}-${index}`} label={`Remove ${file.name}`} onRemove={() => setFiles((list) => list.filter((_, at) => at !== index))}>
+                    <Pending key={`${file.uri}-${index}`} label={t('composer.removeFile', { name: file.name })} onRemove={() => setFiles((list) => list.filter((_, at) => at !== index))}>
                       <Icon name="attach" size={12} color={colors.mutedForeground} />
                       <Text numberOfLines={1} className="text-[12px] max-w-45">
                         {file.name}
@@ -244,38 +250,38 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
                   {relations.map((relation) => (
                     <Pending
                       key={`${relation.kind}:${relation.task.id}`}
-                      label={`Remove relation to ${identifier(relation.task, projects.data ?? [])}`}
+                      label={t('relations.remove', { identifier: identifier(relation.task, projects.data ?? []) })}
                       onRemove={() => setRelations((list) => list.filter((item) => item !== relation))}
                     >
-                      <Text className="text-[12px] text-muted-foreground">{RELATION_LABEL[relation.kind]}</Text>
+                      <Text className="text-[12px] text-muted-foreground">{relationLabel(relation.kind)}</Text>
                       <Text className="text-[12px] text-muted-foreground">{identifier(relation.task, projects.data ?? [])}</Text>
                       <Text numberOfLines={1} className="text-[12px] max-w-35">
-                        {relation.task.title || 'Untitled'}
+                        {relation.task.title || t('untitled')}
                       </Text>
                     </Pending>
                   ))}
                 </View>
               ) : null}
               <View className="flex-row -ml-2">
-                <Quiet icon="attach" label="Attach" onPress={() => sheets.open({ kind: 'attach' })} />
-                <Quiet icon="relation" label="Add relation" onPress={() => sheets.open({ kind: 'relation-menu' })} />
+                <Quiet icon="attach" label={t('attach')} onPress={() => sheets.open({ kind: 'attach' })} />
+                <Quiet icon="relation" label={t('relations.add.menu')} onPress={() => sheets.open({ kind: 'relation-menu' })} />
               </View>
             </View>
 
             <View className="flex-row flex-wrap gap-1.5">
-              <Chip label={`Status: ${status?.name ?? 'none'}`} onPress={() => sheets.open({ kind: 'status' })}>
+              <Chip label={status ? t('status.current', { status: status.name }) : t('status.currentNone')} onPress={() => sheets.open({ kind: 'status' })}>
                 <StatusIcon status={status} size={14} />
-                <ChipText>{status?.name ?? 'No status'}</ChipText>
+                <ChipText>{status?.name ?? t('status.none')}</ChipText>
               </Chip>
-              <Chip label={`Priority: ${PRIORITY_LABEL[priority]}`} onPress={() => sheets.open({ kind: 'priority' })}>
+              <Chip label={t('priority.current', { priority: PRIORITY_LABEL[priority] })} onPress={() => sheets.open({ kind: 'priority' })}>
                 <PriorityIcon priority={priority} size={14} />
-                <ChipText>{priority === 'none' ? 'Priority' : PRIORITY_LABEL[priority]}</ChipText>
+                <ChipText>{priority === 'none' ? t('menu.priority') : PRIORITY_LABEL[priority]}</ChipText>
               </Chip>
-              <Chip label="Assignees" onPress={() => sheets.open({ kind: 'assignees' })}>
+              <Chip label={t('assignee.title')} onPress={() => sheets.open({ kind: 'assignees' })}>
                 {assignees.length === 0 ? <Icon name="user" size={14} color={colors.mutedForeground} /> : <Avatar id={assignees[0]!.id} name={assignees[0]!.name} size={14} />}
-                <ChipText>{assignees.length === 0 ? 'Assignee' : assignees.map((person) => person.name).join(', ')}</ChipText>
+                <ChipText>{assignees.length === 0 ? t('menu.assignee') : assignees.map((person) => person.name).join(', ')}</ChipText>
               </Chip>
-              <Chip label={chosenLabels.length > 0 ? `Labels: ${chosenLabels.map((label) => label.name).join(', ')}` : 'Labels'} onPress={project ? () => sheets.open({ kind: 'labels' }) : undefined}>
+              <Chip label={chosenLabels.length > 0 ? t('labels.current', { names: chosenLabels.map((label) => label.name).join(', ') }) : t('labels.title')} onPress={project ? () => sheets.open({ kind: 'labels' }) : undefined}>
                 {chosenLabels.length > 0 ? (
                   <View className="flex-row gap-0.5">
                     {chosenLabels.slice(0, 3).map((label) => (
@@ -285,37 +291,37 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
                 ) : (
                   <Icon name="tag" size={14} color={colors.mutedForeground} />
                 )}
-                <ChipText>{chosenLabels.length > 0 ? chosenLabels.map((label) => label.name).join(', ') : 'Labels'}</ChipText>
+                <ChipText>{chosenLabels.length > 0 ? chosenLabels.map((label) => label.name).join(', ') : t('labels.title')}</ChipText>
               </Chip>
-              <Chip label="Due date" onPress={() => sheets.open({ kind: 'due' })}>
+              <Chip label={t('menu.dueDate')} onPress={() => sheets.open({ kind: 'due' })}>
                 <Icon name="calendar" size={14} color={colors.foreground} />
-                <ChipText>{due ? dueDateLabel(due.end, due.start) : 'Due date'}</ChipText>
+                <ChipText>{due ? dueDateLabel(due.end, due.start) : t('menu.dueDate')}</ChipText>
               </Chip>
               {showsTaskProperty(workspace, 'milestone') ? (
-                <Chip label={milestone ? `Milestone: ${milestone.name}` : 'Milestone'} onPress={project ? () => sheets.open({ kind: 'milestone' }) : undefined}>
+                <Chip label={milestone ? t('milestone.currentName', { name: milestone.name }) : t('milestone.label')} onPress={project ? () => sheets.open({ kind: 'milestone' }) : undefined}>
                   <Icon name="target" size={14} color={colors.mutedForeground} />
-                  <ChipText>{milestone?.name ?? 'Milestone'}</ChipText>
+                  <ChipText>{milestone?.name ?? t('milestone.label')}</ChipText>
                 </Chip>
               ) : null}
               {showsTaskProperty(workspace, 'cycle') ? (
-                <Chip label={cycle ? `Cycle: ${cycleLabel(cycle)}` : 'Cycle'} onPress={project ? () => sheets.open({ kind: 'cycle' }) : undefined}>
+                <Chip label={cycle ? t('cycle.currentName', { name: cycleLabel(cycle) }) : t('cycle.label')} onPress={project ? () => sheets.open({ kind: 'cycle' }) : undefined}>
                   <Icon name="refresh" size={14} color={cycle && cycleTiming(cycle, new Date()) === 'current' ? colors.primary : colors.mutedForeground} />
-                  <ChipText>{cycle ? cycleLabel(cycle) : 'Cycle'}</ChipText>
+                  <ChipText>{cycle ? cycleLabel(cycle) : t('cycle.label')}</ChipText>
                 </Chip>
               ) : null}
               {showsTaskProperty(workspace, 'estimate') ? (
-                <Chip label={estimate === null ? 'Estimate' : `Estimate: ${estimateLabel(estimate)}`} onPress={() => sheets.open({ kind: 'estimate' })}>
+                <Chip label={estimate === null ? t('estimate.label') : t('estimate.current', { value: estimateLabel(estimate) })} onPress={() => sheets.open({ kind: 'estimate' })}>
                   <Icon name="chart" size={14} color={colors.mutedForeground} />
-                  <ChipText>{estimate === null ? 'Estimate' : estimateLabel(estimate)}</ChipText>
+                  <ChipText>{estimate === null ? t('estimate.label') : estimateLabel(estimate)}</ChipText>
                 </Chip>
               ) : null}
               <Chip
-                label={parent ? `Parent: ${identifier(parent, projects.data ?? [])} ${parent.title}` : 'Parent'}
+                label={parent ? t('detail.parent', { identifier: identifier(parent, projects.data ?? []), title: parent.title }) : t('newTaskDialog.parent')}
                 onPress={() => sheets.open(parent ? { kind: 'parent-menu' } : { kind: 'pick-task', purpose: 'parent' })}
               >
                 <Icon name="subIssue" size={14} color={colors.mutedForeground} />
                 {parent ? <Text className="text-[12.8px] leading-[18px] text-muted-foreground">{identifier(parent, projects.data ?? [])}</Text> : null}
-                <ChipText>{parent ? parent.title || 'Untitled' : 'Parent'}</ChipText>
+                <ChipText>{parent ? parent.title || t('untitled') : t('newTaskDialog.parent')}</ChipText>
               </Chip>
             </View>
             {create.isError ? <Text className="text-[12px] text-destructive">{errorMessage(create.error)}</Text> : null}
@@ -328,7 +334,7 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
                   router.push(`/tasks/${created.id}`)
                 }} className="shrink">
                 <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
-                  Created <Text className="font-noto-medium text-[12px] text-foreground">{identifier(created, projects.data ?? [])}</Text>
+                  {t('newTaskDialog.created')} <Text className="font-noto-medium text-[12px] text-foreground">{identifier(created, projects.data ?? [])}</Text>
                 </Text>
               </Pressable>
             ) : null}
@@ -336,9 +342,9 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
               <View className={`w-6 h-3.5 rounded-full p-px ${createMore ? 'items-end bg-primary' : 'items-start bg-foreground/12'}`}>
                 <View className={`size-3 rounded-full ${createMore ? 'bg-primary-foreground' : 'bg-foreground'}`} />
               </View>
-              <Text className="text-[12px] leading-[16px] text-muted-foreground">Create more</Text>
+              <Text className="text-[12px] leading-[16px] text-muted-foreground">{t('newTaskDialog.createMore')}</Text>
             </Pressable>
-            <Button label={files.length > 0 && create.isPending ? 'Attaching…' : 'Create task'} loading={create.isPending} disabled={!canCreate} onPress={() => create.mutate()} />
+            <Button label={files.length > 0 && create.isPending ? t('newTaskDialog.attaching') : t('newTaskDialog.create')} loading={create.isPending} disabled={!canCreate} onPress={() => create.mutate()} />
           </View>
         </View>
       </KeyboardSpace>
@@ -427,8 +433,8 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
         {sheet?.kind === 'parent-menu' ? (
           <MenuChoices
             items={[
-              { key: 'change', label: 'Change parent…', icon: 'subIssue' },
-              { key: 'remove', label: 'Remove parent', icon: 'close' },
+              { key: 'change', label: t('detail.changeParent'), icon: 'subIssue' },
+              { key: 'remove', label: t('menu.removeParent'), icon: 'close' },
             ]}
             onSelect={(key) => {
               if (key === 'change') return sheets.open({ kind: 'pick-task', purpose: 'parent' })
@@ -455,8 +461,9 @@ export function NewTaskDialog({ defaults, onClose }: { defaults: NewTaskDefaults
         {sheet?.kind === 'attach' ? (
           <MenuChoices
             items={[
-              { key: 'photos', label: 'Photo library', icon: 'sticker' },
-              { key: 'files', label: 'Choose file', icon: 'attach' },
+              { key: 'photos', label: t('files.photoLibrary'), icon: 'sticker' },
+              { key: 'files', label: t('files.chooseFile'), icon: 'attach' },
+
             ]}
             onSelect={(source) => void attach(source)}
           />

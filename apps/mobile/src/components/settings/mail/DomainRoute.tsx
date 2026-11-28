@@ -1,5 +1,6 @@
 /** The web's `DomainRoute.tsx`: where a domain's mail arrives, and how it is sent. */
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import type { MailDomain, MailProviderView, MailSendRouteList } from '../../../data/mail-domains-api'
@@ -28,11 +29,12 @@ function RouteRow({ label, help, children }: { label: string; help: string; chil
 
 /** A domain's row: where its mail arrives. A change makes the MX record below expect the provider's hosts. */
 export function DomainRouteRow({ domain, providers, notify }: { domain: MailDomain; providers: MailProviderView[]; notify: Notify }) {
+  const { t } = useTranslation('settings')
   const { setRoute } = useDomainWrites()
   return (
-    <RouteRow label="Receive through" help={`Where mail for ${domain.name} arrives. The MX record below changes with it.`}>
+    <RouteRow label={t('mail.route.receiveThrough')} help={t('mail.route.description', { domain: domain.name })}>
       <RouteSelect
-        label={`Where mail for ${domain.name} arrives`}
+        label={t('mail.route.aria', { domain: domain.name })}
         value={domain.provider?.id ?? DIRECT}
         providers={providers}
         disabled={setRoute.isPending}
@@ -40,8 +42,8 @@ export function DomainRouteRow({ domain, providers, notify }: { domain: MailDoma
           setRoute.mutate(
             { domainId: domain.id, providerId: value === DIRECT ? null : value },
             {
-              onSuccess: () => notify('Route saved. Update the MX record below if it changed.'),
-              onError: (error) => notify(mailProblem(error, 'The route could not be saved.'), true),
+              onSuccess: () => notify(t('mail.route.saved')),
+              onError: (error) => notify(mailProblem(error, t('mail.route.saveFailed')), true),
             },
           )
         }
@@ -55,29 +57,31 @@ const DEFAULT_ROUTE = 'default'
 
 /** A domain's row, next to the catch-all: how its mail is sent. A change makes the SPF record expect the route's servers. */
 export function DomainSendRouteRow({ domain, routes, notify }: { domain: MailDomain; routes: MailSendRouteList; notify: Notify }) {
+  const { t } = useTranslation('settings')
   const { setSendRoute } = useDomainWrites()
   const fallback = routes.routes.find((route) => route.id === routes.default_route_id)
   // the server's default is a choice only when the server has one
   const options = [
-    ...(fallback ? [{ value: DEFAULT_ROUTE, label: `Server default (${fallback.name})` }] : []),
-    ...routes.routes.map((route) => ({ value: route.id, label: `${route.name} (${routeLabel(route.kind)})` })),
+    ...(fallback ? [{ value: DEFAULT_ROUTE, label: t('mail.sendRoute.serverDefault', { name: fallback.name }) }] : []),
+    ...routes.routes.map((route) => ({ value: route.id, label: t('mail.sendRoute.option', { name: route.name, kind: routeLabel(route.kind) }) })),
   ]
   return (
     <View className="gap-1.5 border-t border-border px-4 py-3">
-      <LabelTip label="Send through" className="font-noto-medium text-[13px] text-foreground" text={`How mail from ${domain.name} is sent. The SPF record under Reach the inbox changes with it.`} />
+      <LabelTip label={t('mail.sendRoute.sendThrough')} className="font-noto-medium text-[13px] text-foreground" text={t('mail.sendRoute.sendThroughHint', { domain: domain.name })} />
       <Select
-        label={`How mail from ${domain.name} is sent`}
+        label={t('mail.sendRoute.aria', { domain: domain.name })}
         // the domain's own route; without one it follows the server's default, whatever that becomes
         value={domain.own_send_route_id ?? (fallback ? DEFAULT_ROUTE : '')}
-        placeholder="Pick a send route"
+        placeholder={t('mail.sendRoute.pick')}
         options={options}
         disabled={setSendRoute.isPending}
         onChange={(next) =>
           setSendRoute.mutate(
             { domainId: domain.id, routeId: next === DEFAULT_ROUTE ? null : next },
             {
-              onSuccess: () => notify('Send route saved. Update the SPF record under Reach the inbox if it changed.'),
-              onError: (error) => notify(mailProblem(error, 'The send route could not be saved.'), true),
+              onSuccess: () => notify(t('mail.sendRoute.saved')),
+              onError: (error) => notify(mailProblem(error, t('mail.sendRoute.saveFailed')), true),
+
             },
           )
         }

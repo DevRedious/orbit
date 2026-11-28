@@ -32,6 +32,9 @@ export default {
     saveFailed: 'The picture could not be saved.',
   },
   password: {
+    changing: 'Changing…',
+    changed: 'Your password is changed. Your other devices are signed out.',
+    fillAll: 'Fill in all three fields.',
     title: 'Password',
     setTitle: 'Set a password',
     description: 'Other devices will be signed out.',
@@ -68,6 +71,9 @@ export default {
     send: 'Send link',
   },
   deleteAccount: {
+    typeToConfirmPlain: 'Type {{email}} to confirm.',
+    ownedCloudWeb: 'Delete them first in Workspace settings → Danger zone on the web. Ownership transfer is not available on Orbit Cloud.',
+    ownedSelfHostedWeb: 'Transfer them to another member (Workspace settings → Members) or delete them (Workspace settings → Danger zone on the web) first.',
     title: 'Delete account',
     rootDescription: 'The root account cannot be deleted.',
     description: 'Delete your account for good. What you wrote stays, without your name.',
@@ -91,10 +97,13 @@ export default {
     language: {
       title: 'Language',
       description: 'Choose the language Orbit uses in this browser.',
+      /** Mobile: the same choice, on the phone. */
+      deviceDescription: 'Choose the language Orbit uses on this device.',
     },
     colorTheme: {
       title: 'Color theme',
       description: 'Choose the color scheme used in this browser.',
+      deviceDescription: 'Choose the color scheme used on this device.',
       light: { label: 'Light', description: 'Bright surfaces and dark text.' },
       system: { label: 'System', description: 'Follow your operating system.' },
       dark: { label: 'Dark', description: 'Dark surfaces and soft contrast.' },
@@ -122,6 +131,8 @@ export default {
       dialogTitle: '{{section}} colours',
       // {{section}} is the lowercase name of the app part: docs, chat, tasks or mail.
       dialogDescription: 'Colours of {{section}} pages. Orbit uses your Light, System or Dark theme. Only you see them.',
+      /** Mobile: the same, for the app's screens. */
+      screensDialogDescription: 'Colours of {{section}} screens. Orbit uses your Light, System or Dark theme. Only you see them.',
     },
     style: {
       title: 'Style',
@@ -145,6 +156,10 @@ export default {
     },
   },
   customTheme: {
+    codeHintShare: 'Paste a code that someone shared, or share yours.',
+    copy: 'Copy',
+    share: 'Share',
+    colourField: '{{label}} colour',
     title: 'Custom theme',
     description: 'Colours of the whole app, in place of Light, System or Dark. Only you see them, and text stays readable on every colour.',
     presets: 'Presets',

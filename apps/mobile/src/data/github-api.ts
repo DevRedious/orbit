@@ -1,6 +1,7 @@
 /** The member's GitHub connection for PR review (the web's Account settings → GitHub). No React. */
 import { deleteGithubConnection, finishGithubConnection, githubConnection, startGithubConnection } from '@orbit/api/generated/sdk.gen'
 import type { GithubConnection } from '@orbit/api/generated/types.gen'
+import i18n from 'i18next'
 
 import type { OrbitClient } from './orbit'
 
@@ -47,9 +48,18 @@ export function finishResult(code: string | undefined): ConnectResult {
   return 'failed'
 }
 
+/** What a connection attempt ended with, in the UI language (read at each access). */
 export const CONNECT_MESSAGES: Record<ConnectResult, string> = {
-  connected: 'GitHub connected',
-  failed: 'Could not connect GitHub. Try again.',
-  taken: 'This GitHub account is already connected to another Orbit user.',
-  mismatch: 'Another member started this GitHub connection. Connect from your own Account settings.',
+  get connected() {
+    return i18n.t('settings:githubAccount.results.connected')
+  },
+  get failed() {
+    return i18n.t('settings:githubAccount.results.failed')
+  },
+  get taken() {
+    return i18n.t('settings:githubAccount.results.taken')
+  },
+  get mismatch() {
+    return i18n.t('settings:githubAccount.results.mismatch')
+  },
 }

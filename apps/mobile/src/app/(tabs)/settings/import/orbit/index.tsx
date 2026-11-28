@@ -1,14 +1,16 @@
 import type { OrbitImport, OrbitImportTree } from '@orbit/api/generated/types.gen'
-import { CHANNEL_GROUPS, fullSelection, orbitImportName, orbitImportPhaseText } from '@orbit/api/orbitImports'
+import { CHANNEL_GROUPS, fullSelection, orbitImportName } from '@orbit/api/orbitImports'
 import * as Clipboard from 'expo-clipboard'
 import * as DocumentPicker from 'expo-document-picker'
 import { router, useLocalSearchParams } from 'expo-router'
+import i18next from 'i18next'
 import { useRef, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { type FlowSource, ImportFlow, NoteLine, ResultStep } from '../../../../../components/import/Flow'
 import { Checkbox, ChoiceRow, ChooserFooter, ConnectError, ConnectSection, ImportBody, ImportScreen, Paragraph, RecentImports, Strong } from '../../../../../components/import/Parts'
-import { createOrbit, importErrorMessage, importNotes, isImportInProgress, plural, uploadOrbit } from '../../../../../data/import-api'
+import { createOrbit, importErrorMessage, importNotes, isImportInProgress, orbitImportPhase, uploadOrbit } from '../../../../../data/import-api'
 import { useConnectImport, useStartImport } from '../../../../../hooks/imports'
 import { useOrbit } from '../../../../../orbit-context'
 import { useTheme } from '../../../../../theme'
@@ -17,23 +19,36 @@ import { uploadPart } from '../../../../../upload-part'
 
 const HOME = '/settings/import/orbit'
 
+// getters: the strings follow the language at the time they are shown
 const SOURCE: FlowSource<'orbit'> = {
   kind: 'orbit',
-  title: 'Import from Orbit',
-  chooseTitle: 'Choose what to import',
+  get title() {
+    return i18next.t('settings:orbitImport.title')
+  },
+  get chooseTitle() {
+    return i18next.t('settings:importMobile.orbit.chooseTitle')
+  },
   home: HOME,
   detail: orbitImportName,
-  scanning: orbitImportPhaseText,
+  scanning: orbitImportPhase,
   cancel: {
-    before: 'Orbit deletes the token and the export. You can start a new import at any time.',
-    started: 'What was already imported stays. The import stops before the next item.',
+    get before() {
+      return i18next.t('settings:orbitImport.cancelConfirm.description')
+    },
+    get started() {
+      return i18next.t('settings:orbitImport.cancelConfirm.descriptionStarted')
+    },
   },
   importing: {
-    headline: (item) => (item.status === 'queued' ? 'Waiting for the import to start…' : 'Importing…'),
-    unit: 'items',
-    note: 'You can leave this page; the import continues on the server.',
+    headline: (item) => (item.status === 'queued' ? i18next.t('settings:orbitImport.importing.waiting') : i18next.t('settings:orbitImport.importing.running')),
+    imported: (done, total) => i18next.t('settings:orbitImport.importing.progress', { done, total }),
+    get note() {
+      return i18next.t('settings:orbitImport.importing.leave')
+    },
   },
-  treeMissing: 'The export contents are not available.',
+  get treeMissing() {
+    return i18next.t('settings:orbitImport.choose.unavailable')
+  },
 }
 
 /** The web's Orbit import (`/settings/import/orbit/:importId?`): connect or upload, choose, follow the import. */
@@ -43,6 +58,7 @@ export default function OrbitImportScreen() {
 }
 
 function ConnectStep() {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   const { client, workspaceId } = useOrbit()
   const connect = useConnectImport('orbit', (created) => router.replace(`${HOME}/${created.id}`))
@@ -86,44 +102,44 @@ function ConnectStep() {
     <ImportScreen title={SOURCE.title}>
       <ImportBody>
         <ConnectSection
-          title="Connect another Orbit"
-          help="Copy projects, pages and chats from another Orbit instance into this workspace. Nobody is notified."
+          title={t('importMobile.orbit.connect')}
+          help={t('orbitImport.connect.description')}
           intro={
             <Paragraph>
-              On the other instance, open <Strong>Settings → API tokens</Strong> and create a token with <Strong>Workspace export</Strong> (owners and administrators: the whole workspace) or <Strong>Personal export</Strong> (any member: your private pages, channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.
+              <Trans t={t} i18nKey="orbitImport.connect.intro" components={{ b: <Strong /> }} />
             </Paragraph>
           }
         >
           <View className="gap-3">
-            <Input label="Instance address" keyboardType="url" autoComplete="off" autoCapitalize="none" autoCorrect={false} placeholder="https://orbit.example.com" value={url} onChangeText={setUrl} />
-            <Input label="API token" secureTextEntry autoComplete="off" autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} onSubmitEditing={submit} />
+            <Input label={t('orbitImport.connect.url')} keyboardType="url" autoComplete="off" autoCapitalize="none" autoCorrect={false} placeholder="https://orbit.example.com" value={url} onChangeText={setUrl} />
+            <Input label={t('orbitImport.connect.token')} secureTextEntry autoComplete="off" autoCapitalize="none" autoCorrect={false} value={token} onChangeText={setToken} onSubmitEditing={submit} />
             {connect.error && origin === 'url' ? <ConnectError message={importErrorMessage('orbit', connect.error)} running={running} /> : null}
             <View className="flex-row">
-              <Button label="Connect" loading={connect.pending && origin === 'url'} disabled={!ready || connect.pending} onPress={submit} />
+              <Button label={t('orbitImport.connect.submit')} loading={connect.pending && origin === 'url'} disabled={!ready || connect.pending} onPress={submit} />
             </View>
           </View>
         </ConnectSection>
-        <ConnectSection title="Or upload an export" help="Download an export ZIP on the other instance in Settings → Export and upload it here.">
+        <ConnectSection title={t('orbitImport.upload.title')} help={t('orbitImport.upload.description')}>
           {upload ? (
             <View accessibilityLiveRegion="polite" className="gap-2">
               <View className="flex-row items-center gap-2">
                 <Spinner />
                 <Text numberOfLines={1} className="min-w-0 flex-1 text-[14px] leading-[20px]">
-                  Uploading {upload.name}…
+                  {t('orbitImport.upload.uploading', { name: upload.name })}
                 </Text>
               </View>
               <View className="flex-row">
-                <Button label="Cancel upload" variant="outline" size="sm" onPress={() => upload.controller.abort()} />
+                <Button label={t('orbitImport.upload.cancel')} variant="outline" size="sm" onPress={() => upload.controller.abort()} />
               </View>
             </View>
           ) : (
             <View className="flex-row">
-              <Button label="Choose file" icon="documentUpload" variant="outline" disabled={connect.pending} onPress={() => void choose()} />
+              <Button label={t('orbitImport.upload.choose')} icon="documentUpload" variant="outline" disabled={connect.pending} onPress={() => void choose()} />
             </View>
           )}
           {connect.error && origin === 'upload' ? <ConnectError message={importErrorMessage('orbit', connect.error)} running={running} /> : null}
         </ConnectSection>
-        <RecentImports imports={connect.imports} name={orbitImportName} unit="items" href={(item) => `${HOME}/${item.id}`} />
+        <RecentImports imports={connect.imports} name={orbitImportName} progress={(done, total) => t('importMobile.recentItems', { done, total })} href={(item) => `${HOME}/${item.id}`} />
       </ImportBody>
     </ImportScreen>
   )
@@ -133,6 +149,7 @@ type Choice = { id: string; name: string; detail?: string; count: string }
 
 /** One group of rows with a "select all" box in its header. */
 function ChoiceGroup({ title, choices, selected, onChange }: { title: string; choices: Choice[]; selected: ReadonlySet<string>; onChange: (next: ReadonlySet<string>) => void }) {
+  const { t } = useTranslation('settings')
   if (choices.length === 0) return null
   const chosen = choices.filter((choice) => selected.has(choice.id)).length
   const all = chosen === choices.length
@@ -148,7 +165,7 @@ function ChoiceGroup({ title, choices, selected, onChange }: { title: string; ch
   return (
     <View accessibilityLabel={title} className="gap-1">
       <Pressable onPress={toggleAll} className="h-8 flex-row items-center gap-2 px-2">
-        <Checkbox label={`Select all ${title.toLowerCase()}`} checked={all} indeterminate={chosen > 0 && !all} onPress={toggleAll} />
+        <Checkbox label={t('orbitImport.choose.selectAll', { group: title.toLowerCase() })} checked={all} indeterminate={chosen > 0 && !all} onPress={toggleAll} />
         <Text accessibilityRole="header" className="font-noto-semibold text-[12px] leading-[16px]">
           {title}
         </Text>
@@ -168,6 +185,7 @@ function ChoiceGroup({ title, choices, selected, onChange }: { title: string; ch
 
 /** Everything starts selected. A personal import has only private pages and channels. */
 function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
+  const { t } = useTranslation('settings')
   const full = item.mode === 'full'
   const [initial] = useState(() => fullSelection(item.mode, tree))
   const [projects, setProjects] = useState<ReadonlySet<string>>(() => new Set(initial.project_ids))
@@ -188,42 +206,42 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
   return (
     <View className="flex-1">
       <ScrollView className="flex-1" contentContainerClassName="gap-3 p-2">
-        {nothing ? <Text className="p-2 text-[14px] leading-[20px] text-muted-foreground">This export has nothing to import.</Text> : null}
+        {nothing ? <Text className="p-2 text-[14px] leading-[20px] text-muted-foreground">{t('orbitImport.choose.nothing')}</Text> : null}
         {full ? (
           <>
-            <ChoiceGroup title="Projects" selected={projects} onChange={setProjects} choices={tree.projects.map((project) => ({ id: project.id, name: project.name, detail: project.key, count: plural(project.task_count, 'task', 'tasks') }))} />
-            <ChoiceGroup title="Teamspaces" selected={teamspaces} onChange={setTeamspaces} choices={tree.teamspaces.map((teamspace) => ({ id: teamspace.id, name: teamspace.name, count: plural(teamspace.page_count, 'page', 'pages') }))} />
+            <ChoiceGroup title={t('orbitImport.choose.projects')} selected={projects} onChange={setProjects} choices={tree.projects.map((project) => ({ id: project.id, name: project.name, detail: project.key, count: t('orbitImport.counts.tasks', { count: project.task_count }) }))} />
+            <ChoiceGroup title={t('orbitImport.choose.teamspaces')} selected={teamspaces} onChange={setTeamspaces} choices={tree.teamspaces.map((teamspace) => ({ id: teamspace.id, name: teamspace.name, count: t('orbitImport.counts.pages', { count: teamspace.page_count }) }))} />
           </>
         ) : null}
         {tree.private_page_count > 0 ? (
-          <ChoiceRow label="my private pages" checked={privatePages} onToggle={() => setPrivatePages(!privatePages)}>
-            <Text className="min-w-0 flex-1 font-noto-semibold text-[12px] leading-[16px]">My private pages</Text>
-            <Text className="text-[12px] text-muted-foreground tabular-nums">{plural(tree.private_page_count, 'page', 'pages')}</Text>
+          <ChoiceRow label={t('importMobile.orbit.selectPrivatePages')} checked={privatePages} onToggle={() => setPrivatePages(!privatePages)}>
+            <Text className="min-w-0 flex-1 font-noto-semibold text-[12px] leading-[16px]">{t('orbitImport.choose.privatePages')}</Text>
+            <Text className="text-[12px] text-muted-foreground tabular-nums">{t('orbitImport.counts.pages', { count: tree.private_page_count })}</Text>
           </ChoiceRow>
         ) : null}
         {full && tree.custom_page_count > 0 ? (
-          <ChoiceRow label="custom pages" checked={customPages} onToggle={() => setCustomPages(!customPages)}>
-            <Text className="min-w-0 flex-1 font-noto-semibold text-[12px] leading-[16px]">Custom pages</Text>
-            <Text className="text-[12px] text-muted-foreground tabular-nums">{plural(tree.custom_page_count, 'page', 'pages')}</Text>
+          <ChoiceRow label={t('importMobile.orbit.selectCustomPages')} checked={customPages} onToggle={() => setCustomPages(!customPages)}>
+            <Text className="min-w-0 flex-1 font-noto-semibold text-[12px] leading-[16px]">{t('orbitImport.choose.customPages')}</Text>
+            <Text className="text-[12px] text-muted-foreground tabular-nums">{t('orbitImport.counts.pages', { count: tree.custom_page_count })}</Text>
           </ChoiceRow>
         ) : null}
         {CHANNEL_GROUPS.map((group) => (
           <ChoiceGroup
             key={group.kind}
-            title={group.label}
+            title={t(`orbitImport.choose.channelGroups.${group.kind}`)}
             selected={channels}
             onChange={setChannels}
             choices={tree.channels
               .filter((channel) => channel.kind === group.kind)
-              .map((channel) => ({ id: channel.id, name: group.kind === 'dm' ? channel.name : `#${channel.name}`, count: plural(channel.message_count, 'message', 'messages') }))}
+              .map((channel) => ({ id: channel.id, name: group.kind === 'dm' ? channel.name : `#${channel.name}`, count: t('orbitImport.counts.messages', { count: channel.message_count }) }))}
           />
         ))}
       </ScrollView>
-      <ChooserFooter error={start.isError ? importErrorMessage('orbit', start.error) : null} label="Import" disabled={empty || start.isPending} onImport={() => start.mutate({ importId: item.id, body: { selection } })}>
+      <ChooserFooter error={start.isError ? importErrorMessage('orbit', start.error) : null} label={t('orbitImport.choose.submit')} disabled={empty || start.isPending} onImport={() => start.mutate({ importId: item.id, body: { selection } })}>
         <Text className="min-w-0 flex-1 text-[12px] leading-[16px] text-muted-foreground">
           {full
-            ? 'Projects keep their tasks, comments and files; teamspaces keep their pages. Items imported before are skipped. Nobody is notified.'
-            : 'Your private pages stay private, and channels keep their messages and files. Items imported before are skipped. Nobody is notified.'}
+            ? t('orbitImport.choose.hintFull')
+            : t('orbitImport.choose.hintPersonal')}
         </Text>
       </ChooserFooter>
     </View>
@@ -231,6 +249,7 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
 }
 
 function Result({ item }: { item: OrbitImport }) {
+  const { t } = useTranslation(['settings', 'tasks', 'common'])
   const { colors } = useTheme()
   const { session } = useOrbit()
   const [copied, setCopied] = useState(false)
@@ -241,16 +260,28 @@ function Result({ item }: { item: OrbitImport }) {
       source={SOURCE}
       item={item}
       summary={item.error ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{item.error}</Text> : null}
-      stats={created ? [['Projects', created.projects ?? 0], ['Tasks', created.tasks ?? 0], ['Pages', created.pages ?? 0], ['Channels', created.channels ?? 0], ['Messages', created.messages ?? 0], ['Files', created.files ?? 0], ...(created.custom_pages ? [['Custom pages', created.custom_pages] as const] : [])] : null}
+      stats={
+        created
+          ? [
+              [t('orbitImport.result.projects'), created.projects ?? 0],
+              [t('orbitImport.result.tasks'), created.tasks ?? 0],
+              [t('orbitImport.result.pages'), created.pages ?? 0],
+              [t('orbitImport.result.channels'), created.channels ?? 0],
+              [t('orbitImport.result.messages'), created.messages ?? 0],
+              [t('orbitImport.result.files'), created.files ?? 0],
+              ...(created.custom_pages ? [[t('orbitImport.result.customPages'), created.custom_pages] as const] : []),
+            ]
+          : null
+      }
       columns={2}
       notes={importNotes('orbit', item).map((note) => <NoteLine key={note}>{note}</NoteLine>)}
-      notesTitle="Notes"
-      failures={(report?.failures ?? []).map((failure, index) => ({ key: `${failure.kind}-${index}`, title: `${failure.title.trim() ? failure.title : 'Untitled'} (${failure.kind})`, error: failure.error }))}
-      failuresTitle="Not imported"
+      notesTitle={t('tasks:import.common.notes')}
+      failures={(report?.failures ?? []).map((failure, index) => ({ key: `${failure.kind}-${index}`, title: `${failure.title.trim() ? failure.title : t('common:untitled')}${t('tasks:import.common.failureKind', { kind: failure.kind })}`, error: failure.error }))}
+      failuresTitle={t('orbitImport.result.failuresTitle')}
     >
       {report && report.unmatched_users.length > 0 ? (
-        <View accessibilityLabel="People with no member here" className="gap-2">
-          <LabelTip label="People with no member here" text="No member here has their email, so their tasks are unassigned." className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground" />
+        <View accessibilityLabel={t('orbitImport.result.unmatchedTitle')} className="gap-2">
+          <LabelTip label={t('orbitImport.result.unmatchedTitle')} text={t('orbitImport.result.unmatchedHint')} className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground" />
           <View className="border-t border-border">
             {report.unmatched_users.map((user) => (
               <View key={user.email ?? user.name} className="flex-row items-center gap-3 border-b border-border px-1 py-2">
@@ -266,10 +297,10 @@ function Result({ item }: { item: OrbitImport }) {
         </View>
       ) : null}
       {report?.members_must_import_private && item.status === 'completed' ? (
-        <View accessibilityLabel="Private data" className="gap-2 rounded-lg border border-border p-3">
-          <Text className="text-[14px] leading-[20px]">Other members’ private pages and chats are not included. Each member must import them with their own token.</Text>
+        <View accessibilityLabel={t('orbitImport.result.privateAria')} className="gap-2 rounded-lg border border-border p-3">
+          <Text className="text-[14px] leading-[20px]">{t('orbitImport.result.privateNote')}</Text>
           <View className="flex-row items-center gap-2">
-            <Button label={copied ? 'Copied' : 'Copy link for members'} icon="copy" variant="outline" size="sm" onPress={() => void Clipboard.setStringAsync(`${session.server}${HOME}`).then(setCopied, () => setCopied(false))} />
+            <Button label={copied ? t('copied') : t('orbitImport.result.copyLink')} icon="copy" variant="outline" size="sm" onPress={() => void Clipboard.setStringAsync(`${session.server}${HOME}`).then(setCopied, () => setCopied(false))} />
             {copied ? <Icon name="check" size={16} color={colors.primary} /> : null}
           </View>
         </View>

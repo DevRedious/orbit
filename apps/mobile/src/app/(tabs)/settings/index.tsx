@@ -1,9 +1,11 @@
 import { Redirect, router } from 'expo-router'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest } from '../../../components/settings/Dialog'
 import { Note, SettingsCard, SettingsShell, WORKSPACE_NAV } from '../../../components/settings/Shell'
+import { problemMessage } from '../../../i18n/problem'
 import { guestSettings } from '../../../data/guest'
 import { useAuthOptions, useMemberWrites, useRenameWorkspace } from '../../../hooks/account'
 import { useIsGuest, useOrbit } from '../../../orbit-context'
@@ -22,6 +24,7 @@ export default function GeneralScreen() {
 }
 
 function General() {
+  const { t } = useTranslation('settings')
   const { workspace } = useOrbit()
   const version = useAuthOptions().data?.version
 
@@ -29,24 +32,25 @@ function General() {
     <SettingsShell title="Settings" nav={WORKSPACE_NAV}>
       {workspace.permissions.includes('workspace.update') ? <WorkspaceName key={workspace.id} /> : null}
       <LeaveWorkspace key={`leave-${workspace.id}`} />
-      {version ? <Text className="text-center text-[12px] leading-[16px] text-muted-foreground">Orbit v{version}</Text> : null}
+      {version ? <Text className="text-center text-[12px] leading-[16px] text-muted-foreground">{t('general.version', { version })}</Text> : null}
     </SettingsShell>
   )
 }
 
 function WorkspaceName() {
+  const { t } = useTranslation(['settings', 'common', 'pulls'])
   const { workspace } = useOrbit()
   const rename = useRenameWorkspace()
   const [name, setName] = useState(workspace.name)
   const dirty = name.trim() !== workspace.name
   return (
-    <SettingsCard title="Workspace">
-      <Input label="Name" value={name} onChangeText={setName} maxLength={100} returnKeyType="done" onSubmitEditing={() => dirty && name.trim() && rename.mutate(name.trim())} />
-      {rename.isError ? <View className="mt-3"><Note error>Workspace rename failed. {errorMessage(rename.error)}</Note></View> : null}
+    <SettingsCard title={t('general.title')}>
+      <Input label={t('general.name')} value={name} onChangeText={setName} maxLength={100} returnKeyType="done" onSubmitEditing={() => dirty && name.trim() && rename.mutate(name.trim())} />
+      {rename.isError ? <View className="mt-3"><Note error>{`${t('general.renameFailed')} ${problemMessage(rename.error, errorMessage(rename.error))}`}</Note></View> : null}
       {dirty ? (
         <View className="mt-4 flex-row gap-2 justify-end">
-          <Button label="Discard" variant="outline" onPress={() => setName(workspace.name)} />
-          <Button label="Save" loading={rename.isPending} disabled={!name.trim()} onPress={() => rename.mutate(name.trim())} />
+          <Button label={t('pulls:discard')} variant="outline" onPress={() => setName(workspace.name)} />
+          <Button label={t('common:save')} loading={rename.isPending} disabled={!name.trim()} onPress={() => rename.mutate(name.trim())} />
         </View>
       ) : null}
     </SettingsCard>
@@ -54,16 +58,17 @@ function WorkspaceName() {
 }
 
 /** The web's underlined link inside a sentence. */
-function InlineLink({ label, href }: { label: string; href: '/settings/danger-zone' | '/settings/members' }) {
+function InlineLink({ children, href }: { children?: ReactNode; href: '/settings/danger-zone' | '/settings/members' }) {
   return (
     <Text accessibilityRole="link" onPress={() => router.push(href)} className="text-[13px] leading-[19px] text-foreground underline">
-      {label}
+      {children}
     </Text>
   )
 }
 
 /** Any member may leave; the owner transfers ownership first (`can_remove` on your own row). */
 function LeaveWorkspace() {
+  const { t } = useTranslation('settings')
   const { workspace, user } = useOrbit()
   const members = useMembers()
   const { leave } = useMemberWrites()
@@ -74,39 +79,37 @@ function LeaveWorkspace() {
 
   if (membership && !membership.can_remove) {
     return (
-      <SettingsCard title="Leave workspace">
+      <SettingsCard title={t('leave.title')}>
         {billing ? (
           <Note>
-            The owner cannot leave. Ownership transfer is not available on Orbit Cloud yet. To remove the workspace, delete it in{' '}
-            <InlineLink label="Danger zone" href="/settings/danger-zone" />.
+            <Trans t={t} i18nKey="leave.ownerCloud" components={{ dangerZone: <InlineLink href="/settings/danger-zone" /> }} />
           </Note>
         ) : (
           <Note>
-            To leave, first transfer ownership to another member in <InlineLink label="Members" href="/settings/members" />, or delete the workspace in{' '}
-            <InlineLink label="Danger zone" href="/settings/danger-zone" />.
+            <Trans t={t} i18nKey="leave.ownerTransfer" components={{ members: <InlineLink href="/settings/members" />, dangerZone: <InlineLink href="/settings/danger-zone" /> }} />
           </Note>
         )}
       </SettingsCard>
     )
   }
   return (
-    <SettingsCard title="Leave workspace">
+    <SettingsCard title={t('leave.title')}>
       <View className="items-start gap-2">
         <Button
-          label={leave.isPending ? 'Leaving…' : 'Leave workspace'}
+          label={leave.isPending ? t('leave.leaving') : t('leave.confirm')}
           variant="destructive"
           disabled={!membership || leave.isPending}
           onPress={() =>
             setConfirm({
-              title: `Leave ${workspace.name}?`,
-              description: 'You lose access to its projects, tasks, docs and chat. To come back, someone must invite you again.',
-              confirmLabel: 'Leave workspace',
+              title: t('leave.confirmTitle', { name: workspace.name }),
+              description: t('leave.confirmDescription'),
+              confirmLabel: t('leave.confirm'),
               danger: true,
               onConfirm: () => membership && leave.mutate(membership),
             })
           }
         />
-        {leave.isError ? <Note error>You could not leave the workspace. {errorMessage(leave.error)}</Note> : null}
+        {leave.isError ? <Note error>{`${t('leave.failedShort')} ${problemMessage(leave.error, errorMessage(leave.error))}`}</Note> : null}
       </View>
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </SettingsCard>

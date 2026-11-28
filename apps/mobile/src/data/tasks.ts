@@ -1,4 +1,6 @@
 import { ApiProblem } from '@orbit/api/problem'
+import { problemKey } from '@orbit/i18n/problem'
+import i18n from 'i18next'
 
 import type { AttachmentRecord, CreateTaskBody, TaskCycle, TaskMilestone, TaskRef, TaskRelationRecord } from '@orbit/api/generated/types.gen'
 
@@ -12,7 +14,24 @@ export type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent'
 const CATEGORY_ORDER: readonly string[] = ['unstarted', 'started', 'completed', 'cancelled', 'duplicate']
 const CLOSED: readonly string[] = ['completed', 'cancelled', 'duplicate']
 
-export const PRIORITY_LABEL: Record<Priority, string> = { none: 'No priority', low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' }
+/** Each priority's name in the current language (read at use: the language can change). */
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  get none() {
+    return i18n.t('tasks:priority.none')
+  },
+  get low() {
+    return i18n.t('tasks:priority.low')
+  },
+  get medium() {
+    return i18n.t('tasks:priority.medium')
+  },
+  get high() {
+    return i18n.t('tasks:priority.high')
+  },
+  get urgent() {
+    return i18n.t('tasks:priority.urgent')
+  },
+}
 const PRIORITY_ORDER: readonly string[] = ['urgent', 'high', 'medium', 'low', 'none']
 
 export const priorityOf = (task: Pick<TaskRecord, 'priority'>): Priority =>
@@ -66,7 +85,7 @@ export function groupTasksByStatus(tasks: readonly TaskRecord[], statuses: reado
     const key = statusKeyOf(status)
     if (!groups.some((group) => group.key === key)) groups.push({ key, name: status.name, status, tasks: [] })
   }
-  const unknown: StatusGroup = { key: 'none', name: 'No status', status: undefined, tasks: [] }
+  const unknown: StatusGroup = { key: 'none', name: i18n.t('tasks:status.none'), status: undefined, tasks: [] }
   for (const task of tasks) {
     const key = keyById.get(task.status_id)
     ;(groups.find((group) => group.key === key) ?? unknown).tasks.push(task)
@@ -88,10 +107,10 @@ export function myOpenTasks(tasks: readonly TaskRecord[], statuses: readonly Sta
 export function dueLabel(dueAt: string, now: Date, locale?: string): string {
   const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const days = Math.round((day(new Date(dueAt)) - day(now)) / 86_400_000)
-  if (days < 0) return 'Overdue'
-  if (days === 0) return 'Today'
-  if (days === 1) return 'Tomorrow'
-  return new Date(dueAt).toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' })
+  if (days < 0) return i18n.t('tasks:preset.overdue')
+  if (days === 0) return i18n.t('tasks:due.today')
+  if (days === 1) return i18n.t('tasks:due.tomorrow')
+  return new Date(dueAt).toLocaleDateString(locale ?? i18n.language, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 /** The list with `task` in place of its old copy. */
@@ -180,12 +199,12 @@ export function dayAfter(now: Date, days: number): Date {
 
 /** Text of a due-date button: a range, one date with its time, or the prompt to set one (the web's `dueDateLabel`). */
 export function dueDateLabel(dueAt: string | null | undefined, dueStartAt?: string | null, locale?: string): string {
-  if (!dueAt) return 'Set due date'
+  if (!dueAt) return i18n.t('tasks:setDueDate')
   if (dueStartAt) {
-    const format = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' })
-    return `${format.format(new Date(dueStartAt))} – ${format.format(new Date(dueAt))}`
+    const format = new Intl.DateTimeFormat(locale ?? i18n.language, { year: 'numeric', month: 'short', day: 'numeric' })
+    return i18n.t('tasks:dateRange', { start: format.format(new Date(dueStartAt)), end: format.format(new Date(dueAt)) })
   }
-  return new Date(dueAt).toLocaleString(locale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return new Date(dueAt).toLocaleString(locale ?? i18n.language, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 // ---- milestones, cycles, estimates
@@ -193,20 +212,20 @@ export function dueDateLabel(dueAt: string | null | undefined, dueStartAt?: stri
 /** The estimate menu: the Fibonacci points Linear offers, as the web's. */
 export const ESTIMATE_CHOICES: readonly number[] = [0, 1, 2, 3, 5, 8, 13]
 
-export const estimateLabel = (points: number) => `${points} ${points === 1 ? 'point' : 'points'}`
+export const estimateLabel = (points: number) => i18n.t('tasks:estimate.points', { count: points })
 
 export const sortMilestones = (milestones: readonly TaskMilestone[]) => [...milestones].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
 
 /** `3/8`: done tasks of all the live tasks. */
 export const progressLabel = (item: Pick<TaskMilestone, 'completed_count' | 'task_count' | 'estimate_completed' | 'estimate_total'> & Partial<Pick<TaskCycle, 'carried_over_count'>>) => {
-  const tasks = `${item.completed_count}/${item.task_count} ${item.task_count === 1 ? 'task' : 'tasks'}`
-  const points = item.estimate_total > 0 ? ` · ${item.estimate_completed}/${item.estimate_total} pts` : ''
-  const carried = item.carried_over_count ? ` · ${item.carried_over_count} carried over` : ''
+  const tasks = i18n.t('tasks:planning.tasks', { completed: item.completed_count, count: item.task_count })
+  const points = item.estimate_total > 0 ? ` · ${i18n.t('tasks:planning.points', { completed: item.estimate_completed, total: item.estimate_total })}` : ''
+  const carried = item.carried_over_count ? ` · ${i18n.t('tasks:planning.carriedOver', { count: item.carried_over_count })}` : ''
   return `${tasks}${points}${carried}`
 }
 
 /** The cycle's name, else `Cycle 3`. */
-export const cycleLabel = (cycle: Pick<TaskCycle, 'name' | 'number'>) => cycle.name?.trim() || `Cycle ${cycle.number}`
+export const cycleLabel = (cycle: Pick<TaskCycle, 'name' | 'number'>) => cycle.name?.trim() || i18n.t('tasks:cycles.numbered', { number: cycle.number })
 
 export type CycleTiming = 'current' | 'upcoming' | 'past'
 
@@ -235,7 +254,8 @@ export const sortCycles = (cycles: readonly TaskCycle[]) => [...cycles].sort((a,
 export const cycleLastDay = (cycle: Pick<TaskCycle, 'ends_at'>) => new Date(Date.parse(cycle.ends_at) - 1)
 
 /** `Nov 10 – Nov 23`. */
-export const cycleDates = (cycle: Pick<TaskCycle, 'starts_at' | 'ends_at'>, locale?: string) => `${shortDate(cycle.starts_at, locale)} – ${shortDate(cycleLastDay(cycle).toISOString(), locale)}`
+export const cycleDates = (cycle: Pick<TaskCycle, 'starts_at' | 'ends_at'>, locale?: string) =>
+  i18n.t('tasks:dateRange', { start: shortDate(cycle.starts_at, locale), end: shortDate(cycleLastDay(cycle).toISOString(), locale) })
 
 type CycleSpan = Pick<TaskCycle, 'starts_at' | 'ends_at'>
 
@@ -267,22 +287,33 @@ export function nextCycleSpan(cycles: readonly CycleSpan[], now: Date): CycleSpa
 }
 
 const isProblem = (error: unknown, status: number, code: string) => error instanceof ApiProblem && error.status === status && error.code === code
-const CHANGED = 'Someone else changed it. The list now shows the latest version; try again.'
+const changed = () => i18n.t('tasks:changedRetry')
+
+/**
+ * The message of a failed request, as `problemMessage` (`src/i18n/problem.ts`) builds it: the translated `detail` of a
+ * known Problem code, the server `detail` otherwise, `fallback` for an error that is not an API problem. Repeated here
+ * so this module does not load the app's storage (the tests run it without React Native).
+ */
+export function problemText(error: unknown, fallback: string): string {
+  if (!(error instanceof ApiProblem)) return fallback
+  const key = problemKey(error.code, error.detail)
+  return key ? i18n.t(`errors:${key}`) : error.detail
+}
 
 /** A milestone write's error in words; `fallback` for the rest. */
 export function milestoneErrorMessage(error: unknown, fallback: string): string {
-  if (isProblem(error, 409, 'task_conflict')) return 'This project already has a milestone with that name.'
-  if (isProblem(error, 409, 'conflict')) return CHANGED
-  return error instanceof ApiProblem ? error.detail : fallback
+  if (isProblem(error, 409, 'task_conflict')) return i18n.t('tasks:milestones.nameTaken')
+  if (isProblem(error, 409, 'conflict')) return changed()
+  return problemText(error, fallback)
 }
 
 /** A cycle write's error in words; `fallback` for the rest. */
 export function cycleErrorMessage(error: unknown, fallback: string): string {
-  if (isProblem(error, 409, 'cycle_overlap')) return 'These dates overlap another cycle of this project.'
-  if (isProblem(error, 409, 'no_next_cycle')) return 'There is no next cycle to move the tasks to. Create the next cycle first.'
-  if (isProblem(error, 409, 'conflict')) return CHANGED
-  if (isProblem(error, 422, 'validation_failed') && 'ends_at' in ((error as ApiProblem).problem.errors ?? {})) return 'The last day can’t be before the first day.'
-  return error instanceof ApiProblem ? error.detail : fallback
+  if (isProblem(error, 409, 'cycle_overlap')) return i18n.t('tasks:cycles.overlapThis')
+  if (isProblem(error, 409, 'no_next_cycle')) return i18n.t('tasks:cycles.noNext')
+  if (isProblem(error, 409, 'conflict')) return changed()
+  if (isProblem(error, 422, 'validation_failed') && 'ends_at' in ((error as ApiProblem).problem.errors ?? {})) return i18n.t('tasks:cycles.lastBeforeFirst')
+  return problemText(error, fallback)
 }
 
 export const isNoNextCycle = (error: unknown) => isProblem(error, 409, 'no_next_cycle')
@@ -311,17 +342,27 @@ export const labelKeyOf = (label: Pick<LabelRecord, 'name'>) => label.name.trim(
 
 export const projectLabels = (labels: readonly LabelRecord[], projectId: string) => labels.filter((label) => label.project_id === projectId)
 
+type PaletteColor = 'indigo' | 'teal' | 'green' | 'yellow' | 'orange' | 'red' | 'pink' | 'violet' | 'grey'
+
+/** A swatch whose `name` is read in the current language when it is used. */
+const swatch = (key: PaletteColor, color: string) => ({
+  get name() {
+    return i18n.t(`tasks:labels.colors.${key}`)
+  },
+  color,
+})
+
 /** The web's label palette, with a name each for screen readers. */
 export const LABEL_PALETTE: readonly { name: string; color: string }[] = [
-  { name: 'Indigo', color: '#5e6ad2' },
-  { name: 'Teal', color: '#26b5ce' },
-  { name: 'Green', color: '#4cb782' },
-  { name: 'Yellow', color: '#f2c94c' },
-  { name: 'Orange', color: '#f2994a' },
-  { name: 'Red', color: '#eb5757' },
-  { name: 'Pink', color: '#e17bbd' },
-  { name: 'Violet', color: '#a78bfa' },
-  { name: 'Grey', color: '#8b8f98' },
+  swatch('indigo', '#5e6ad2'),
+  swatch('teal', '#26b5ce'),
+  swatch('green', '#4cb782'),
+  swatch('yellow', '#f2c94c'),
+  swatch('orange', '#f2994a'),
+  swatch('red', '#eb5757'),
+  swatch('pink', '#e17bbd'),
+  swatch('violet', '#a78bfa'),
+  swatch('grey', '#8b8f98'),
 ]
 
 /** The palette colour the project uses least, so a new label stands apart without a choice. */
@@ -369,20 +410,14 @@ export type RelationKind = 'blocks' | 'blocked_by' | 'related' | 'duplicate'
 type RelationGroupKey = 'duplicate_of' | 'blocked_by' | 'blocks' | 'related' | 'duplicated_by'
 
 /** The "Add relation" menu, in the web's order. */
-export const RELATION_OPTIONS: readonly { kind: RelationKind; label: string }[] = [
-  { kind: 'blocks', label: 'Blocks…' },
-  { kind: 'blocked_by', label: 'Blocked by…' },
-  { kind: 'related', label: 'Related to…' },
-  { kind: 'duplicate', label: 'Mark as duplicate of…' },
-]
+export const RELATION_OPTIONS: readonly { kind: RelationKind; label: string }[] = (['blocks', 'blocked_by', 'related', 'duplicate'] as const).map((kind) => ({
+  kind,
+  get label() {
+    return i18n.t(`tasks:relations.add.${kind}`)
+  },
+}))
 
-const RELATION_GROUPS: readonly { key: RelationGroupKey; label: string }[] = [
-  { key: 'duplicate_of', label: 'Duplicate of' },
-  { key: 'blocked_by', label: 'Blocked by' },
-  { key: 'blocks', label: 'Blocks' },
-  { key: 'related', label: 'Related' },
-  { key: 'duplicated_by', label: 'Duplicated by' },
-]
+const RELATION_GROUPS: readonly RelationGroupKey[] = ['duplicate_of', 'blocked_by', 'blocks', 'related', 'duplicated_by']
 
 /** The section of a relation seen from the viewed task; `null` for a type this app does not know. */
 function relationGroupOf({ type, direction }: Pick<TaskRelationRecord, 'type' | 'direction'>): RelationGroupKey | null {
@@ -394,9 +429,9 @@ function relationGroupOf({ type, direction }: Pick<TaskRelationRecord, 'type' | 
 
 /** Non-empty groups in the web's order, oldest relation first. */
 export function groupRelations(relations: readonly TaskRelationRecord[]): { label: string; relations: TaskRelationRecord[] }[] {
-  return RELATION_GROUPS.flatMap(({ key, label }) => {
+  return RELATION_GROUPS.flatMap((key) => {
     const own = relations.filter((relation) => relationGroupOf(relation) === key).sort((a, b) => a.created_at.localeCompare(b.created_at))
-    return own.length > 0 ? [{ label, relations: own }] : []
+    return own.length > 0 ? [{ label: i18n.t(`tasks:relations.group.${key}`), relations: own }] : []
   })
 }
 
@@ -405,16 +440,7 @@ export const relatedTaskIds = (relations: readonly TaskRelationRecord[]) => rela
 
 /** The task picker's title. */
 export function relationPickerTitle(kind: RelationKind, subject: string): string {
-  switch (kind) {
-    case 'duplicate':
-      return `Mark ${subject} as duplicate of…`
-    case 'blocks':
-      return `${subject} blocks…`
-    case 'blocked_by':
-      return `${subject} is blocked by…`
-    case 'related':
-      return `Relate ${subject} to…`
-  }
+  return i18n.t(`tasks:relations.pickerTitle.${kind}`, { subject })
 }
 
 /**
@@ -445,9 +471,9 @@ export const refIdentifier = (ref: Pick<TaskRef, 'project_key' | 'number'>) => `
 
 /** The parent write's error, in the web's words. */
 export function parentErrorMessage(error: unknown): string {
-  if (error instanceof ApiProblem && error.code === 'parent_cycle') return 'A task can’t be a sub-issue of itself or of its own sub-issues.'
-  if (error instanceof ApiProblem && error.code === 'parent_invalid') return 'That parent task isn’t available anymore.'
-  return 'Couldn’t change the parent.'
+  if (error instanceof ApiProblem && error.code === 'parent_cycle') return i18n.t('tasks:parent.cycle')
+  if (error instanceof ApiProblem && error.code === 'parent_invalid') return i18n.t('tasks:parent.invalid')
+  return i18n.t('tasks:parent.failed')
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id))
@@ -512,7 +538,7 @@ export function splitInlineFiles(markdown: string): { text: string; files: Inlin
   const files: InlineFile[] = []
   const text = markdown
     .replace(INLINE_FILE, (_match, bang: string, name: string, path: string) => {
-      files.push({ name: name.replace(/\\(.)/g, '$1') || 'File', path, image: bang === '!' })
+      files.push({ name: name.replace(/\\(.)/g, '$1') || i18n.t('tasks:files.unnamed'), path, image: bang === '!' })
       return ''
     })
     .replace(/\n{3,}/g, '\n\n')
@@ -520,15 +546,17 @@ export function splitInlineFiles(markdown: string): { text: string; files: Inlin
   return { text, files }
 }
 
-/** `1.2 MB`. */
+/** `1.2 MB`, in the current language's units and decimal separator. */
 export function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB']
+  const number = (value: number, digits: number) => new Intl.NumberFormat(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value)
+  if (bytes < 1024) return i18n.t('common:size.bytes', { value: number(bytes, 0) })
+  const units = ['common:size.kilobytes', 'common:size.megabytes', 'tasks:files.gigabytes'] as const
   let value = bytes / 1024
   let unit = 0
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024
     unit += 1
   }
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`
+  return i18n.t(units[unit]!, { value: number(value, value < 10 ? 1 : 0) })
 }
+

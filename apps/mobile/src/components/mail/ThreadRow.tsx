@@ -1,5 +1,6 @@
 import type { MailLabel } from '@orbit/api/generated/types.gen'
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { relativeTime } from '../../data/format'
@@ -39,19 +40,20 @@ export const ThreadRow = memo(function ThreadRow({
   onSwipe: (thread: MailThreadSummary, step: SwipeStep) => void
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('mail')
   const muted = alpha(colors.mutedForeground, 0.7)
   const chips = thread.labels.flatMap((id) => labels.get(id) ?? [])
   const time = (sentView && thread.last_sent_at) || thread.last_message_at
   const who = sentView ? sentRecipients(thread) : threadSenders(thread)
   const avatar = sentView && thread.sent_to[0] ? { address: thread.sent_to[0], name: thread.sent_to[0] } : { address: thread.from[0]?.address ?? '', name: personName(thread.from[0]) }
-  const subject = thread.subject || '(no subject)'
+  const subject = thread.subject || t('noSubject')
   const weight = thread.unread ? 'font-noto-semibold' : ''
   return (
     <SwipeRow left={swipeStep(swipes.left, thread)} right={swipeStep(swipes.right, thread)} onSwipe={(step) => onSwipe(thread, step)} resetKey={thread}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${thread.unread ? 'Unread, ' : ''}${who}: ${subject}${draft ? ', draft' : ''}`}
-        accessibilityHint="Long press for actions"
+        accessibilityLabel={t(thread.unread ? (draft ? 'row.summaryUnreadDraft' : 'row.summaryUnread') : draft ? 'row.summaryDraft' : 'row.summary', { senders: who, subject })}
+        accessibilityHint={t('mobile.longPressHint')}
         onPress={() => onOpen(thread)}
         onLongPress={() => onLongPress(thread)}
         className="min-h-16 flex-row items-start gap-2 px-3 py-2.5 border-b border-border active:bg-muted"
@@ -65,7 +67,7 @@ export const ThreadRow = memo(function ThreadRow({
               {who}
               {thread.message_count > 1 ? <Text className="text-[12px] text-muted-foreground/70"> {thread.message_count}</Text> : null}
             </Text>
-            {draft ? <Text className="text-[13px] leading-[18px] text-destructive">Draft</Text> : null}
+            {draft ? <Text className="text-[13px] leading-[18px] text-destructive">{t('row.draft')}</Text> : null}
             <View className="flex-1" />
             <Text className="text-[12px] leading-[16px] text-muted-foreground/70">{relativeTime(time)}</Text>
           </View>
@@ -97,7 +99,7 @@ export const ThreadRow = memo(function ThreadRow({
           ) : null}
         </View>
         <View className="items-center gap-1">
-          <Pressable accessibilityRole="button" accessibilityLabel={thread.starred ? 'Unstar' : 'Star'} accessibilityState={{ selected: thread.starred }} hitSlop={8} onPress={() => onStar(thread)} className="size-6 items-center justify-center rounded-md active:bg-muted">
+          <Pressable accessibilityRole="button" accessibilityLabel={thread.starred ? t('actions.unstar') : t('actions.star')} accessibilityState={{ selected: thread.starred }} hitSlop={8} onPress={() => onStar(thread)} className="size-6 items-center justify-center rounded-md active:bg-muted">
             {/* the web's star: the outline turns yellow */}
             <Icon name="star" size={16} color={thread.starred ? starColor : muted} />
           </Pressable>

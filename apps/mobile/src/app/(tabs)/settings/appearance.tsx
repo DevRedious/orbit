@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
+import { LANGUAGE_LABELS, LANGUAGES, type Language, setLanguage } from '../../../i18n'
 import { CustomThemeSheet, CustomThemeSwatch } from '../../../components/settings/CustomThemeSheet'
 import { ACCOUNT_NAV, SettingsCard, SettingsShell } from '../../../components/settings/Shell'
 import { APP_SECTIONS, type AppSection, DEFAULT_APP_LOOKS, themeName } from '../../../data/custom-theme'
@@ -27,39 +29,33 @@ import { loadFont } from '../../../theme/font-files'
 import { FONTS, type FontChoice, fontFace, type TextSize } from '../../../theme/typography'
 import { Icon, type IconName, Text } from '../../../ui'
 
-const THEMES: readonly { value: Scheme | 'system'; label: string; description: string }[] = [
-  { value: 'light', label: 'Light', description: 'Bright surfaces and dark text.' },
-  { value: 'system', label: 'System', description: 'Follow your operating system.' },
-  { value: 'dark', label: 'Dark', description: 'Dark surfaces and soft contrast.' },
-]
+// labels and descriptions: `profile:appearance.colorTheme.<value>`, `appearance.style.<value>`, `appearance.textSize.<value>`
+const THEMES: readonly (Scheme | 'system')[] = ['light', 'system', 'dark']
 
-const SECTION_LABELS: Record<AppSection, string> = { docs: 'Docs', chat: 'Chat', tasks: 'Tasks', mail: 'Mail' }
+const STYLES: readonly ButtonStyle[] = ['3d', 'flat']
 
-const STYLES: readonly { value: ButtonStyle; label: string; description: string }[] = [
-  { value: '3d', label: '3D', description: 'Buttons and sidebar icons sit on a raised edge that lifts on hover.' },
-  { value: 'flat', label: 'Flat', description: 'No raised edges. Sidebar items are plain rows with a highlight for the current page.' },
-]
-
-const FONT_LABELS: Record<FontChoice, string> = {
+/** Font names are brand names; only System is translated (`profile:appearance.font.system`). */
+const FONT_LABELS: Record<Exclude<FontChoice, 'system'>, string> = {
   'noto-sans': 'Noto Sans',
   geist: 'Geist',
   inter: 'Inter',
   'ibm-plex-sans': 'IBM Plex Sans',
-  system: 'System',
   literata: 'Literata',
   mono: 'Mono',
 }
 
-const TEXT_SIZE_OPTIONS: readonly { value: TextSize; label: string; sample: string }[] = [
-  { value: 'small', label: 'Small', sample: 'text-[14px]' },
-  { value: 'compact', label: 'Compact', sample: 'text-[15px]' },
-  { value: 'default', label: 'Default', sample: 'text-[16px]' },
-  { value: 'large', label: 'Large', sample: 'text-[18px]' },
-  { value: 'extra-large', label: 'Extra large', sample: 'text-[20px]' },
+const TEXT_SIZE_OPTIONS: readonly { value: TextSize; sample: string }[] = [
+  { value: 'small', sample: 'text-[14px]' },
+  { value: 'compact', sample: 'text-[15px]' },
+  { value: 'default', sample: 'text-[16px]' },
+  { value: 'large', sample: 'text-[18px]' },
+  { value: 'extra-large', sample: 'text-[20px]' },
 ]
 
 /** The web's Profile → Appearance: how Orbit looks on this device. Navigation style (Floating) is desktop-only. */
 export default function AppearanceScreen() {
+  const { t } = useTranslation('profile')
+  const sectionLabel = (section: AppSection) => t(`appearance.sections.${section}`)
   const schemePreference = useSchemePreference()
   const buttonStyle = useButtonStyle()
   const font = useFont()
@@ -79,35 +75,37 @@ export default function AppearanceScreen() {
 
   return (
     <SettingsShell title="Account settings" nav={ACCOUNT_NAV}>
-      <SettingsCard title="Color theme" description="Choose the color scheme used on this device.">
+      <LanguageCard />
+
+      <SettingsCard title={t('appearance.colorTheme.title')} description={t('appearance.colorTheme.deviceDescription')}>
         {/* the web's `grid gap-3`: one column at phone width */}
         <View className="gap-3">
           {THEMES.map((option) => (
             <AppearanceOption
-              key={option.value}
-              label={option.label}
-              description={option.description}
-              selected={!choice && schemePreference === option.value}
+              key={option}
+              label={t(`appearance.colorTheme.${option}.label`)}
+              description={t(`appearance.colorTheme.${option}.description`)}
+              selected={!choice && schemePreference === option}
               onPress={() => {
                 setCustomTheme(null)
-                setSchemePreference(option.value === 'system' ? null : option.value)
+                setSchemePreference(option === 'system' ? null : option)
               }}
             >
-              <SchemePreview scheme={option.value} />
+              <SchemePreview scheme={option} />
             </AppearanceOption>
           ))}
           {/* the custom theme opens its editor: it is a theme of its own, and picking one above turns it off */}
           <AppearanceOption
-            label={customTheme ? `Custom · ${themeName(customTheme)}` : 'Custom'}
-            description="Your own colors for the whole app. Pick a preset or your own."
+            label={customTheme ? t('appearance.colorTheme.customNamed', { name: themeName(customTheme) }) : t('appearance.colorTheme.custom')}
+            description={t('appearance.colorTheme.customDescription')}
             selected={Boolean(customTheme)}
             onPress={() => setEditing('all')}
           >
             <CustomThemeSwatch theme={customTheme} className="h-12 w-[70%]" />
           </AppearanceOption>
           <AppearanceOption
-            label="Per app"
-            description="Different colors for docs, chat, tasks and mail. Starts as Notion, Slack, Linear and Gmail."
+            label={t('appearance.colorTheme.perApp')}
+            description={t('appearance.colorTheme.perAppDescription')}
             selected={Boolean(appLooks)}
             onPress={() => {
               if (!appLooks) setCustomTheme({ apps: DEFAULT_APP_LOOKS })
@@ -123,10 +121,10 @@ export default function AppearanceScreen() {
       </SettingsCard>
 
       {appLooks ? (
-        <SettingsCard title="Per app colors" description="Pick the colors of each part of Orbit. Orbit uses your Light, System or Dark theme, as set above.">
+        <SettingsCard title={t('appearance.perApp.title')} description={t('appearance.perApp.description')}>
           <View className="gap-3">
             {APP_SECTIONS.map((section) => (
-              <AppearanceOption key={section} label={SECTION_LABELS[section]} description={themeName(appLooks[section])} onPress={() => setEditing(section)}>
+              <AppearanceOption key={section} label={sectionLabel(section)} description={themeName(appLooks[section])} onPress={() => setEditing(section)}>
                 <CustomThemeSwatch theme={appLooks[section]} className="h-12 w-[70%]" />
               </AppearanceOption>
             ))}
@@ -134,22 +132,22 @@ export default function AppearanceScreen() {
         </SettingsCard>
       ) : null}
 
-      <SettingsCard title="Style" description="Choose how buttons and sidebar items look.">
+      <SettingsCard title={t('appearance.style.title')} description={t('appearance.style.description')}>
         <View className="gap-3">
           {STYLES.map((option) => (
-            <AppearanceOption key={option.value} label={option.label} description={option.description} selected={buttonStyle === option.value} onPress={() => setButtonStyle(option.value)}>
-              <StylePreview tiles={option.value === '3d'} />
+            <AppearanceOption key={option} label={t(`appearance.style.${option}.label`)} description={t(`appearance.style.${option}.description`)} selected={buttonStyle === option} onPress={() => setButtonStyle(option)}>
+              <StylePreview tiles={option === '3d'} />
             </AppearanceOption>
           ))}
         </View>
       </SettingsCard>
 
-      <SettingsCard title="Font" description="The typeface for the whole interface.">
+      <SettingsCard title={t('appearance.font.title')} description={t('appearance.font.description')}>
         {/* the web's `grid grid-cols-2 gap-3` */}
         <View className="-m-1.5 flex-row flex-wrap">
           {FONTS.map((option) => (
             <View key={option} className="w-[50%] p-1.5">
-              <AppearanceOption label={FONT_LABELS[option]} selected={font === option} onPress={() => void setFont(option)}>
+              <AppearanceOption label={option === 'system' ? t('appearance.font.system') : FONT_LABELS[option]} selected={font === option} onPress={() => void setFont(option)}>
                 <Text className="text-[30px] leading-[36px] text-foreground" style={fontsLoaded ? fontFace(option, '400Regular') : undefined}>
                   Ag
                 </Text>
@@ -159,15 +157,16 @@ export default function AppearanceScreen() {
         </View>
       </SettingsCard>
 
-      <SettingsCard title="Text size" description="Scales the whole interface, text and spacing together.">
-        <View accessibilityRole="radiogroup" accessibilityLabel="Text size" className="flex-row gap-1 rounded-[10px] border border-border bg-card p-1">
+      <SettingsCard title={t('appearance.textSize.title')} description={t('appearance.textSize.description')}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('appearance.textSize.title')} className="flex-row gap-1 rounded-[10px] border border-border bg-card p-1">
           {TEXT_SIZE_OPTIONS.map((option) => {
             const selected = textSize === option.value
+            const label = t(`appearance.textSize.${option.value}`)
             return (
               <Pressable
                 key={option.value}
                 accessibilityRole="radio"
-                accessibilityLabel={option.label}
+                accessibilityLabel={label}
                 accessibilityState={{ selected }}
                 onPress={() => setTextSize(option.value)}
                 className={`min-w-0 flex-1 items-center gap-0.5 rounded-md px-1 py-2 ${selected ? 'bg-muted' : 'active:bg-muted/50'}`}
@@ -176,7 +175,7 @@ export default function AppearanceScreen() {
                   Aa
                 </Text>
                 <Text numberOfLines={1} className={`text-[11px] ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
-                  {option.label}
+                  {label}
                 </Text>
               </Pressable>
             )
@@ -186,8 +185,8 @@ export default function AppearanceScreen() {
 
       <CustomThemeSheet
         visible={editing === 'all'}
-        title="Custom theme"
-        description="Colours of the whole app, in place of Light, System or Dark. Only you see them, and text stays readable on every colour."
+        title={t('customTheme.title')}
+        description={t('customTheme.description')}
         value={customTheme}
         onSave={setCustomTheme}
         onClose={() => setEditing(null)}
@@ -196,14 +195,45 @@ export default function AppearanceScreen() {
         <CustomThemeSheet
           key={section}
           visible={editing === section}
-          title={`${SECTION_LABELS[section]} colours`}
-          description={`Colours of ${SECTION_LABELS[section].toLowerCase()} screens. Orbit uses your Light, System or Dark theme. Only you see them.`}
+          title={t('appearance.perApp.dialogTitle', { section: sectionLabel(section) })}
+          description={t('appearance.perApp.screensDialogDescription', { section: sectionLabel(section).toLowerCase() })}
           value={appLooks?.[section] ?? null}
           onSave={(theme) => setAppLook(section, theme)}
           onClose={() => setEditing(null)}
         />
       ))}
     </SettingsShell>
+  )
+}
+
+// Each language is listed in its own name, so anyone can find theirs whatever the UI language is.
+/** The UI language on this device, as the web's Profile → Appearance. Hidden until a second language ships. */
+function LanguageCard() {
+  const { t, i18n } = useTranslation('profile')
+  if (LANGUAGES.length < 2) return null
+  return (
+    <SettingsCard title={t('appearance.language.title')} description={t('appearance.language.deviceDescription')}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t('appearance.language.title')} className="flex-row gap-1 rounded-[10px] border border-border bg-card p-1">
+        {LANGUAGES.map((language: Language) => {
+          const selected = i18n.language === language
+          return (
+            <Pressable
+              key={language}
+              accessibilityRole="radio"
+              accessibilityLabel={LANGUAGE_LABELS[language]}
+              accessibilityLanguage={language}
+              accessibilityState={{ selected }}
+              onPress={() => setLanguage(language)}
+              className={`min-w-0 flex-1 items-center rounded-md px-1 py-2 ${selected ? 'bg-muted' : 'active:bg-muted/50'}`}
+            >
+              <Text numberOfLines={1} className={`text-[13px] ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
+                {LANGUAGE_LABELS[language]}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </SettingsCard>
   )
 }
 

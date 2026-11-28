@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createOrbitClient } from '@orbit/api/client'
 
 import { collabTicket } from './docs-api'
-import { blockKindOf, docsLinkPageId, parseCommand, PROBLEM_RESPONSES, whileMounted } from './page-editor'
+import { blockKindOf, docsLinkPageId, pageEditorStrings, parseCommand, PROBLEM_RESPONSES, rowCountText, whileMounted } from './page-editor'
 
 function client(respond: (request: Request) => Response | Promise<Response>) {
   const seen: Request[] = []
@@ -103,4 +103,12 @@ describe('whileMounted', () => {
     const failing = whileMounted(mounted, async () => { throw new Error('gone') })()
     expect(await settled(failing)).toBe('pending')
   })
+})
+
+test('the editor gets its words, and a database card counts rows in the UI language', () => {
+  const strings = pageEditorStrings()
+  expect(strings.untitled).toBe('Untitled')
+  expect(strings.database['no-access']).toBe('No access to this database')
+  expect([0, 1, 1234].map((count) => rowCountText(strings, count))).toEqual(['0 rows', '1 row', '1,234 rows'])
+  expect(rowCountText({ language: 'fr', rows_one: '{{count}} ligne', rows_other: '{{count}} lignes' }, 1234)).toBe('1 234 lignes')
 })

@@ -1,5 +1,7 @@
 /** The web's `domainSetup.ts`. */
 import type { MailDnsRecord, MailDomain } from '@orbit/api/generated/types.gen'
+// the instance `src/i18n` initialises, straight from i18next like `mail-settings.ts`
+import i18n from 'i18next'
 
 // The setup of a mail domain as steps in task order: verify, receive, send, reach the inbox.
 
@@ -37,16 +39,16 @@ function stepState(records: MailDnsRecord[]): StepState {
 function summaryOf(state: StepState, records: MailDnsRecord[], checked: boolean): string {
   switch (state) {
     case 'done':
-      return records.length > 1 ? 'All found' : 'Found'
+      return records.length > 1 ? i18n.t('settings:mail.setupSteps.summary.allFound') : i18n.t('settings:mail.setupSteps.summary.found')
     case 'problem':
-      return 'Wrong value'
+      return i18n.t('settings:mail.setupSteps.summary.wrongValue')
     case 'unknown':
-      return checked ? 'The DNS did not answer' : 'Not checked yet'
+      return checked ? i18n.t('settings:mail.setupSteps.summary.dnsNoAnswer') : i18n.t('settings:mail.setupSteps.summary.notChecked')
     case 'blocked':
-      return 'Nothing to publish yet'
+      return i18n.t('settings:mail.setupSteps.summary.nothingToPublish')
     case 'todo': {
       const found = records.filter((record) => record.status.status === 'ok').length
-      return found > 0 ? `${found} of ${records.length} found` : 'Not found yet'
+      return found > 0 ? i18n.t('settings:mail.setupSteps.summary.someFound', { found, total: records.length }) : i18n.t('settings:mail.setupSteps.summary.notFound')
     }
   }
 }
@@ -61,14 +63,14 @@ export function setupSteps(domain: DomainForSetup): SetupStep[] {
   }
   const mx = of('mx')
   const dkim = of('dkim')
-  const send = step('send', 'Send mail', 'Needed to send mail that you write in Orbit. Orbit signs each message with this DKIM key, whichever send route delivers it: Orbit itself, an SMTP relay or a provider. Without the record, Orbit does not send mail from this domain. Skip this step if you write mail only in another mail service, or if the domain only receives mail.', dkim, false, dkim.length === 0 ? 'No DKIM key yet' : null)
+  const send = step('send', i18n.t('settings:mail.setupSteps.send.title'), i18n.t('settings:mail.setupSteps.send.help'), dkim, false, dkim.length === 0 ? i18n.t('settings:mail.setupSteps.summary.noDkim') : null)
   return [
-    step('verify', 'Verify the domain', `Proves that ${domain.name} is yours. Orbit receives mail for it once this record is found.`, of('verify')),
+    step('verify', i18n.t('settings:mail.setupSteps.verify.title'), i18n.t('settings:mail.setupSteps.verify.help', { domain: domain.name }), of('verify')),
     // without a provider, the MX record names this server, which is known only with ORBIT_MAIL_HOSTNAME
-    step('receive', 'Receive mail', `Sends mail for ${domain.name} to ${domain.provider ? domain.provider.name : 'this Orbit server'}.`, mx, false, mx.length === 0 ? 'Mail host name not set' : null),
+    step('receive', i18n.t('settings:mail.setupSteps.receive.title'), i18n.t('settings:mail.setupSteps.receive.help', { domain: domain.name, target: domain.provider ? domain.provider.name : i18n.t('settings:mail.setupSteps.receive.thisServer') }), mx, false, mx.length === 0 ? i18n.t('settings:mail.setupSteps.summary.noMailHost') : null),
     // during a rotation the old key still signs: the new record is something to do, not a problem
-    domain.dkim_rotating && send.state !== 'done' ? { ...send, state: 'todo', summary: 'Publish the new key' } : send,
-    step('inbox', 'Reach the inbox', 'Recommended. SPF and DMARC tell other mail servers to trust mail from this domain, so it does not go to spam.', of('spf', 'dmarc'), true),
+    domain.dkim_rotating && send.state !== 'done' ? { ...send, state: 'todo', summary: i18n.t('settings:mail.setupSteps.summary.publishNewKey') } : send,
+    step('inbox', i18n.t('settings:mail.setupSteps.inbox.title'), i18n.t('settings:mail.setupSteps.inbox.help'), of('spf', 'dmarc'), true),
   ]
 }
 

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { createProject, projectDraft, projects, type ProjectRecord } from '../data/orbit'
 import { keys } from '../data/keys'
@@ -10,6 +11,7 @@ import { Dialog } from './settings/Dialog'
 
 /** The web's `NewProjectModal`: a name and who sees it, then Create project. A failure keeps the dialog and the name for a retry. */
 export function NewProjectSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (project: ProjectRecord) => void }) {
+  const { t } = useTranslation('tasks')
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
@@ -44,17 +46,17 @@ export function NewProjectSheet({ visible, onClose, onCreated }: { visible: bool
   return (
     <Dialog
       visible={visible}
-      title="New project"
+      title={t('newProject')}
       onClose={close}
       footer={
         <>
-          <Button label="Cancel" variant="outline" disabled={create.isPending} onPress={close} />
-          <Button label={create.isPending ? 'Creating…' : 'Create project'} disabled={!name.trim() || create.isPending} onPress={submit} />
+          <Button label={t('cancel')} variant="outline" disabled={create.isPending} onPress={close} />
+          <Button label={create.isPending ? t('creating') : t('newProjectModal.create')} disabled={!name.trim() || create.isPending} onPress={submit} />
         </>
       }
     >
       <Input
-        label="Project name"
+        label={t('newProjectModal.name')}
         required
         autoFocus
         value={name}
@@ -62,15 +64,16 @@ export function NewProjectSheet({ visible, onClose, onCreated }: { visible: bool
         onChangeText={setName}
         returnKeyType="done"
         onSubmitEditing={submit}
-        error={create.isError ? 'Project creation failed. Try again.' : undefined}
+        error={create.isError ? t('newProjectModal.failed') : undefined}
       />
       <ChoiceGroup
-        label="Access"
+        label={t('access.title')}
         value={access}
         onChange={setAccess}
         options={[
-          { value: 'workspace', label: 'Workspace', description: 'Every member of the workspace sees it.', icon: 'people' },
-          { value: 'private', label: 'Private', description: 'Only the people you add, and workspace owners and admins.', icon: 'lock' },
+          { value: 'workspace', label: t('visibility.workspace'), description: t('visibility.workspaceDescription'), icon: 'people' },
+          { value: 'private', label: t('visibility.private'), description: t('visibility.privateDescription'), icon: 'lock' },
+
         ]}
       />
     </Dialog>

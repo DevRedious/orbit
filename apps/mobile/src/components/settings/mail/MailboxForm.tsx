@@ -1,5 +1,6 @@
 import type { MailboxKind } from '@orbit/api/generated/types.gen'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import type { MailDomain, MailMailbox } from '../../../data/mail-mailboxes-api'
@@ -12,16 +13,18 @@ import { MemberPicker } from '../../chat/ChannelSheets'
 import { Dialog } from '../Dialog'
 import { FieldLabel, Note, Select } from '../Shell'
 
-const KIND_OPTIONS: readonly { value: MailboxKind; label: string }[] = [
-  { value: 'shared', label: 'Shared: the members you choose read it' },
-  { value: 'personal', label: 'Personal: only its owner reads it' },
-]
+/** The kinds, with their `settings:mail.mailboxForm` label keys. */
+const KIND_OPTIONS = [
+  { value: 'shared', label: 'kindShared' },
+  { value: 'personal', label: 'kindPersonal' },
+] as const satisfies readonly { value: MailboxKind; label: string }[]
 
 /** `MemberPicker` takes people by user id, as the web's does. */
 export const pickerPeople = (members: readonly MemberRecord[]) => members.map((member) => ({ id: member.user_id, name: member.display_name }))
 
 /** The address field: the local part, `@` and the domain. */
 export function AddressFields({ label, localPart, domainId, domains, onLocalPart, onDomain }: { label: string; localPart: string; domainId: string; domains: readonly MailDomain[]; onLocalPart: (value: string) => void; onDomain: (value: string) => void }) {
+  const { t } = useTranslation('settings')
   return (
     <View className="flex-row flex-wrap items-center gap-1.5">
       <View className="min-w-[120px] flex-1">
@@ -38,7 +41,7 @@ export function AddressFields({ label, localPart, domainId, domains, onLocalPart
       </View>
       <Text className="text-muted-foreground">@</Text>
       <View className="min-w-[120px] flex-1">
-        <Select label="Domain" value={domainId} options={domains.map((domain) => ({ value: domain.id, label: domain.name }))} onChange={onDomain} />
+        <Select label={t('mail.mailboxForm.domain')} value={domainId} options={domains.map((domain) => ({ value: domain.id, label: domain.name }))} onChange={onDomain} />
       </View>
     </View>
   )
@@ -81,6 +84,7 @@ function ChoiceField({ label, value, placeholder, options, onChange }: { label: 
  * `owners` are the members without a personal mailbox.
  */
 export function MailboxForm({ domains, members, owners, onClose, onCreated }: { domains: readonly MailDomain[]; members: readonly MemberRecord[]; owners: readonly MemberRecord[]; onClose: () => void; onCreated: (mailbox: MailMailbox) => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const { create } = useMailboxWrites()
   const [kind, setKind] = useState<MailboxKind>('shared')
   const [name, setName] = useState('')
@@ -103,27 +107,27 @@ export function MailboxForm({ domains, members, owners, onClose, onCreated }: { 
   return (
     <Dialog
       visible
-      title="New mailbox"
+      title={t('mail.mailboxes.new')}
       onClose={onClose}
       footer={
         <>
-          <Button label="Cancel" variant="outline" onPress={onClose} />
-          <Button label={create.isPending ? 'Creating…' : 'Create mailbox'} disabled={!ready || create.isPending} onPress={submit} />
+          <Button label={t('common:cancel')} variant="outline" onPress={onClose} />
+          <Button label={create.isPending ? t('mail.creating') : t('mail.mailboxForm.create')} disabled={!ready || create.isPending} onPress={submit} />
         </>
       }
     >
       <View className="gap-4">
         <View className="gap-1.5">
-          <FieldLabel>Kind</FieldLabel>
-          <Select label="Kind" value={kind} options={KIND_OPTIONS} onChange={setKind} />
+          <FieldLabel>{t('mail.mailboxForm.kind')}</FieldLabel>
+          <Select label={t('mail.mailboxForm.kind')} value={kind} options={KIND_OPTIONS.map((option) => ({ value: option.value, label: t(`mail.mailboxForm.${option.label}`) }))} onChange={setKind} />
         </View>
         {kind === 'personal' ? (
           <View className="gap-1.5">
-            <LabelTip label="Owner" text="A member has one personal mailbox. Add more addresses to it as aliases." />
+            <LabelTip label={t('mail.mailboxForm.owner')} text={t('mail.mailboxForm.ownerHint')} />
             <ChoiceField
-              label="Owner"
+              label={t('mail.mailboxForm.owner')}
               value={ownerId}
-              placeholder={owners.length ? 'Choose a member' : 'Every member has a personal mailbox'}
+              placeholder={owners.length ? t('mail.mailboxForm.chooseMember') : t('mail.mailboxForm.everyoneHasOne')}
               options={owners.map((member) => ({ value: member.id, label: `${member.display_name} (${member.email})` }))}
               onChange={(value) => {
                 const owner = owners.find((member) => member.id === value)
@@ -133,18 +137,19 @@ export function MailboxForm({ domains, members, owners, onClose, onCreated }: { 
             />
           </View>
         ) : null}
-        <Input label="Sender name" help="The name recipients see next to the address on mail from this mailbox." maxLength={80} placeholder={kind === 'shared' ? 'Support' : 'Ann Lee'} value={name} onChangeText={setName} />
+        <Input label={t('mail.mailboxForm.senderName')} help={t('mail.mailboxForm.senderNameHint')} maxLength={80} placeholder={kind === 'shared' ? t('mail.mailboxForm.namePlaceholderShared') : t('mail.mailboxForm.namePlaceholderPersonal')} value={name} onChangeText={setName} />
         <View className="gap-1.5">
-          <LabelTip label="Address" text={`Mail to ${localPart || 'name'}+anything@ arrives here too.`} />
-          <AddressFields label="Address" localPart={localPart} domainId={domainId} domains={domains} onLocalPart={setLocalPart} onDomain={setDomainId} />
+          <LabelTip label={t('mail.mailboxForm.address')} text={t('mail.mailboxForm.plusHint', { local: localPart || t('mail.mailboxForm.plusHintName') })} />
+          <AddressFields label={t('mail.mailboxForm.address')} localPart={localPart} domainId={domainId} domains={domains} onLocalPart={setLocalPart} onDomain={setDomainId} />
         </View>
         {kind === 'shared' ? (
           <View className="gap-1.5">
-            <LabelTip label="Members" text="They read its mail. Owners and admins manage the mailbox; they read it only as members." />
+            <LabelTip label={t('mail.mailboxForm.members')} text={t('mail.mailboxForm.membersHint')} />
             <MemberPicker people={pickerPeople(members)} selectedIds={readerIds} onChange={setReaderIds} />
           </View>
         ) : null}
-        {create.isError ? <Note error>{mailProblem(create.error, 'The mailbox was not created.')}</Note> : null}
+        {create.isError ? <Note error>{mailProblem(create.error, t('mail.mailboxForm.createFailed'))}</Note> : null}
+
       </View>
     </Dialog>
   )

@@ -2,6 +2,7 @@ import { ApiProblem } from '@orbit/api/problem'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, View } from 'react-native'
 
 import { mailKeys } from '../../data/keys'
@@ -18,6 +19,7 @@ import { Button, Text } from '../../ui'
 export function UndoSendBar() {
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
+  const { t } = useTranslation('mail')
   const pending = usePendingSend()
   const [now, setNow] = useState(Date.now)
   const [busy, setBusy] = useState(false)
@@ -42,7 +44,7 @@ export function UndoSendBar() {
       router.push({ pathname: '/mail/compose', params: { draft: draft.id } })
     } catch (error) {
       setPendingSend(null)
-      Alert.alert(error instanceof ApiProblem && error.code === 'already_sent' ? 'Too late: the message was already sent.' : 'The message could not be stopped. Check Sent.', error instanceof ApiProblem && error.code === 'already_sent' ? undefined : errorMessage(error))
+      Alert.alert(error instanceof ApiProblem && error.code === 'already_sent' ? t('compose.undoTooLate') : t('compose.undoFailed'), error instanceof ApiProblem && error.code === 'already_sent' ? undefined : errorMessage(error))
     } finally {
       setBusy(false)
     }
@@ -50,8 +52,8 @@ export function UndoSendBar() {
 
   return (
     <View accessibilityLiveRegion="polite" className="mx-3 mb-2 flex-row items-center gap-3 rounded-lg border border-border bg-popover px-3 py-2">
-      <Text className="flex-1 text-[13px]">Sending in {seconds} s</Text>
-      <Button label="Undo" variant="outline" size="sm" loading={busy} onPress={() => void undo()} />
+      <Text className="flex-1 text-[13px]">{t('outbox.sendingInSeconds', { seconds })}</Text>
+      <Button label={t('compose.undo')} variant="outline" size="sm" loading={busy} onPress={() => void undo()} />
     </View>
   )
 }

@@ -3,6 +3,7 @@
  * the same functions with the same rules; durations come from `@orbit/api/duration`.
  */
 import { formatDuration, parseDuration } from '@orbit/api/duration'
+import i18n from 'i18next'
 
 import type { OrbitClient } from './orbit'
 
@@ -59,14 +60,14 @@ export function dayDate(day: string): Date {
 /** `Nov 10`, with the year when it is not this year. */
 export function workedOnLabel(day: string, now: Date = new Date()): string {
   const date = dayDate(day)
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+  return date.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /** The Time property: `1h 30m`, and `+2h sub-issues` when the sub-issues logged time. */
 export function timeTotalLabel(time: Pick<TaskTime, 'total_minutes' | 'sub_issues_minutes'>): { own: string; subIssues: string | null } {
   return {
     own: formatDuration(time.total_minutes),
-    subIssues: time.sub_issues_minutes > 0 ? `+${formatDuration(time.sub_issues_minutes)} sub-issues` : null,
+    subIssues: time.sub_issues_minutes > 0 ? i18n.t('tasks:time.subIssues', { duration: formatDuration(time.sub_issues_minutes) }) : null,
   }
 }
 
@@ -142,7 +143,8 @@ export function takeSpend(body: string): { body: string; spend: Spend | null } {
     const match = fenced ? null : SPEND_LINE.exec(line.trim())
     if (!match) continue
     const minutes = parseDuration(match[1]!)
-    if (minutes === null) throw new Error(`Could not read “${match[1]}” in /spend. Use 1h 30m, 90m or 1.5h, up to 24h.`)
+    if (minutes === null) throw new Error(i18n.t('tasks:time.spendInvalid', { value: match[1] }))
+
     const rest = lines.filter((_, other) => other !== index).join('\n').trim()
     return { body: rest, spend: { minutes, ...(match[2] ? { workedOn: match[2] } : {}) } }
   }

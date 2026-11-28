@@ -3,6 +3,9 @@ import type source from '../../en/settings/webhooks'
 
 export default {
   webhooks: {
+    hideDeliveries: 'Masquer les envois',
+    attemptCount_one: '{{count}} tentative',
+    attemptCount_other: '{{count}} tentatives',
     title: 'Webhooks',
     managersOnly: 'Seuls les propriétaires et administrateurs de l’espace de travail peuvent gérer les webhooks.',
     description: 'Orbit envoie un JSON signé à votre URL quand une tâche d’un projet sélectionné est créée, modifiée ou mise à la corbeille. Les envois sont retentés pendant environ une journée.',

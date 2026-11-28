@@ -204,4 +204,47 @@ export default {
   status: {
     updateFailed: 'Could not update your status. Try again.',
   },
+  // The phone app's sign-in (apps/mobile), where its wording is its own.
+  mobile: {
+    twoFactorTitle: 'Two-factor code',
+    server: 'Server',
+    // The server choice besides Orbit Cloud.
+    customServer: 'Custom',
+    serverAddress: 'Server address',
+    // Between the password sign-in and the passkey and provider buttons.
+    or: 'or',
+    code: 'Code',
+    agreement: 'By signing in, you agree to the <terms>Terms of service</terms> and the <privacy>Privacy policy</privacy>.',
+    sessionEnded: 'Your session ended. Sign in again.',
+    flow: {
+      unknownAnswer: 'The server answered the sign-in in a way this app does not know. Update the app.',
+      providerUnfinished: '{{provider}} did not finish the sign-in. Try again.',
+      passkeyServerTooOld: 'This server runs an older Orbit version that cannot sign in to the app with a passkey. Sign in with your password, or ask the server admin to update Orbit.',
+      passkeyUnfinished: 'The passkey sign-in did not finish. Try again.',
+      noSessionToken: 'The server did not return a session token. Update the Orbit server.',
+    },
+    // A provider or passkey sign-in's problem, by the server's code.
+    providerErrors: {
+      provider_not_configured: 'This sign-in provider is not set up on this server.',
+      invalid_redirect: "This server does not accept the app's sign-in address. In Expo Go, the server's operator must list it in ORBIT_DEV_NATIVE_REDIRECTS.",
+      authentication_busy: 'Too many sign-ins at once. Wait a moment and try again.',
+      invalid_handoff: 'The sign-in took too long or was already used. Try again.',
+      provider_denied: 'The sign-in was cancelled at the provider.',
+      provider_failed: 'The provider could not be reached. Try again.',
+      provider_email_unverified: 'The provider has no verified email address for this account. Verify it there, then try again.',
+      registration_closed: 'No Orbit account uses this email address, and this server does not let new people sign up.',
+      account_email_unverified: 'The Orbit account with this email has not confirmed it yet. Sign in with your password, then connect this provider in Security.',
+      account_suspended: 'This account is suspended.',
+      session_mismatch: 'Your session changed during the sign-in. Try again.',
+      identity_mismatch: 'Confirm with the account you connected to Orbit.',
+      identity_in_use: 'This provider account is already connected to another Orbit account.',
+      identity_conflict: 'Another account of this provider is already connected. Disconnect it first.',
+      provider_already_connected: 'This provider is already connected.',
+      identity_not_found: 'This provider is not connected.',
+      last_sign_in_method: 'This is your only way to sign in. Set a password or connect another account first.',
+      invalid_password_token: 'The sign-in took too long or was already used. Try again.',
+      passkeys_unavailable: 'This server does not offer passkeys.',
+      invalid_passkey: 'This passkey cannot sign in. It was removed from your account, or the account is suspended.',
+    },
+  },
 } as const

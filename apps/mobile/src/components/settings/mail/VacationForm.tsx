@@ -4,6 +4,7 @@
  * the composer does (`data/mail-compose.ts`).
  */
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { htmlToText, textToHtml } from '../../../data/mail-compose'
@@ -41,15 +42,16 @@ export const plainBodyHtml = (html: string) => textToHtml(htmlToText(html))
 
 /** The vacation reply of a mailbox: the owner's for a personal one, a manager's for a shared one. */
 export function VacationForm({ mailboxId, mailboxName }: { mailboxId: string; mailboxName: string }) {
+  const { t } = useTranslation(['settings', 'common'])
   const vacation = useVacation(mailboxId)
   // the web's toast: it outlives the form, which starts again after each save
   const [notice, setNotice] = useState<string | null>(null)
-  if (vacation.isPending) return <Note loading>Loading the vacation reply…</Note>
+  if (vacation.isPending) return <Note loading>{t('mail.vacation.loading')}</Note>
   if (vacation.isError) {
     return (
       <View className="flex-row flex-wrap items-center gap-2">
-        <Note error>{mailProblem(vacation.error, 'The vacation reply could not be loaded.')}</Note>
-        <Button label="Retry" size="sm" variant="ghost" onPress={() => void vacation.refetch()} />
+        <Note error>{mailProblem(vacation.error, t('mail.vacation.loadFailed'))}</Note>
+        <Button label={t('common:retry')} size="sm" variant="ghost" onPress={() => void vacation.refetch()} />
       </View>
     )
   }
@@ -63,6 +65,7 @@ export function VacationForm({ mailboxId, mailboxName }: { mailboxId: string; ma
 }
 
 function VacationFields({ mailboxId, mailboxName, saved, onNotice }: { mailboxId: string; mailboxName: string; saved: MailVacation; onNotice: (notice: string | null) => void }) {
+  const { t } = useTranslation('settings')
   const save = useSetVacation()
   const [enabled, setEnabled] = useState(saved.enabled)
   const [startsAt, setStartsAt] = useState(() => localInputValue(saved.starts_at, saved.timezone))
@@ -79,7 +82,7 @@ function VacationFields({ mailboxId, mailboxName, saved, onNotice }: { mailboxId
     setProblem(null)
     onNotice(null)
     if (enabled && !hasBody) {
-      setProblem('Write the reply before you turn it on.')
+      setProblem(t('mail.vacation.writeFirst'))
       return
     }
     save.mutate(
@@ -88,8 +91,8 @@ function VacationFields({ mailboxId, mailboxName, saved, onNotice }: { mailboxId
         body: { enabled, starts_at: startsAt || null, ends_at: endsAt || null, subject: subject.trim(), body_html: body.current, contacts_only: contactsOnly },
       },
       {
-        onSuccess: (next) => onNotice(next.enabled ? 'Vacation reply saved' : 'Vacation reply is off'),
-        onError: (error) => setProblem(mailProblem(error, 'The vacation reply could not be saved.')),
+        onSuccess: (next) => onNotice(next.enabled ? t('mail.vacation.saved') : t('mail.vacation.off')),
+        onError: (error) => setProblem(mailProblem(error, t('mail.vacation.saveFailed'))),
       },
     )
   }
@@ -99,30 +102,30 @@ function VacationFields({ mailboxId, mailboxName, saved, onNotice }: { mailboxId
       <View className="flex-row items-center gap-3">
         <View className="min-w-0 flex-1 gap-0.5">
           <LabelTip
-            label="Vacation reply"
-            text={`Orbit answers mail to ${mailboxName} with this reply, at most once a week for each sender. It never answers lists, bulk mail or automatic messages.`}
+            label={t('mail.vacation.title')}
+            text={t('mail.vacation.titleHint', { name: mailboxName })}
             className="font-noto-medium text-[13px] text-foreground"
           />
-          {state === 'on' ? <Text className="text-[12px] text-muted-foreground">On now</Text> : null}
-          {state === 'scheduled' ? <Text className="text-[12px] text-muted-foreground">Starts later</Text> : null}
+          {state === 'on' ? <Text className="text-[12px] text-muted-foreground">{t('mail.vacation.onNow')}</Text> : null}
+          {state === 'scheduled' ? <Text className="text-[12px] text-muted-foreground">{t('mail.vacation.startsLater')}</Text> : null}
         </View>
-        <Toggle label={`Vacation reply for ${mailboxName}`} value={enabled} onChange={setEnabled} />
+        <Toggle label={t('mail.vacation.switchAria', { name: mailboxName })} value={enabled} onChange={setEnabled} />
       </View>
-      <VacationTimeField label="Starts" help={`Empty: now. Times are in ${saved.timezone}.`} empty="Now" value={startsAt} onChange={setStartsAt} />
-      <VacationTimeField label="Ends" help={`Empty: until you turn it off. Times are in ${saved.timezone}.`} empty="Until you turn it off" value={endsAt} min={startsAt} onChange={setEndsAt} />
+      <VacationTimeField label={t('mail.vacation.starts')} help={t('mail.vacation.startsHint', { timezone: saved.timezone })} empty={t('mail.vacation.emptyNow')} value={startsAt} onChange={setStartsAt} />
+      <VacationTimeField label={t('mail.vacation.ends')} help={t('mail.vacation.endsHint', { timezone: saved.timezone })} empty={t('mail.vacation.emptyUntilOff')} value={endsAt} min={startsAt} onChange={setEndsAt} />
       <Input
-        label="Subject"
-        help="Empty: “Re:” and the subject of the message."
+        label={t('mail.vacation.subject')}
+        help={t('mail.vacation.subjectHint')}
         maxLength={200}
         autoComplete="off"
-        placeholder="Re: the subject of the message"
+        placeholder={t('mail.vacation.subjectPlaceholder')}
         value={subject}
         onChangeText={setSubject}
       />
       <MailBodyField
-        label="Reply"
-        accessibilityLabel={`Vacation reply of ${mailboxName}`}
-        placeholder="Write the reply…"
+        label={t('mail.vacation.reply')}
+        accessibilityLabel={t('mail.vacation.bodyAria', { name: mailboxName })}
+        placeholder={t('mail.vacation.bodyPlaceholder')}
         initialHtml={saved.body_html}
         onChange={(html) => {
           body.current = html
@@ -130,12 +133,12 @@ function VacationFields({ mailboxId, mailboxName, saved, onNotice }: { mailboxId
         }}
       />
       <View className="flex-row items-center gap-3">
-        <OptionText title="Only people we wrote to" help={`Reply only to senders that the members of ${mailboxName} sent mail to before.`} />
-        <Toggle label="Reply only to people we wrote to" value={contactsOnly} onChange={setContactsOnly} />
+        <OptionText title={t('mail.vacation.contactsOnly')} help={t('mail.vacation.contactsOnlyHint', { name: mailboxName })} />
+        <Toggle label={t('mail.vacation.contactsOnlyAria')} value={contactsOnly} onChange={setContactsOnly} />
       </View>
       {problem ? <Note error>{problem}</Note> : null}
       <View className="flex-row">
-        <Button label={save.isPending ? 'Saving…' : 'Save'} disabled={save.isPending} onPress={submit} />
+        <Button label={save.isPending ? t('mail.saving') : t('mail.save')} disabled={save.isPending} onPress={submit} />
       </View>
     </View>
   )
@@ -154,6 +157,7 @@ const inputValue = (at: Date) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-
 
 /** The web's `datetime-local` input: the time (or `empty`), Clear, and the system picker under it. */
 function VacationTimeField({ label, help, empty, value, min, onChange }: { label: string; help: string; empty: string; value: string; min?: string; onChange: (value: string) => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const { colors } = useTheme()
   const [picking, setPicking] = useState(false)
   const minimum = min ? (wallClock(min) ?? undefined) : undefined
@@ -163,7 +167,7 @@ function VacationTimeField({ label, help, empty, value, min, onChange }: { label
       <View className="flex-row items-center gap-2">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label}: ${value ? value.replace('T', ' ') : empty}`}
+          accessibilityLabel={t('mail.vacation.timeAria', { label, value: value ? value.replace('T', ' ') : empty })}
           onPress={() => setPicking((open) => !open)}
           className="h-8 min-w-0 flex-1 flex-row items-center gap-2 rounded-lg border border-input px-2.5 dark:bg-input/30 active:bg-input/50"
         >
@@ -172,8 +176,9 @@ function VacationTimeField({ label, help, empty, value, min, onChange }: { label
             {value ? value.replace('T', ' ') : empty}
           </Text>
         </Pressable>
-        {picking ? <Button label="Done" size="sm" variant="ghost" onPress={() => setPicking(false)} /> : null}
-        {value && !picking ? <Button label="Clear" size="sm" variant="ghost" onPress={() => onChange('')} /> : null}
+        {picking ? <Button label={t('common:done')} size="sm" variant="ghost" onPress={() => setPicking(false)} /> : null}
+        {value && !picking ? <Button label={t('common:clear')} size
+="sm" variant="ghost" onPress={() => onChange('')} /> : null}
       </View>
       {picking ? (
         <VacationTimePicker

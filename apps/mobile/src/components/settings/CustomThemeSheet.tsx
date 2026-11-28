@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Platform, Pressable, Share, useColorScheme, View } from 'react-native'
 
 import { CUSTOM_THEME_PRESETS, type CustomTheme, normalizeHex, parseCustomTheme, readableOn, serializeCustomTheme } from '../../data/custom-theme'
@@ -10,12 +11,8 @@ import { Dialog } from './Dialog'
 /** The colours the fields start from when the user edits the Orbit default. */
 const CUSTOM_BASE: CustomTheme = { sidebar: '#1f1f23', selected: '#34343b', accent: '#f2458f', chat: '#26262b' }
 
-const COLOR_FIELDS: readonly { key: keyof CustomTheme; label: string; hint: string }[] = [
-  { key: 'sidebar', label: 'Sidebar', hint: 'The app sidebar' },
-  { key: 'selected', label: 'Selected', hint: 'The open row in a list' },
-  { key: 'accent', label: 'Accent', hint: 'Unread, badges, mentions' },
-  { key: 'chat', label: 'Pages', hint: 'Every page, menus, dialogs' },
-]
+/** Their label and hint: `profile:customTheme.fields.<key>`. */
+const COLOR_FIELDS: readonly (keyof CustomTheme)[] = ['sidebar', 'selected', 'accent', 'chat']
 
 /**
  * The web's `CustomThemeDialog`: presets, four colours and a code to share. Saved on this device. It edits the colours
@@ -45,6 +42,7 @@ export function CustomThemeSheet({
 }
 
 function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null; onSave: (theme: CustomTheme | null) => void; onDone: () => void }) {
+  const { t } = useTranslation(['profile', 'common'])
   const { colors: palette } = useTheme()
   const [theme, setTheme] = useState<CustomTheme | null>(saved)
   // Changes when the colours come from a preset or a pasted code, so the hex fields take the new values.
@@ -62,8 +60,8 @@ function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null;
   return (
     <View className="gap-5">
       <View className="gap-2">
-        <Text className="font-noto-medium text-[12px] text-muted-foreground">Presets</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Presets" className="flex-row flex-wrap gap-y-2.5 -mx-1">
+        <Text className="font-noto-medium text-[12px] text-muted-foreground">{t('customTheme.presets')}</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('customTheme.presets')} className="flex-row flex-wrap gap-y-2.5 -mx-1">
           <PresetButton name="Orbit" theme={null} pressed={theme === null} onSelect={() => replace(null)} />
           {CUSTOM_THEME_PRESETS.map((preset) => (
             <PresetButton
@@ -80,16 +78,16 @@ function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null;
       <CustomThemeSwatch theme={theme} className="h-20" />
 
       <View className="gap-2">
-        <Text className="font-noto-medium text-[12px] text-muted-foreground">Colours</Text>
+        <Text className="font-noto-medium text-[12px] text-muted-foreground">{t('customTheme.colours')}</Text>
         <View className="gap-1.5">
           {COLOR_FIELDS.map((field) => (
             <ColorField
-              key={`${field.key}-${revision}`}
-              label={field.label}
-              hint={field.hint}
-              value={colors[field.key]}
+              key={`${field}-${revision}`}
+              label={t(`customTheme.fields.${field}.label`)}
+              hint={t(`customTheme.fields.${field}.hint`)}
+              value={colors[field]}
               onChange={(color) => {
-                setTheme({ ...colors, [field.key]: color })
+                setTheme({ ...colors, [field]: color })
                 setCodeError(false)
               }}
             />
@@ -98,11 +96,11 @@ function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null;
       </View>
 
       <View className="gap-1.5">
-        <LabelTip label="Share code" text="Paste a code that someone shared, or share yours." className="font-noto-medium text-[12px] text-muted-foreground" />
+        <LabelTip label={t('customTheme.shareCode')} text={t('customTheme.codeHintShare')} className="font-noto-medium text-[12px] text-muted-foreground" />
         <View className="flex-row items-center gap-2">
           <TextInput
             key={revision}
-            accessibilityLabel="Share code"
+            accessibilityLabel={t('customTheme.shareCode')}
             defaultValue={code}
             autoCapitalize="none"
             autoCorrect={false}
@@ -116,7 +114,7 @@ function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null;
             className={`flex-1 min-h-8 rounded-lg border px-2.5 py-[3px] font-mono text-[13px] text-foreground dark:bg-input/30 ${codeError ? 'border-destructive' : 'border-input focus:border-ring'}`}
           />
           <Button
-            label={Platform.OS === 'web' ? 'Copy' : 'Share'}
+            label={Platform.OS === 'web' ? t('customTheme.copy') : t('customTheme.share')}
             icon={Platform.OS === 'web' ? 'copy' : 'send'}
             variant="outline"
             size="sm"
@@ -126,13 +124,13 @@ function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null;
             }}
           />
         </View>
-        {codeError ? <Text className="text-[12px] leading-[16px] text-destructive">A code is four hex colours, for example #3f0e40,#1164a3,#ecb22e,#ffffff.</Text> : null}
+        {codeError ? <Text className="text-[12px] leading-[16px] text-destructive">{t('customTheme.codeInvalid')}</Text> : null}
       </View>
 
       <View className="flex-row flex-wrap items-center gap-2">
         {saved ? (
           <Button
-            label="Reset"
+            label={t('common:reset')}
             variant="ghost"
             onPress={() => {
               onSave(null)
@@ -141,9 +139,9 @@ function CustomThemeForm({ saved, onSave, onDone }: { saved: CustomTheme | null;
           />
         ) : null}
         <View className="flex-1" />
-        <Button label="Cancel" variant="outline" onPress={onDone} />
+        <Button label={t('common:cancel')} variant="outline" onPress={onDone} />
         <Button
-          label="Save theme"
+          label={t('customTheme.save')}
           disabled={codeError}
           onPress={() => {
             onSave(theme)
@@ -201,6 +199,7 @@ export function CustomThemeSwatch({ theme, className = '' }: { theme: CustomThem
 
 /** One colour: its swatch, what it is for, and a hex field. An invalid value keeps the last good colour. */
 function ColorField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (color: string) => void }) {
+  const { t } = useTranslation('profile')
   const { colors } = useTheme()
   const [text, setText] = useState(value)
   const invalid = normalizeHex(text) === null
@@ -211,7 +210,7 @@ function ColorField({ label, hint, value, onChange }: { label: string; hint: str
         <LabelTip label={label} text={hint} className="text-[14px] leading-[18px]" />
       </View>
       <TextInput
-        accessibilityLabel={`${label} colour`}
+        accessibilityLabel={t('customTheme.colourField', { label })}
         value={text}
         maxLength={7}
         autoCapitalize="none"

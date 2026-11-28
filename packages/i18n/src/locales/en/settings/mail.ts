@@ -1,6 +1,10 @@
 /** The workspace Mail settings: domains, providers, mailboxes, labels and failed messages. */
 export default {
   mail: {
+    mailOffNote: 'Mail is off on this Orbit server.',
+    mailOffAdmin: 'Mail is off on this Orbit server. An instance administrator can turn it on in Admin → Mail.',
+    copyButton: 'Copy',
+    copyButtonFailed: 'Failed',
     managersOnly: 'Only workspace owners and administrators can manage mail.',
     copiedWhat: '{{what}} copied',
     copyFailed: 'Could not copy to the clipboard.',
@@ -73,6 +77,7 @@ export default {
       badges: {
         recommended: 'Recommended',
       },
+      notCopied: 'Not copied',
     },
     domains: {
       title: 'Mail domains',
@@ -155,6 +160,12 @@ export default {
       checkSchedule: 'Orbit checks the DNS every 10 minutes for 72 hours after you add a domain, then less often. While this page is open, it also checks when you come back to it. DNS changes can take a few minutes to show.',
       stepsDone_one: '{{count}} of {{total}} steps',
       stepsDone_other: '{{count}} of {{total}} steps',
+      more: 'More',
+      shareZone: 'Share zone file',
+      healthAria: '{{label}}: {{hint}}',
+      noDkimTap: 'This domain has no DKIM key yet. Tap Check DNS; Orbit makes the key with the next check.',
+      publishAgainTap: 'Publish the record again under Verify the domain, then tap Check DNS.',
+      checkScheduleApp: 'Orbit checks the DNS every 10 minutes for 72 hours after you add a domain, then less often. While this page is open, it also checks when you come back to the app. DNS changes can take a few minutes to show.',
     },
     providers: {
       title: 'Providers',
@@ -232,6 +243,7 @@ export default {
         mailgunSigningKeyHint: 'Mailgun → Settings → API Security → HTTP webhook signing key. One key for the whole account; it is not the API key.',
         resendWebhookSecretHint: 'Resend → Webhooks → add a webhook for the email.received event with the URL that Orbit shows after you add the provider. Its signing secret starts with whsec_.',
       },
+      mxHintCommas: 'The provider’s mail server hostnames, not your domains. Domains routed to this provider must point their MX record to these hosts. Leave empty to use the provider’s usual hosts. Separate hosts with commas.',
     },
     setup: {
       copyNow: 'Copy these now. Orbit does not show them again.',
@@ -418,6 +430,9 @@ export default {
       retried: 'Orbit files the message again',
       retryFailed: 'The message could not be retried.',
       retrying: 'Retrying…',
+      phoneDescription_one: '{{count}} message did not reach their mailboxes. Orbit keeps each one; fix the cause, then retry.{{shown}}',
+      phoneDescription_other: '{{count}} messages did not reach their mailboxes. Orbit keeps each one; fix the cause, then retry.{{shown}}',
+      fromLine: 'From {{sender}} · {{date}}',
     },
     sendRoute: {
       serverDefault: 'Server default ({{name}})',
@@ -632,6 +647,9 @@ export default {
       contactsOnly: 'Only people we wrote to',
       contactsOnlyHint: 'Reply only to senders that the members of {{name}} sent mail to before.',
       contactsOnlyAria: 'Reply only to people we wrote to',
+      emptyNow: 'Now',
+      emptyUntilOff: 'Until you turn it off',
+      timeAria: '{{label}}: {{value}}',
     },
     suppressions: {
       title: 'Suppressions',
@@ -756,6 +774,10 @@ export default {
       snippetSaveFailed: 'The snippet was not saved.',
       vacationDescription: 'An automatic answer while you are away, for your personal mailbox. A shared mailbox’s reply is set in Mailboxes.',
       noPersonal: 'You have no personal mailbox.',
+      settingLoadFailed: 'The setting could not be loaded.',
+      swipeDescriptionDevice: 'What a swipe to each side does to a conversation in the mail list. Saved on this device.',
+      snippetName: 'Name',
+      mailboxesLoadFailed: 'Your mailboxes could not be loaded.',
     },
     sendRouteForm: {
       and: ' and ',

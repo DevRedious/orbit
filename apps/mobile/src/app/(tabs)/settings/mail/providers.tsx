@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+
 import { MailManagerGate, useMailManager } from '../../../../components/settings/mail/DomainGate'
 import { ProviderConnections } from '../../../../components/settings/mail/ProviderConnections'
 import { SettingsShell, WORKSPACE_NAV } from '../../../../components/settings/Shell'
@@ -8,9 +10,11 @@ export default function MailProvidersScreen() {
   const manager = useMailManager()
   const providers = useMailProviders('workspace', manager)
   const routes = useMailSendRoutes('workspace', manager)
+  const { t } = useTranslation('settings')
   return (
-    <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={manager ? () => Promise.all([providers.refetch(), routes.refetch()]) : undefined}>
-      <MailManagerGate title="Providers">
+    <SettingsShell title={t('nav.areas.settings')} nav={WORKSPACE_NAV} onRefresh={manager ? () => Promise.all([providers.refetch(), routes.refetch()]) : undefined}>
+      <MailManagerGate title={t('mail.providers.title')}>
+
         <ProviderConnections scope="workspace" />
       </MailManagerGate>
     </SettingsShell>

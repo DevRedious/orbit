@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { Dialog } from '../../../components/settings/Dialog'
@@ -12,6 +13,7 @@ import { Button, Input, Text } from '../../../ui'
 
 /** The web's Danger zone: the owner deletes the workspace after typing its name. */
 export default function DangerZoneScreen() {
+  const { t } = useTranslation('settings')
   const { workspace } = useOrbit()
   const canDelete = workspace.permissions.includes('workspace.delete')
   return (
@@ -19,8 +21,8 @@ export default function DangerZoneScreen() {
       {canDelete ? (
         <DeleteWorkspace key={workspace.id} />
       ) : (
-        <SettingsCard title="Danger zone">
-          <Text className="text-[14px] leading-[21px]">Only the workspace owner can delete this workspace.</Text>
+        <SettingsCard title={t('dangerZone.title')}>
+          <Text className="text-[14px] leading-[21px]">{t('dangerZone.ownerOnly')}</Text>
         </SettingsCard>
       )}
     </SettingsShell>
@@ -28,6 +30,7 @@ export default function DangerZoneScreen() {
 }
 
 function DeleteWorkspace() {
+  const { t } = useTranslation(['settings', 'common'])
   const { client, workspace, workspaces } = useOrbit()
   const deletion = useDeleteWorkspace()
   const cloud = useAuthOptions().data?.billing_enabled === true
@@ -52,10 +55,10 @@ function DeleteWorkspace() {
 
   return (
     <>
-      <SettingsCard title="Danger zone" description="Delete this workspace and remove access for all members." danger>
+      <SettingsCard title={t('dangerZone.title')} description={t('dangerZone.description')} danger>
         <View className="items-start">
           <Button
-            label="Delete workspace"
+            label={t('dangerZone.delete')}
             variant="destructive"
             onPress={() => {
               setConfirmation('')
@@ -67,30 +70,28 @@ function DeleteWorkspace() {
       </SettingsCard>
       <Dialog
         visible={open}
-        title="Delete workspace?"
-        description={`Deleting "${workspace.name}" removes access to its projects and tasks for everyone.`}
+        title={t('dangerZone.confirmTitle')}
+        description={t('dangerZone.confirmDescription', { name: workspace.name })}
         onClose={close}
         footer={
           <>
-            <Button label="Cancel" variant="ghost" disabled={deletion.isPending} onPress={close} />
-            <Button label={deletion.isPending ? 'Deleting…' : 'Delete workspace'} variant="destructive" disabled={confirmation !== workspace.name || deletion.isPending} onPress={submit} />
+            <Button label={t('common:cancel')} variant="ghost" disabled={deletion.isPending} onPress={close} />
+            <Button label={deletion.isPending ? t('dangerZone.deleting') : t('dangerZone.delete')} variant="destructive" disabled={confirmation !== workspace.name || deletion.isPending} onPress={submit} />
           </>
         }
       >
-        {workspaces.length === 1 ? <Note error>This is your last workspace. After deletion, you will have no workspace access.</Note> : null}
+        {workspaces.length === 1 ? <Note error>{t('dangerZone.lastWorkspace')}</Note> : null}
         {subscribed ? (
-          <Note error>
-            Deleting cancels the subscription at once, with no refund for the rest of the billing period. The workspace stays in the trash for 30 days; restoring it does not restore the subscription.
-          </Note>
+          <Note error>{t('dangerZone.subscription')}</Note>
         ) : null}
         {/* the web's field: label, then the hint, then the input */}
         <View className="gap-2">
-          <FieldLabel>Confirm workspace name</FieldLabel>
+          <FieldLabel>{t('dangerZone.confirmLabel')}</FieldLabel>
           <Text className="text-[14px] leading-[21px] text-muted-foreground">
-            Type <Text className="font-noto-semibold text-[14px] leading-[21px] text-foreground">{workspace.name}</Text> to confirm deletion.
+            <Trans t={t} i18nKey="dangerZone.confirmHint" values={{ name: workspace.name }} components={{ strong: <Text className="font-noto-semibold text-[14px] leading-[21px] text-foreground" /> }} />
           </Text>
           <Input
-            accessibilityLabel="Confirm workspace name"
+            accessibilityLabel={t('dangerZone.confirmLabel')}
             value={confirmation}
             onChangeText={setConfirmation}
             editable={!deletion.isPending}
@@ -101,7 +102,7 @@ function DeleteWorkspace() {
             onSubmitEditing={submit}
           />
         </View>
-        {deletion.isError ? <Note error>Workspace deletion failed. Try again.</Note> : null}
+        {deletion.isError ? <Note error>{t('dangerZone.failedShort')}</Note> : null}
       </Dialog>
     </>
   )

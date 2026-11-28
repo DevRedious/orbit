@@ -53,6 +53,12 @@ export default {
       save: 'Enregistrer',
       saved: 'Paramètres des pages personnalisées enregistrés',
       saveFailed: 'Impossible d’enregistrer les paramètres.',
+      mobile: {
+        description: 'Les propriétaires et les administrateurs des espaces de travail peuvent afficher des pages web dans leur barre latérale. Orbit les affiche dans un cadre isolé ; chaque site doit autoriser Orbit dans sa directive frame-ancestors.',
+        any: 'Tout site',
+        listed: 'Seulement ceux-ci',
+        listedHelp: 'Les pages doivent se trouver sur l’une de ces origines. Une page dont vous retirez l’origine est conservée, mais Orbit ne l’affiche plus.',
+      },
     },
   },
   audit: {
@@ -67,6 +73,10 @@ export default {
     system: 'Système',
     loadingMore: 'Chargement…',
     loadOlder: 'Charger des événements plus anciens',
+    mobile: {
+      exporting: 'Exportation…',
+      exportFailed: 'Impossible d’ouvrir l’export. {{error}}',
+    },
   },
   limits: {
     title: 'Limites',
@@ -81,6 +91,11 @@ export default {
     chatChars: 'Longueur des messages du chat (caractères)',
     chatCharsHint: 'Le nombre maximal de caractères d’un message du chat, nouveau ou modifié : de {{min}} à {{max}}. Les messages existants gardent leur texte. Un message plus long doit être raccourci pour être modifié.',
     chatCharsInvalid: 'Saisissez une longueur de message du chat comprise entre {{min}} et {{max}}.',
+    mobile: {
+      invalid: 'Saisissez un nombre, ou laissez le champ vide pour ne fixer aucune limite. La longueur des messages du chat est comprise entre {{min}} et {{max}}.',
+      saved: 'Limites enregistrées.',
+      imageSaved: 'Limite des images enregistrée.',
+    },
     images: {
       title: 'Images externes',
       description: 'Les images d’autres serveurs (dans les e-mails, les messages, les pages et les aperçus de liens) se chargent via Orbit : ces serveurs ne savent donc pas qui les consulte.',
@@ -123,6 +138,9 @@ export default {
     perWorkspace: 'Par espace de travail',
     allServersLabel: '{{label}} sur l’ensemble des serveurs',
     perWorkspaceLabel: '{{label}} par espace de travail',
+    mobile: {
+      saved: 'Limites des traitements enregistrées.',
+    },
   },
   backups: {
     title: 'Sauvegardes',
@@ -143,6 +161,11 @@ export default {
     download: 'Télécharger',
     downloadLabel: 'Télécharger la sauvegarde du {{date}}',
     deleteLabel: 'Supprimer la sauvegarde du {{date}}',
+    mobile: {
+      loading: 'Chargement des sauvegardes…',
+      deleteFailed: 'Impossible de supprimer la sauvegarde. {{error}}',
+      downloadOnWeb: 'Téléchargez les sauvegardes depuis Orbit dans un navigateur.',
+    },
   },
   backupBrowse: {
     restored: 'Restauré sous le nom {{title}}',
@@ -185,6 +208,18 @@ export default {
     restoring: 'Restauration…',
     restore: 'Restaurer une copie',
     includeSubPages: 'Inclure les sous-pages',
+    mobile: {
+      backup: 'Sauvegarde',
+      opening: 'Ouverture de la sauvegarde… La première ouverture d’une sauvegarde dans S3 peut prendre un moment.',
+      kind: 'Type',
+      restored: 'Restauré sous le nom {{title}}.',
+      noMatch: 'Aucun résultat pour cette recherche.',
+      noPages: 'Aucune page dans cette sauvegarde.',
+      noTasks: 'Aucune tâche dans cette sauvegarde.',
+      restoreTitle: 'Restaurer une copie de {{title}} ?',
+      restorePage: 'Une nouvelle page est créée à partir de la sauvegarde. Les données actuelles ne changent pas.',
+      restoreTask: 'Une nouvelle tâche est créée à partir de la sauvegarde. Les données actuelles ne changent pas.',
+    },
   },
   signInProviders: {
     title: 'Fournisseurs de connexion',
@@ -202,6 +237,10 @@ export default {
     clientSecret: 'Secret client',
     storedEncrypted: 'Stocké chiffré.',
     save: 'Enregistrer {{name}}',
+    mobile: {
+      saved: '{{name}} enregistré.',
+      removed: '{{name}} retiré.',
+    },
     oidc: {
       title: 'OpenID Connect',
       description: 'Connectez-vous avec votre propre fournisseur d’identité (Authentik, Keycloak, Authelia, Zitadel, Pocket ID…). Enregistrez Orbit comme client confidentiel, avec l’URL de rappel comme URI de redirection et les portées openid, email et profile.',
@@ -244,6 +283,10 @@ export default {
     fromName: 'Nom d’expéditeur',
     cloudNeedsServer: 'Orbit Cloud a besoin d’un serveur de messagerie. Enregistrez-en plutôt un autre.',
     save: 'Enregistrer les paramètres de messagerie',
+    mobile: {
+      testSent: 'E-mail de test envoyé à {{email}}.',
+      saved: 'Paramètres de messagerie enregistrés.',
+    },
   },
   storage: {
     title: 'Stockage',
@@ -261,6 +304,11 @@ export default {
       removeFailed: 'Impossible de retirer le bucket.',
       saved: 'Bucket enregistré',
       saveFailed: 'Impossible d’enregistrer le bucket.',
+      mobile: {
+        pathStyle: 'URL de type chemin',
+        saved: 'Bucket enregistré.',
+        required: 'Remplissez les champs obligatoires.',
+      },
     },
     usage: {
       title: 'Utilisation',
@@ -373,6 +421,11 @@ export default {
     sendReset: 'Envoyer un e-mail de réinitialisation du mot de passe',
     createRecovery: 'Créer un lien de récupération du mot de passe',
     more: 'Affichage des {{limit}} premiers résultats. Précisez le nom ou l’e-mail pour affiner la recherche.',
+    mobile: {
+      loadMore: 'Charger plus d’utilisateurs',
+      resetEmailSent: 'E-mail de réinitialisation du mot de passe envoyé à {{email}}',
+      shareLink: 'Partager le lien',
+    },
   },
   recoveryLink: {
     copied: 'Lien de récupération copié',
@@ -396,6 +449,9 @@ export default {
     loading: 'Chargement des paramètres de Mail…',
     loadFailed: 'Impossible de charger les paramètres de Mail.',
     saveFailed: 'Impossible d’enregistrer le réglage.',
+    mobile: {
+      healthItem: '{{label}} : {{state}}',
+    },
     description: 'Orbit reçoit et envoie les e-mails des domaines vérifiés de chaque espace de travail, par son propre service d’écoute SMTP ou par un fournisseur de messagerie. Activé : chaque espace de travail dispose de l’application Mail et de ses paramètres. Désactivé : Mail est masqué pour tout le monde et l’API de messagerie des espaces de travail refuse les requêtes. Les e-mails des domaines déjà ajoutés continuent d’arriver et réapparaissent quand vous le réactivez.',
     disableTitle: 'Désactiver Mail ?',
     disableDescription: 'Mail est masqué pour tout le monde et l’API de messagerie des espaces de travail refuse les requêtes. Les e-mails des domaines déjà ajoutés continuent d’arriver et réapparaissent quand vous le réactivez.',
@@ -561,6 +617,10 @@ export default {
         unlimited: 'Illimité',
       },
       invalid: 'Chaque valeur doit être un nombre entier compris entre 1 et {{max}}.',
+      mobile: {
+        tiersSaved: 'Limites des paliers enregistrées.',
+        resumed: '{{name}} envoie de nouveau.',
+      },
       save: 'Enregistrer',
       tiers: {
         title: 'Limites des paliers',

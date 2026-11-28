@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import type { Person } from '../data/chat'
@@ -22,6 +23,7 @@ export interface TaskRowProps {
  * chips would not fit beside it at phone width.
  */
 export function TaskRow({ task, status, assignee, fieldChips = [], onPress }: TaskRowProps) {
+  const { t } = useTranslation('tasks')
   return (
     <Pressable
       accessibilityRole="button"
@@ -39,7 +41,8 @@ export function TaskRow({ task, status, assignee, fieldChips = [], onPress }: Ta
       </Glyph>
       <View className="flex-1 min-w-0 gap-1">
         <Text numberOfLines={1} className="font-noto-medium text-[13px]">
-          {task.title || 'Untitled'}
+          {task.title || t('untitled')}
+
         </Text>
         {fieldChips.length > 0 ? (
           <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">

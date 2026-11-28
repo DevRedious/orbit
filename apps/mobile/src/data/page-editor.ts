@@ -3,26 +3,30 @@
  * other: the toolbar's commands, the editor's formatting state, and the screen's answer to a collab problem. No React.
  */
 import type { CollabProblem } from '@orbit/editor/collab/session'
+import i18next from 'i18next'
 
 export type InlineStyle = 'bold' | 'italic' | 'underline' | 'strike' | 'code'
 export const INLINE_STYLES: readonly InlineStyle[] = ['bold', 'italic', 'underline', 'strike', 'code']
 
-/** The block types the toolbar turns a block into, as BlockNote `type` + the props that tell them apart. */
+/** The block types the toolbar turns a block into, as BlockNote `type` + the props that tell them apart; `label` is a `docs:turnInto` key. */
 export const BLOCK_KINDS = {
-  paragraph: { label: 'Text', type: 'paragraph' },
-  heading1: { label: 'Heading 1', type: 'heading', props: { level: 1 } },
-  heading2: { label: 'Heading 2', type: 'heading', props: { level: 2 } },
-  heading3: { label: 'Heading 3', type: 'heading', props: { level: 3 } },
-  bullet: { label: 'Bulleted list', type: 'bulletListItem' },
-  numbered: { label: 'Numbered list', type: 'numberedListItem' },
-  check: { label: 'To-do list', type: 'checkListItem' },
-  toggle: { label: 'Toggle list', type: 'toggleListItem' },
-  quote: { label: 'Quote', type: 'quote' },
-  code: { label: 'Code', type: 'codeBlock' },
-  callout: { label: 'Callout', type: 'callout' },
+  paragraph: { label: 'text', type: 'paragraph' },
+  heading1: { label: 'heading1', type: 'heading', props: { level: 1 } },
+  heading2: { label: 'heading2', type: 'heading', props: { level: 2 } },
+  heading3: { label: 'heading3', type: 'heading', props: { level: 3 } },
+  bullet: { label: 'bulletedList', type: 'bulletListItem' },
+  numbered: { label: 'numberedList', type: 'numberedListItem' },
+  check: { label: 'todoList', type: 'checkListItem' },
+  toggle: { label: 'toggleList', type: 'toggleListItem' },
+  quote: { label: 'quote', type: 'quote' },
+  code: { label: 'code', type: 'codeBlock' },
+  callout: { label: 'callout', type: 'callout' },
 } as const satisfies Record<string, { label: string; type: string; props?: Record<string, unknown> }>
 
 export type BlockKind = keyof typeof BLOCK_KINDS
+
+/** The toolbar's name of a block kind, in the UI language. */
+export const blockLabel = (kind: BlockKind) => i18next.t(`docs:turnInto.${BLOCK_KINDS[kind].label}`)
 
 /** The toolbar entry of a block; `null` for blocks it does not offer (images, tables, page cards…). */
 export function blockKindOf(block: { type: string; props?: Record<string, unknown> }): BlockKind | null {
@@ -106,17 +110,77 @@ export interface ProblemResponse {
 
 const quiet: ProblemResponse = { notice: null, refetch: false, reconnect: false, readOnly: false, stop: false }
 
+/** `quiet` with a notice read in the UI language whenever it is shown. */
+const noticed = (key: 'readOnly' | 'forbidden' | 'gone' | 'session' | 'tooLarge' | 'protocol', response: Omit<ProblemResponse, 'notice'>): ProblemResponse => ({
+  ...response,
+  get notice() {
+    return i18next.t(`docs:mobile.problem.${key}`)
+  },
+})
+
 export const PROBLEM_RESPONSES: Record<CollabProblem, ProblemResponse> = {
   // the server's document was reset (new epoch) or the page was locked or unlocked
   reset: { ...quiet, refetch: true, reconnect: true },
-  'read-only': { ...quiet, notice: 'This workspace is read-only.', refetch: true, reconnect: true, readOnly: true },
-  forbidden: { ...quiet, notice: 'You no longer have access to this page.', stop: true },
-  gone: { ...quiet, notice: 'This page was moved to the trash or deleted.', refetch: true, stop: true },
-  session: { ...quiet, notice: 'Your session ended. Sign in again.', refetch: true, stop: true },
-  'too-large': { ...quiet, notice: 'This page is too large to edit here. New changes are not saved.', readOnly: true },
-  protocol: { ...quiet, notice: 'This app version cannot edit this page. Update the app.', readOnly: true },
+  'read-only': noticed('readOnly', { ...quiet, refetch: true, reconnect: true, readOnly: true }),
+  forbidden: noticed('forbidden', { ...quiet, stop: true }),
+  gone: noticed('gone', { ...quiet, refetch: true, stop: true }),
+  session: noticed('session', { ...quiet, refetch: true, stop: true }),
+  'too-large': noticed('tooLarge', { ...quiet, readOnly: true }),
+  protocol: noticed('protocol', { ...quiet, readOnly: true }),
   // the session reconnects by itself
   'rate-limited': quiet,
+}
+
+/**
+ * The page editor's own words: it runs in a web view, without the app's i18next, so the screen sends them in the UI
+ * language. `rows_one` and `rows_other` keep `{{count}}`, which the editor formats in `language`.
+ */
+export interface PageEditorStrings {
+  language: string
+  untitled: string
+  missingPage: string
+  pageInTrash: string
+  linkedView: string
+  formula: string
+  unknownUser: string
+  loadingPage: string
+  /** What an empty block shows while it has focus. */
+  placeholders: { text: string; heading: string; list: string }
+  rows_one: string
+  rows_other: string
+  database: { loading: string; trashed: string; missing: string; 'no-access': string; 'link-gone': string; failed: string }
+}
+
+/** `PageEditorStrings` in the current UI language. */
+export function pageEditorStrings(): PageEditorStrings {
+  return {
+    language: i18next.language,
+    untitled: i18next.t('common:untitled'),
+    missingPage: i18next.t('docs:pageBlock.missing'),
+    pageInTrash: i18next.t('docs:pageBlock.trashed'),
+    linkedView: i18next.t('database:block.linkedView'),
+    formula: i18next.t('docs:mobile.page.formula'),
+    unknownUser: i18next.t('docs:mentions.unknownUser'),
+    loadingPage: i18next.t('docs:mobile.page.loadingPage'),
+    placeholders: { text: i18next.t('docs:mobile.page.placeholder'), heading: i18next.t('docs:editor.placeholders.heading'), list: i18next.t('docs:editor.placeholders.list') },
+    // the templates, `{{count}}` left in: the editor fills it
+    rows_one: i18next.t('docs:mobile.page.rows', { count: 1, skipInterpolation: true }),
+    rows_other: i18next.t('docs:mobile.page.rows', { count: 2, skipInterpolation: true }),
+    database: {
+      loading: i18next.t('common:loadingText'),
+      trashed: i18next.t('database:block.trashed'),
+      missing: i18next.t('database:block.notFound'),
+      'no-access': i18next.t('database:block.noAccess'),
+      'link-gone': i18next.t('database:block.viewNotFound'),
+      failed: i18next.t('docs:mobile.page.databaseLoadFailed'),
+    },
+  }
+}
+
+/** "1 row", "1,234 rows": a database card's row count with the strings of `PageEditorStrings`. */
+export function rowCountText(strings: Pick<PageEditorStrings, 'language' | 'rows_one' | 'rows_other'>, count: number): string {
+  const template = new Intl.PluralRules(strings.language).select(count) === 'one' ? strings.rows_one : strings.rows_other
+  return template.replace('{{count}}', count.toLocaleString(strings.language))
 }
 
 const DOCS_LINK = /^\/docs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[?#].*)?$/i

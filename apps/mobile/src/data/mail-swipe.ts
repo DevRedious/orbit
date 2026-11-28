@@ -1,5 +1,6 @@
 /** The web's `mailSwipe.ts`: the swipe actions of the mail list, chosen in Settings → Mail → Mail preferences. */
 import type { MailThreadSummary } from '@orbit/api/generated/types.gen'
+import i18n from 'i18next'
 import type { IconName } from '../ui/Icon'
 import { threadActions, type ThreadChange } from './mail'
 
@@ -17,16 +18,11 @@ export const DEFAULT_SWIPES: SwipeSettings = {
   right: 'reply_all',
 }
 
-export const SWIPE_LABELS: Record<SwipeAction, string> = {
-  none: 'Nothing',
-  archive: 'Archive',
-  trash: 'Move to trash',
-  read: 'Mark as read or unread',
-  star: 'Star or unstar',
-  spam: 'Report spam',
-  reply: 'Reply',
-  reply_all: 'Reply all',
-}
+/** Each action's name in the UI language, read at each access (a getter per action). */
+export const SWIPE_LABELS = Object.defineProperties(
+  {} as Record<SwipeAction, string>,
+  Object.fromEntries(SWIPE_ACTIONS.map((action) => [action, { enumerable: true, get: () => i18n.t(`mail:swipe.actions.${action}`) }])),
+)
 
 const isAction = (value: unknown): value is SwipeAction => SWIPE_ACTIONS.includes(value as SwipeAction)
 
@@ -71,14 +67,14 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
       if (!actions.archive) return null
       return actions.archive === 'archive'
         ? {
-            label: 'Archive',
+            label: i18n.t('mail:actions.archive'),
             icon: 'archive',
             color: GREEN,
             outcome: { change: { folder: 'archive' } },
             leaves: true,
           }
         : {
-            label: 'Move to inbox',
+            label: i18n.t('mail:actions.moveToInbox'),
             icon: 'directInbox',
             color: GREEN,
             outcome: { change: { folder: 'inbox' } },
@@ -87,14 +83,14 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
     case 'trash':
       return actions.trash === 'trash'
         ? {
-            label: 'Trash',
+            label: i18n.t('mail:swipe.trash'),
             icon: 'trash',
             color: RED,
             outcome: { change: { folder: 'trash' } },
             leaves: true,
           }
         : {
-            label: 'Restore',
+            label: i18n.t('mail:actions.restore'),
             icon: 'undo',
             color: GREEN,
             outcome: { change: { restore: true } },
@@ -103,14 +99,14 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
     case 'read':
       return thread.unread
         ? {
-            label: 'Read',
+            label: i18n.t('mail:swipe.read'),
             icon: 'mail',
             color: BLUE,
             outcome: { change: { read: true } },
             leaves: false,
           }
         : {
-            label: 'Unread',
+            label: i18n.t('mail:swipe.unread'),
             icon: 'smsTracking',
             color: BLUE,
             outcome: { change: { read: false } },
@@ -118,7 +114,7 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
           }
     case 'star':
       return {
-        label: thread.starred ? 'Unstar' : 'Star',
+        label: thread.starred ? i18n.t('mail:actions.unstar') : i18n.t('mail:actions.star'),
         icon: 'star',
         color: AMBER,
         outcome: { change: { starred: !thread.starred } },
@@ -128,14 +124,14 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
       if (!actions.spam) return null
       return actions.spam === 'spam'
         ? {
-            label: 'Spam',
+            label: i18n.t('mail:folders.spam'),
             icon: 'shieldCross',
             color: GREY,
             outcome: { change: { folder: 'spam' } },
             leaves: true,
           }
         : {
-            label: 'Not spam',
+            label: i18n.t('mail:actions.notSpam'),
             icon: 'shieldCross',
             color: GREY,
             outcome: { change: { folder: 'inbox' } },
@@ -143,7 +139,7 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
           }
     case 'reply':
       return {
-        label: 'Reply',
+        label: i18n.t('mail:swipe.actions.reply'),
         icon: 'reply',
         color: BLUE,
         outcome: { reply: 'reply' },
@@ -151,7 +147,7 @@ export function swipeStep(action: SwipeAction, thread: Pick<MailThreadSummary, '
       }
     case 'reply_all':
       return {
-        label: 'Reply all',
+        label: i18n.t('mail:swipe.actions.reply_all'),
         icon: 'reply',
         color: BLUE,
         outcome: { reply: 'reply_all' },

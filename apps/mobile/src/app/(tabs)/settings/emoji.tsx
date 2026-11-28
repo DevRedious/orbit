@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Image, Pressable, View } from 'react-native'
 
 import { ActionSheet, ConfirmDialog, type ConfirmRequest } from '../../../components/settings/Dialog'
@@ -7,6 +8,7 @@ import { BUILT_IN_SHORTCODES, type CustomEmojiRecord, EMOJI_LIMIT, EMOJI_PROBLEM
 import { shortDate } from '../../../data/format'
 import { useServerImage } from '../../../hooks/chat'
 import { type ImageSource, pickCustomImage, useCustomEmojiList, useEmojiWrites, useStandardEmojiNames } from '../../../hooks/custom-emoji'
+import { problemMessage } from '../../../i18n/problem'
 import { useOrbit } from '../../../orbit-context'
 import { useMembers } from '../../../queries'
 import { errorMessage } from '../../../session-context'
@@ -14,6 +16,7 @@ import { Button, EmptyState, Input, LabelTip, Text } from '../../../ui'
 
 /** The web's Emoji page: the workspace's custom emoji, add one from an image, delete one. Owners and administrators only (`chat.manage`). */
 export default function EmojiScreen() {
+  const { t } = useTranslation(['settings', 'common'])
   const { workspace } = useOrbit()
   const canManage = workspace.permissions.includes('chat.manage')
   const emoji = useCustomEmojiList(canManage)
@@ -30,8 +33,8 @@ export default function EmojiScreen() {
   if (!canManage) {
     return (
       <SettingsShell title="Settings" nav={WORKSPACE_NAV}>
-        <SettingsCard title="Emoji">
-          <Note>Only workspace owners and administrators can manage custom emoji.</Note>
+        <SettingsCard title={t('emoji.title')}>
+          <Note>{t('emoji.managersOnly')}</Note>
         </SettingsCard>
       </SettingsShell>
     )
@@ -47,7 +50,7 @@ export default function EmojiScreen() {
         setProblem(null)
         setName(emojiNameFromFile(picked.name))
       },
-      (error: unknown) => setProblem(`The image could not be opened. ${errorMessage(error)}`),
+      (error: unknown) => setProblem(`${t('imageOpenFailed')} ${problemMessage(error, errorMessage(error))}`),
     )
 
   const submit = () => {
@@ -64,27 +67,27 @@ export default function EmojiScreen() {
           setFile(null)
           setName('')
         },
-        onError: (error) => setProblem(serverProblem(error, 'The emoji could not be added.', EMOJI_PROBLEMS)),
+        onError: (error) => setProblem(serverProblem(error, t('emoji.addFailed'), EMOJI_PROBLEMS)),
       },
     )
   }
 
   const askDelete = (entry: CustomEmojiRecord) =>
     setConfirm({
-      title: `Delete :${entry.name}:?`,
-      description: 'Messages and reactions that use it show its name as text. You cannot undo this.',
-      confirmLabel: 'Delete',
+      title: t('emoji.deleteTitle', { name: entry.name }),
+      description: t('emoji.deleteDescription'),
+      confirmLabel: t('delete'),
       danger: true,
       onConfirm: () => remove.mutate(entry),
     })
 
   return (
     <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={() => emoji.refetch()}>
-      <SettingsCard title="Add emoji" description="Custom emoji are for everyone in this workspace: in chat messages and as reactions.">
+      <SettingsCard title={t('emoji.addTitle')} description={t('emoji.addDescription')}>
         <View className="gap-4">
-          <ImageField file={file} help="PNG, JPEG, WebP or GIF, at most 256 KB." onPress={() => setChoosing(true)} />
+          <ImageField file={file} help={t('emoji.imageHint')} onPress={() => setChoosing(true)} />
           <Input
-            label="Name"
+            label={t('name')}
             required
             value={name}
             maxLength={32}
@@ -95,10 +98,10 @@ export default function EmojiScreen() {
               setName(value.toLowerCase())
               setProblem(null)
             }}
-            help={`Lower case letters, digits and underscores. In a message, type :${name || 'name'}:`}
+            help={t('emoji.nameHint', { name: name || t('emoji.namePlaceholder') })}
           />
           <View className="flex-row flex-wrap items-center gap-3">
-            <Button label="Add emoji" disabled={!file || !name || create.isPending} onPress={submit} />
+            <Button label={t('emoji.add')} disabled={!file || !name || create.isPending} onPress={submit} />
             {problem ? (
               <Text accessibilityRole="alert" className="text-xs text-destructive">
                 {problem}
@@ -109,11 +112,11 @@ export default function EmojiScreen() {
       </SettingsCard>
       {emoji.data?.length === 0 ? (
         // the web EmptyState is `min-h-80`
-        <View className="min-h-80"><EmptyState icon="smile" title="No custom emoji yet" description="Add an image above. Everyone in the workspace can then use it in chat." /></View>
+        <View className="min-h-80"><EmptyState icon="smile" title={t('emoji.emptyTitle')} description={t('emoji.emptyDescription')} /></View>
       ) : (
-        <SettingsCard title="Emoji" description={emoji.data ? `${emoji.data.length} of ${EMOJI_LIMIT} in this workspace.` : undefined} flush>
-          {emoji.isPending ? <SettingsRow first><Note loading>Loading emoji…</Note></SettingsRow> : null}
-          {emoji.isError ? <SettingsRow first><Text accessibilityRole="alert" className="text-[13px]">Emoji could not be loaded.</Text></SettingsRow> : null}
+        <SettingsCard title={t('emoji.title')} description={emoji.data ? t('countOf', { used: emoji.data.length, limit: EMOJI_LIMIT }) : undefined} flush>
+          {emoji.isPending ? <SettingsRow first><Note loading>{t('emoji.loading')}</Note></SettingsRow> : null}
+          {emoji.isError ? <SettingsRow first><Text accessibilityRole="alert" className="text-[13px]">{t('emoji.loadFailed')}</Text></SettingsRow> : null}
           {emoji.data?.map((entry, index) => (
             <SettingsRow key={entry.id} first={index === 0}>
               <View className="size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -124,16 +127,16 @@ export default function EmojiScreen() {
                   :{entry.name}:
                 </Text>
                 <Text numberOfLines={1} className="text-xs text-muted-foreground/70">
-                  Added by {memberNames.get(entry.created_by) ?? 'a former member'} · {shortDate(entry.created_at)}
+                  {t('addedBy', { name: memberNames.get(entry.created_by) ?? t('formerMember'), date: shortDate(entry.created_at) })}
                 </Text>
               </View>
-              <Button label="Delete" variant="ghost" disabled={remove.isPending} onPress={() => askDelete(entry)} />
+              <Button label={t('delete')} variant="ghost" disabled={remove.isPending} onPress={() => askDelete(entry)} />
             </SettingsRow>
           ))}
           {remove.isError ? (
             <SettingsRow>
               <Text accessibilityRole="alert" className="text-xs text-destructive">
-                {serverProblem(remove.error, 'The emoji could not be deleted.', EMOJI_PROBLEMS)}
+                {serverProblem(remove.error, t('emoji.deleteFailed'), EMOJI_PROBLEMS)}
               </Text>
             </SettingsRow>
           ) : null}
@@ -141,10 +144,10 @@ export default function EmojiScreen() {
       )}
       <ActionSheet
         visible={choosing}
-        title="Image"
+        title={t('image')}
         actions={[
-          { label: 'Photo library', icon: 'sticker', onPress: () => void choose('photos') },
-          { label: 'Choose file', icon: 'attach', onPress: () => void choose('files') },
+          { label: t('photoLibrary'), icon: 'sticker', onPress: () => void choose('photos') },
+          { label: t('orbitImport.upload.choose'), icon: 'attach', onPress: () => void choose('files') },
         ]}
         onClose={() => setChoosing(false)}
       />
@@ -155,18 +158,19 @@ export default function EmojiScreen() {
 
 /** The web's file `Input`: a field with "Choose File" and the chosen name, the label above and the help below. */
 function ImageField({ file, help, onPress }: { file: PickedImage | null; help: string; onPress: () => void }) {
+  const { t } = useTranslation('settings')
   return (
     <View className="gap-2">
-      <LabelTip label="Image" text={help} required />
+      <LabelTip label={t('image')} text={help} required />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={file ? `Image: ${file.name}. Choose another` : 'Choose an image'}
+        accessibilityLabel={file ? t('imageChosen', { name: file.name }) : t('chooseImage')}
         onPress={onPress}
         className="min-h-8 flex-row items-center gap-1 rounded-lg border border-input px-2.5 py-[3px] dark:bg-input/30 active:bg-input/50"
       >
-        <Text className="font-noto-medium text-[14px] text-foreground">Choose File</Text>
+        <Text className="font-noto-medium text-[14px] text-foreground">{t('chooseFileButton')}</Text>
         <Text numberOfLines={1} className="min-w-0 shrink text-[16px] leading-[24px] text-foreground">
-          {file ? file.name : 'No file chosen'}
+          {file ? file.name : t('noFileChosen')}
         </Text>
       </Pressable>
     </View>

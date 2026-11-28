@@ -1,6 +1,7 @@
 import type { PageKind } from '@orbit/api/generated/types.gen'
 import { router } from 'expo-router'
 import { type ReactNode, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Pressable, View } from 'react-native'
 
 import { IconDialog } from '../../../components/docs/IconDialog'
@@ -11,6 +12,7 @@ import { descendants } from '../../../data/docs-api'
 import * as api from '../../../data/orbit'
 import type { PageSummary, Teamspace } from '../../../data/orbit'
 import { isFavorite, useCreatePage, useDuplicatePage, useFavorites, useTeamspaceWrites, useToggleFavorite, useTrashPage } from '../../../hooks/docs'
+import { i18n } from '../../../i18n'
 import { useOrbit } from '../../../orbit-context'
 import { usePages, useProjects, useTeamspaces } from '../../../queries'
 import { errorMessage } from '../../../session-context'
@@ -22,6 +24,7 @@ type Menu = { title: string; actions: SheetAction[] }
 /** The web's docs sidebar at phone size: Favorites, Teamspaces with their page trees, Private, and Trash at the bottom. */
 export default function DocsScreen() {
   const { colors } = useTheme()
+  const { t } = useTranslation(['docs', 'common'])
   const { client, workspace, workspaceId } = useOrbit()
   const pages = usePages()
   const teamspaces = useTeamspaces()
@@ -39,11 +42,11 @@ export default function DocsScreen() {
   const [prompt, setPrompt] = useState<PromptRequest | null>(null)
   const [iconFor, setIconFor] = useState<Teamspace | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const spaces = useMemo(() => (pages.data && teamspaces.data ? docSpaces(pages.data, teamspaces.data, collapsed) : null), [collapsed, pages.data, teamspaces.data])
+  const spaces = useMemo(() => (pages.data && teamspaces.data ? docSpaces(pages.data, teamspaces.data, collapsed) : null), [collapsed, pages.data, teamspaces.data, t])
   const favoriteRows = useMemo(() => favoritePages(pages.data ?? [], favorites.data ?? []), [favorites.data, pages.data])
   const sortedTeamspaces = useMemo(() => [...(teamspaces.data ?? [])].sort((a, b) => a.position - b.position), [teamspaces.data])
   // one flat list, so that only the rows on screen render (a workspace can have thousands of pages)
-  const lines = useMemo(() => (spaces ? treeLines(spaces, favoriteRows, sortedTeamspaces, collapsed) : []), [spaces, favoriteRows, sortedTeamspaces, collapsed])
+  const lines = useMemo(() => (spaces ? treeLines(spaces, favoriteRows, sortedTeamspaces, collapsed) : []), [spaces, favoriteRows, sortedTeamspaces, collapsed, t])
   const refresh = () => Promise.all([pages.refetch(), teamspaces.refetch(), favorites.refetch()])
   const toggle = (key: string) =>
     setCollapsed((current) => {
@@ -62,7 +65,7 @@ export default function DocsScreen() {
         if (where.parentId) setCollapsed((current) => new Set([...current].filter((key) => key !== where.parentId)))
         router.push(`/docs/${page.id}`)
       },
-      onError: failed(where.kind === 'database' ? 'Could not create the database.' : 'Could not create the page.'),
+      onError: failed(where.kind === 'database' ? t('mobile.list.createDatabaseFailed') : t('mobile.list.createPageFailed')),
     })
   }
   /** The web tree's "+" menu: a page or a database in the same place. */
@@ -70,19 +73,19 @@ export default function DocsScreen() {
     setMenu({
       title,
       actions: [
-        { label: 'New page', icon: 'docs', onPress: () => newPage(where) },
-        { label: 'New database', icon: 'grid', onPress: () => newPage({ ...where, kind: 'database' }) },
+        { label: t('tree.newPage'), icon: 'docs', onPress: () => newPage(where) },
+        { label: t('tree.newDatabase'), icon: 'grid', onPress: () => newPage({ ...where, kind: 'database' }) },
       ],
     })
   const newTeamspace = () =>
-    setPrompt({ title: 'New teamspace', label: 'Name', placeholder: 'Teamspace name', confirmLabel: 'Create', onSubmit: (name) => teamspaceWrites.create.mutateAsync(name) })
+    setPrompt({ title: t('teamspace.new'), label: t('mobile.list.name'), placeholder: t('teamspace.name'), confirmLabel: t('mobile.list.create'), onSubmit: (name) => teamspaceWrites.create.mutateAsync(name) })
 
   const favoriteAction = (page: Pick<PageSummary, 'id' | 'title' | 'icon' | 'kind'>): SheetAction => {
     const favorite = isFavorite(favorites.data, page.id)
     return {
-      label: favorite ? 'Remove from favorites' : 'Add to favorites',
+      label: favorite ? t('pageMenu.removeFavorite') : t('pageMenu.addFavorite'),
       icon: 'star',
-      onPress: () => toggleFavorite.mutate({ pageId: page.id, favorite: !favorite, page }, { onError: failed('Could not change the favorites.') }),
+      onPress: () => toggleFavorite.mutate({ pageId: page.id, favorite: !favorite, page }, { onError: failed(t('mobile.list.favoritesFailed')) }),
     }
   }
   /** A favorite outside the tree (a database row or one of its sub-pages): the server has its parent, version and sub-pages. */
@@ -90,16 +93,16 @@ export default function DocsScreen() {
     if (row.page) return pageMenu(row.page)
     const confirmTrash = () =>
       Promise.all([api.page(client, workspaceId, row.id), descendants(client, workspaceId, row.id)]).then(([page, below]) =>
-        setConfirm({ ...trashPrompt(page, below.length), confirmLabel: 'Move to trash', danger: true, onConfirm: () => trash.mutate(page, { onError: failed('Could not move the page to the trash.') }) }),
-        failed('Could not move the page to the trash.'),
+        setConfirm({ ...trashPrompt(page, below.length), confirmLabel: t('pageMenu.moveToTrash'), danger: true, onConfirm: () => trash.mutate(page, { onError: failed(t('trashConfirm.failed')) }) }),
+        failed(t('trashConfirm.failed')),
       )
     setMenu({
       title: pageTitle(row),
       actions: [
-        { label: 'Open', icon: 'arrowUpRight', onPress: () => router.push(`/docs/${row.id}`) },
+        { label: t('open'), icon: 'arrowUpRight', onPress: () => router.push(`/docs/${row.id}`) },
         favoriteAction(row),
-        { label: 'Move to', icon: 'arrowRight', onPress: () => void api.page(client, workspaceId, row.id).then(moveSheet.open, failed('Could not load the page.')) },
-        { label: 'Move to trash', icon: 'trash', destructive: true, onPress: () => void confirmTrash() },
+        { label: t('pageMenu.moveTo'), icon: 'arrowRight', onPress: () => void api.page(client, workspaceId, row.id).then(moveSheet.open, failed(t('mobile.list.loadPageFailed'))) },
+        { label: t('pageMenu.moveToTrash'), icon: 'trash', destructive: true, onPress: () => void confirmTrash() },
       ],
     })
   }
@@ -109,14 +112,14 @@ export default function DocsScreen() {
       title: pageTitle(page),
       actions: [
         favoriteAction(page),
-        { label: 'Duplicate', icon: 'copy', onPress: () => duplicate.mutate({ pageId: page.id, withChildren: false }, { onError: failed('Could not duplicate the page.') }) },
-        ...(hasChildren ? [{ label: 'Duplicate with sub-pages', icon: 'copy' as const, onPress: () => duplicate.mutate({ pageId: page.id, withChildren: true }, { onError: failed('Could not duplicate the page.') }) }] : []),
-        { label: 'Move to', icon: 'arrowRight', onPress: () => moveSheet.open(page) },
+        { label: t('pageMenu.duplicate'), icon: 'copy', onPress: () => duplicate.mutate({ pageId: page.id, withChildren: false }, { onError: failed(t('duplicateFailed')) }) },
+        ...(hasChildren ? [{ label: t('pageMenu.duplicateWithChildren'), icon: 'copy' as const, onPress: () => duplicate.mutate({ pageId: page.id, withChildren: true }, { onError: failed(t('duplicateFailed')) }) }] : []),
+        { label: t('pageMenu.moveTo'), icon: 'arrowRight', onPress: () => moveSheet.open(page) },
         {
-          label: 'Move to trash',
+          label: t('pageMenu.moveToTrash'),
           icon: 'trash',
           destructive: true,
-          onPress: () => setConfirm({ ...trashPrompt(page, descendantsOf(pages.data ?? [], page.id).length), confirmLabel: 'Move to trash', danger: true, onConfirm: () => trash.mutate(page, { onError: failed('Could not move the page to the trash.') }) }),
+          onPress: () => setConfirm({ ...trashPrompt(page, descendantsOf(pages.data ?? [], page.id).length), confirmLabel: t('pageMenu.moveToTrash'), danger: true, onConfirm: () => trash.mutate(page, { onError: failed(t('trashConfirm.failed')) }) }),
         },
       ],
     })
@@ -124,32 +127,32 @@ export default function DocsScreen() {
 
   const teamspaceMenu = (teamspace: Teamspace) => {
     const index = sortedTeamspaces.findIndex((item) => item.id === teamspace.id)
-    const move = (position: number) => teamspaceWrites.move.mutate({ teamspace, position }, { onError: failed('Could not reorder the teamspaces.') })
+    const move = (position: number) => teamspaceWrites.move.mutate({ teamspace, position }, { onError: failed(t('teamspace.reorderFailed')) })
     setMenu({
       title: teamspace.name,
       actions: [
         {
-          label: 'Rename',
+          label: t('teamspace.rename'),
           icon: 'edit',
           onPress: () =>
-            setPrompt({ title: 'Rename teamspace', label: 'Name', initial: teamspace.name, confirmLabel: 'Save', onSubmit: (name) => teamspaceWrites.save.mutateAsync({ teamspace, name }) }),
+            setPrompt({ title: t('mobile.list.renameTeamspace'), label: t('mobile.list.name'), initial: teamspace.name, confirmLabel: t('common:save'), onSubmit: (name) => teamspaceWrites.save.mutateAsync({ teamspace, name }) }),
         },
-        { label: 'Change icon', icon: 'emojiHappy', onPress: () => setIconFor(teamspace) },
-        { label: 'Move up', icon: 'arrowUp', disabled: index <= 0, onPress: () => move(index - 1) },
-        { label: 'Move down', icon: 'arrowDown', disabled: index >= sortedTeamspaces.length - 1, onPress: () => move(index + 1) },
+        { label: t('teamspace.changeIcon'), icon: 'emojiHappy', onPress: () => setIconFor(teamspace) },
+        { label: t('teamspace.moveUp'), icon: 'arrowUp', disabled: index <= 0, onPress: () => move(index - 1) },
+        { label: t('teamspace.moveDown'), icon: 'arrowDown', disabled: index >= sortedTeamspaces.length - 1, onPress: () => move(index + 1) },
         ...(workspace.permissions.includes('teamspaces.delete')
           ? [
               {
-                label: 'Delete teamspace',
+                label: t('teamspace.delete'),
                 icon: 'trash' as const,
                 destructive: true,
                 onPress: () =>
                   setConfirm({
-                    title: `Delete “${teamspace.name}”?`,
-                    description: 'Only an empty teamspace can be deleted. Pages in its trash are deleted with it.',
-                    confirmLabel: 'Delete teamspace',
+                    title: t('teamspace.deleteTitle', { name: teamspace.name }),
+                    description: t('teamspace.deleteDescription'),
+                    confirmLabel: t('teamspace.delete'),
                     danger: true,
-                    onConfirm: () => teamspaceWrites.remove.mutate(teamspace, { onError: failed('Could not delete the teamspace.') }),
+                    onConfirm: () => teamspaceWrites.remove.mutate(teamspace, { onError: failed(t('teamspaceDeleteError.generic')) }),
                   }),
               },
             ]
@@ -162,24 +165,24 @@ export default function DocsScreen() {
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <PaneHeader>
         <View className="flex-1">
-          <HeaderTitle>Documents</HeaderTitle>
+          <HeaderTitle>{t('tree.title')}</HeaderTitle>
         </View>
-        <IconButton icon="search" label="Search docs" onPress={() => router.push('/docs/search')} />
+        <IconButton icon="search" label={t('mobile.list.searchDocs')} onPress={() => router.push('/docs/search')} />
         {/* the web's menu has Import from Notion, a desktop upload: the app offers the other docs actions */}
         <IconButton
           icon="more"
-          label="Documents options"
+          label={t('tree.options')}
           onPress={() =>
             setMenu({
-              title: 'Documents',
+              title: t('tree.title'),
               actions: [
-                { label: 'New teamspace', icon: 'people', onPress: newTeamspace },
-                { label: 'Trash', icon: 'trash', onPress: () => router.push('/docs/trash') },
+                { label: t('teamspace.new'), icon: 'people', onPress: newTeamspace },
+                { label: t('trash.title'), icon: 'trash', onPress: () => router.push('/docs/trash') },
               ],
             })
           }
         />
-        <IconButton icon="plus" label="New page" size={32} variant="primary" disabled={create.isPending} onPress={() => createMenu('New', { space: null })} />
+        <IconButton icon="plus" label={t('tree.newPage')} size={32} variant="primary" disabled={create.isPending} onPress={() => createMenu(t('mobile.list.new'), { space: null })} />
       </PaneHeader>
       {notice ? (
         <Pressable accessibilityRole="alert" accessibilityLabel={notice} onPress={() => setNotice(null)} className="mx-3 mb-1 p-2.5 rounded-md bg-destructive/10">
@@ -208,9 +211,9 @@ export default function DocsScreen() {
                       icon={line.icon}
                       action={
                         line.create === 'teamspace' ? (
-                          <IconButton icon="plus" label="New teamspace" size={22} iconSize={13} color={muted} onPress={newTeamspace} />
+                          <IconButton icon="plus" label={t('teamspace.new')} size={22} iconSize={13} color={muted} onPress={newTeamspace} />
                         ) : line.create === 'private' ? (
-                          <IconButton icon="plus" label="New private page" size={22} iconSize={13} color={muted} onPress={() => createMenu('New private', { space: 'private' })} />
+                          <IconButton icon="plus" label={t('mobile.list.newPrivatePage')} size={22} iconSize={13} color={muted} onPress={() => createMenu(t('mobile.list.newPrivate'), { space: 'private' })} />
                         ) : undefined
                       }
                     />
@@ -224,7 +227,7 @@ export default function DocsScreen() {
                     paddingLeft={28}
                     leading={<PageIcon page={line.row} color={muted} />}
                     onPress={() => router.push(`/docs/${line.row.id}`)}
-                    actions={<IconButton icon="more" label={`${pageTitle(line.row)} options`} size={22} iconSize={13} color={muted} onPress={() => favoriteMenu(line.row)} />}
+                    actions={<IconButton icon="more" label={t('teamspace.options', { name: pageTitle(line.row) })} size={22} iconSize={13} color={muted} onPress={() => favoriteMenu(line.row)} />}
                   />
                 )
               case 'teamspace': {
@@ -238,8 +241,8 @@ export default function DocsScreen() {
                     onPress={() => toggle(space.key)}
                     actions={
                       <>
-                        {teamspace ? <IconButton icon="more" label={`${space.name} options`} size={22} iconSize={13} color={muted} onPress={() => teamspaceMenu(teamspace)} /> : null}
-                        <IconButton icon="plus" label={`New page in ${space.name}`} size={22} iconSize={13} color={muted} onPress={() => createMenu(`New in ${space.name}`, { space: space.key })} />
+                        {teamspace ? <IconButton icon="more" label={t('teamspace.options', { name: space.name })} size={22} iconSize={13} color={muted} onPress={() => teamspaceMenu(teamspace)} /> : null}
+                        <IconButton icon="plus" label={t('mobile.list.newPageIn', { name: space.name })} size={22} iconSize={13} color={muted} onPress={() => createMenu(t('mobile.list.newIn', { name: space.name }), { space: space.key })} />
                       </>
                     }
                   />
@@ -256,8 +259,8 @@ export default function DocsScreen() {
                     onPress={() => router.push(`/docs/${page.id}`)}
                     actions={
                       <>
-                        <IconButton icon="more" label={`${pageTitle(page)} options`} size={22} iconSize={13} color={muted} onPress={() => pageMenu(page)} />
-                        {page.kind === 'database' ? null : <IconButton icon="plus" label={`New page in ${pageTitle(page)}`} size={22} iconSize={13} color={muted} onPress={() => createMenu(`New in ${pageTitle(page)}`, { parentId: page.id })} />}
+                        <IconButton icon="more" label={t('teamspace.options', { name: pageTitle(page) })} size={22} iconSize={13} color={muted} onPress={() => pageMenu(page)} />
+                        {page.kind === 'database' ? null : <IconButton icon="plus" label={t('mobile.list.newPageIn', { name: pageTitle(page) })} size={22} iconSize={13} color={muted} onPress={() => createMenu(t('mobile.list.newIn', { name: pageTitle(page) }), { parentId: page.id })} />}
                       </>
                     }
                   />
@@ -266,7 +269,7 @@ export default function DocsScreen() {
               case 'empty':
                 return (
                   <View className="h-8 justify-center pl-10">
-                    <Text className="text-[13px] text-muted-foreground/60">No pages inside</Text>
+                    <Text className="text-[13px] text-muted-foreground/60">{t('tree.noPagesInside')}</Text>
                   </View>
                 )
             }
@@ -275,12 +278,12 @@ export default function DocsScreen() {
       )}
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel="Trash"
+        accessibilityLabel={t('trash.title')}
         onPress={() => router.push('/docs/trash')}
         className="h-[49px] flex-row items-center gap-2 px-4 border-t border-border active:bg-muted"
       >
         <Icon name="trash" size={15} color={colors.mutedForeground} />
-        <Text className="font-noto-medium text-[13px] text-muted-foreground">Trash</Text>
+        <Text className="font-noto-medium text-[13px] text-muted-foreground">{t('trash.title')}</Text>
       </Pressable>
 
       <ActionSheet visible={menu !== null} title={menu?.title} actions={menu?.actions ?? []} onClose={() => setMenu(null)} />
@@ -289,9 +292,9 @@ export default function DocsScreen() {
       {moveSheet.sheet}
       <IconDialog
         visible={iconFor !== null}
-        title={`Icon for ${iconFor?.name ?? ''}`}
+        title={t('teamspace.iconFor', { name: iconFor?.name ?? '' })}
         current={iconFor?.icon ?? null}
-        onPick={(icon) => iconFor && teamspaceWrites.save.mutate({ teamspace: iconFor, icon }, { onError: failed('Could not change the icon.') })}
+        onPick={(icon) => iconFor && teamspaceWrites.save.mutate({ teamspace: iconFor, icon }, { onError: failed(t('mobile.list.iconFailed')) })}
         onClose={() => setIconFor(null)}
       />
     </SafeAreaView>
@@ -322,14 +325,14 @@ function treeLines(spaces: { teamspaces: DocSpace[]; private: DocSpace }, favori
   const pageLines = (space: DocSpace): TreeLine[] => space.rows.map((row) => ({ kind: 'page', key: `${space.key}:${row.page.id}`, row }))
   return [
     ...(favorites.length > 0
-      ? [{ kind: 'group', key: 'group:favorites', label: 'Favorites', icon: 'star', first: true } as const, ...favorites.map((row): TreeLine => ({ kind: 'favorite', key: `favorite:${row.id}`, row }))]
+      ? [{ kind: 'group', key: 'group:favorites', label: i18n.t('docs:favorites.title'), icon: 'star', first: true } as const, ...favorites.map((row): TreeLine => ({ kind: 'favorite', key: `favorite:${row.id}`, row }))]
       : []),
-    { kind: 'group', key: 'group:teamspaces', label: 'Teamspaces', create: 'teamspace', first: favorites.length === 0 },
+    { kind: 'group', key: 'group:teamspaces', label: i18n.t('docs:teamspace.sectionTitle'), create: 'teamspace', first: favorites.length === 0 },
     ...spaces.teamspaces.flatMap((space): TreeLine[] => [
       { kind: 'teamspace', key: space.key, space, teamspace: teamspaces.find((item) => `teamspace:${item.id}` === space.key) },
       ...(collapsed.has(space.key) ? [] : pageLines(space)),
     ]),
-    { kind: 'group', key: 'group:private', label: 'Private', icon: 'lock', create: 'private', first: false },
+    { kind: 'group', key: 'group:private', label: i18n.t('docs:space.private'), icon: 'lock', create: 'private', first: false },
     ...(spaces.private.rows.length === 0 ? [{ kind: 'empty', key: 'private:empty' } as const] : pageLines(spaces.private)),
   ]
 }
@@ -354,6 +357,7 @@ function TreeItem({
   actions: ReactNode
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('docs')
   return (
     <View className="h-8 mt-px flex-row items-center">
       <Pressable
@@ -363,7 +367,7 @@ function TreeItem({
         className="flex-1 h-8 flex-row items-center rounded-md active:bg-muted" style={{ paddingLeft }}
       >
         {chevron !== undefined ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={chevron?.open ? `Collapse ${label}` : `Expand ${label}`} disabled={!chevron} onPress={chevron?.onPress} className="w-4 mr-1.5 items-center">
+          <Pressable accessibilityRole="button" accessibilityLabel={chevron?.open ? t('mobile.list.collapse', { name: label }) : t('mobile.list.expand', { name: label })} disabled={!chevron} onPress={chevron?.onPress} className="w-4 mr-1.5 items-center">
             {chevron ? <Icon name={chevron.open ? 'chevronDown' : 'chevronRight'} size={12} color={colors.mutedForeground} /> : null}
           </Pressable>
         ) : null}

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Modal, Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { useTranslation } from 'react-i18next'
 
 import type { SheetAction } from '../components/settings/Dialog'
 import { useTheme } from '../theme'
@@ -15,6 +16,7 @@ const EDGE = 8
  * short menu of a header button; a row's own long-press menu stays an `ActionSheet`. A row closes the menu, then runs.
  */
 export function DropdownMenu({ actions, ...trigger }: Omit<IconButtonProps, 'onPress' | 'onLongPress'> & { actions: readonly SheetAction[] }) {
+  const { t } = useTranslation('common')
   const { colors } = useTheme()
   const anchorRef = useRef<ViewInstance>(null)
   const [anchor, setAnchor] = useState<{ y: number; right: number } | null>(null)
@@ -27,7 +29,7 @@ export function DropdownMenu({ actions, ...trigger }: Omit<IconButtonProps, 'onP
         <IconButton {...trigger} onPress={open} />
       </View>
       <Modal visible={anchor !== null} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-        <Pressable accessibilityLabel="Close" onPress={close} className="flex-1">
+        <Pressable accessibilityLabel={t('close')} onPress={close} className="flex-1">
           {anchor ? (
             <View accessibilityRole="menu" className="min-w-44 rounded-lg border border-border bg-popover p-1 shadow-md" style={{ position: 'absolute', top: anchor.y, right: anchor.right }}>
               {actions.map((action) => (

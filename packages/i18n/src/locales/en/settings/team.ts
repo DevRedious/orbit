@@ -4,6 +4,14 @@ export default {
   copy: 'Copy',
   copied: 'Copied',
   members: {
+    removeTitle: 'Remove {{name}}?',
+    removeDescription: 'They lose access to this workspace.',
+    setCustomRole: 'Set custom role',
+    noCustomRoles: 'No custom roles yet',
+    createInRoles: 'Create one in Roles.',
+    loadFailedShort: 'Workspace members could not be loaded.',
+    noMatches: 'No matching members. Try a different name, email address, or role.',
+    customRoleOf: 'Custom role of {{name}}',
     title: 'Members',
     loading: 'Loading workspace members…',
     loadFailed: 'Workspace members could not be loaded. No mock data was substituted.',
@@ -61,6 +69,8 @@ export default {
       required: 'Choose one or more channels for the guest.',
     },
     invite: {
+      emailNotConfiguredShare: 'Email delivery is not configured. Share the invitation link instead.',
+      shareLink: 'Share link',
       title: 'Invite a member',
       description: 'Create a reusable invitation link or deliver it by email.',
       emailTip: 'Email the invitation link',

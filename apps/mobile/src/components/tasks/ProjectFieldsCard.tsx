@@ -1,6 +1,6 @@
-import { fieldKindLabel } from '@orbit/api/taskFields'
 import { router } from 'expo-router'
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 
 import { canInProject } from '../../data/permissions'
 import type { TaskField } from '../../data/task-api'
@@ -22,6 +22,7 @@ import { TaskFieldForm } from './TaskFieldForm'
 export function ProjectFieldsCard({ projectId }: { projectId: string }) {
   const { workspace } = useOrbit()
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const canManage = canInProject(workspace, 'projects.manage', projectId)
   const shown = useProjectTaskFields(projectId)
   const gallery = useTaskFieldGallery()
@@ -40,49 +41,49 @@ export function ProjectFieldsCard({ projectId }: { projectId: string }) {
 
   return (
     <SettingsCard
-      title="Fields"
-      description="Custom fields that this project's tasks show, in this order. The fields come from the workspace's field gallery, so other projects can use the same field. A task keeps its values when a field is removed here, and shows them again when the field comes back."
+      title={t('fields.title')}
+      description={t('fields.description')}
       flush
-      actions={canManage ? <SmallOutlineButton label="Add field" icon="plus" onPress={() => setAdding(true)} /> : undefined}
+      actions={canManage ? <SmallOutlineButton label={t('fields.add')} icon="plus" onPress={() => setAdding(true)} /> : undefined}
     >
-      {shown.isPending ? <SettingsRow first><Note loading>Loading fields…</Note></SettingsRow> : null}
-      {shown.isError ? <SettingsRow first><Note error>Fields could not be loaded. Pull to retry.</Note></SettingsRow> : null}
+      {shown.isPending ? <SettingsRow first><Note loading>{t('fields.loading')}</Note></SettingsRow> : null}
+      {shown.isError ? <SettingsRow first><Note error>{t('fields.loadFailedPull')}</Note></SettingsRow> : null}
       {shown.isSuccess && list.length === 0 ? (
         <SettingsRow first>
           <Note>
-            No fields yet. Add one from the workspace's{' '}
-            <Text accessibilityRole="link" onPress={openGallery} className="text-[13px] leading-[19px] text-foreground underline">
-              field gallery
-            </Text>
-            .
+            <Trans
+              t={t}
+              i18nKey="fields.empty"
+              components={{ galleryLink: <Text accessibilityRole="link" onPress={openGallery} className="text-[13px] leading-[19px] text-foreground underline" /> }}
+            />
           </Note>
         </SettingsRow>
       ) : null}
       {list.map((field, at) => (
-        <SettingsRow key={field.id} first={at === 0} label={`${field.name}, ${fieldKindLabel(field.kind)}. Actions`} onPress={canManage ? () => setMenu(field) : undefined}>
-          <RowText title={field.name} subtitle={fieldKindLabel(field.kind)} />
+        <SettingsRow key={field.id} first={at === 0} label={t('fields.rowActions', { name: field.name, kind: t(`fields.kind.${field.kind}`) })} onPress={canManage ? () => setMenu(field) : undefined}>
+          <RowText title={field.name} subtitle={t(`fields.kind.${field.kind}`)} />
           {canManage ? <Icon name="more" size={16} color={colors.mutedForeground} /> : null}
         </SettingsRow>
       ))}
-      {setFields.isError ? <SettingsRow><Note error>The project's fields could not be saved.</Note></SettingsRow> : null}
+      {setFields.isError ? <SettingsRow><Note error>{t('fields.saveFailed')}</Note></SettingsRow> : null}
 
       <ActionSheet
         visible={menu !== null}
         title={menu?.name}
         actions={[
-          { label: 'Move up', icon: 'arrowUp', disabled: index <= 0 || setFields.isPending, onPress: () => save(moveId(ids, index, -1)) },
-          { label: 'Move down', icon: 'arrowDown', disabled: index < 0 || index >= ids.length - 1 || setFields.isPending, onPress: () => save(moveId(ids, index, 1)) },
-          { label: 'Remove from project', icon: 'close', destructive: true, disabled: setFields.isPending, onPress: () => menu && save(ids.filter((id) => id !== menu.id)) },
+          { label: t('milestones.moveUp'), icon: 'arrowUp', disabled: index <= 0 || setFields.isPending, onPress: () => save(moveId(ids, index, -1)) },
+          { label: t('milestones.moveDown'), icon: 'arrowDown', disabled: index < 0 || index >= ids.length - 1 || setFields.isPending, onPress: () => save(moveId(ids, index, 1)) },
+          { label: t('fields.removeFromProject'), icon: 'close', destructive: true, disabled: setFields.isPending, onPress: () => menu && save(ids.filter((id) => id !== menu.id)) },
         ]}
         onClose={() => setMenu(null)}
       />
-      <Sheet visible={adding} title="Add field" onClose={() => setAdding(false)}>
+      <Sheet visible={adding} title={t('fields.add')} onClose={() => setAdding(false)}>
         <SheetList>
           {addable.map((field) => (
             <SheetRow
               key={field.id}
               label={field.name}
-              subtitle={fieldKindLabel(field.kind)}
+              subtitle={t(`fields.kind.${field.kind}`)}
               onPress={() => {
                 setAdding(false)
                 save([...ids, field.id])
@@ -90,7 +91,7 @@ export function ProjectFieldsCard({ projectId }: { projectId: string }) {
             />
           ))}
           <SheetRow
-            label="New field…"
+            label={t('fields.newField')}
             icon="plus"
             onPress={() => {
               setAdding(false)
@@ -98,7 +99,7 @@ export function ProjectFieldsCard({ projectId }: { projectId: string }) {
             }}
           />
           <SheetRow
-            label="Manage field gallery"
+            label={t('fields.manageGallery')}
             icon="settings"
             onPress={() => {
               setAdding(false)
@@ -111,8 +112,9 @@ export function ProjectFieldsCard({ projectId }: { projectId: string }) {
         <TaskFieldForm
           field={null}
           gallery={gallery.data ?? []}
-          submitLabel="Create and add"
-          errorText="The field could not be created. Its name may already be in use."
+          submitLabel={t('fields.createAndAdd')}
+          errorText={t('fields.createFailed')}
+
           onClose={() => setCreating(false)}
           onSave={async (body) => {
             const field = await create.mutateAsync(body)

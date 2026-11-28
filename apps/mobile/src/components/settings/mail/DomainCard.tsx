@@ -4,13 +4,15 @@ import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { AppState, Pressable, Share, View } from 'react-native'
 
 import { shortDate } from '../../../data/format'
 import { dnsHost, firstOpenStep, type SetupStep, setupSteps, type StepKey, zoneFile, zoneOf } from '../../../data/mail-domain-setup'
 import { mailDomainKeys, type MailDomain, type MailMailbox, type MailProviderView, type MailSendRouteList } from '../../../data/mail-domains-api'
-import { count, dateTime, domainHealth, isSendRouteKind, mailProblem, routeLabel, routeRecordsNote, since, spfHint } from '../../../data/mail-settings'
+import { dateTime, domainHealth, isSendRouteKind, mailProblem, routeLabel, routeRecordsNote, since, spfHint } from '../../../data/mail-settings'
 import { useDomainWrites, useMailDomain } from '../../../hooks/mail-domains'
+import { i18n } from '../../../i18n'
 import { useOrbit } from '../../../orbit-context'
 import { presenceColors, useTheme } from '../../../theme'
 import { Button, Icon, LabelTip, Text } from '../../../ui'
@@ -29,6 +31,7 @@ const NO_CATCH_ALL = 'none'
 const openUrl = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => undefined)
 
 export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOpen, justAdded }: { listed: MailDomain; mailboxes: MailMailbox[]; providers: MailProviderView[]; sendRoutes: MailSendRouteList | null; defaultOpen: boolean; justAdded: boolean }) {
+  const { t } = useTranslation(['settings', 'common'])
   const { colors } = useTheme()
   const queryClient = useQueryClient()
   const { workspaceId } = useOrbit()
@@ -74,18 +77,18 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
     const timer = setTimeout(
       () => {
         setChecking(null)
-        if (!checking.quiet) notify('The DNS has not answered yet. Orbit checks again on its next run.')
+        if (!checking.quiet) notify(t('mail.domains.dnsNoAnswer'))
       },
       Math.max(0, checking.until - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [checking, waiting, queryClient, workspaceId])
+  }, [checking, waiting, queryClient, workspaceId, t])
 
   function checkNow(quiet = false) {
     check.mutate(domain.id, {
       onSuccess: () => setChecking({ startedAt: Date.now(), checkedAt: domain.checked_at ?? null, until: Date.now() + CHECK_WAIT_MS, quiet }),
       onError: (error) => {
-        if (!quiet) notify(mailProblem(error, 'The check could not start.'), true)
+        if (!quiet) notify(mailProblem(error, t('mail.domains.checkFailed')), true)
       },
     })
   }
@@ -108,42 +111,42 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
   function removeDomain() {
     if (domain.address_count > 0) {
       setConfirm({
-        title: `${domain.name} has addresses`,
-        description: `${count(domain.address_count, 'address uses', 'addresses use')} this domain. Remove those mailboxes and aliases first; then the domain can be removed.`,
-        confirmLabel: 'Go to mailboxes',
+        title: t('mail.domains.hasAddressesTitle', { name: domain.name }),
+        description: t('mail.domains.hasAddressesDescription', { count: domain.address_count }),
+        confirmLabel: t('mail.domains.goToMailboxes'),
         onConfirm: () => router.push('/settings/mail/mailboxes'),
       })
       return
     }
     setConfirm({
-      title: `Remove ${domain.name}?`,
-      description: 'No address uses it. Orbit stops receiving mail for it, and you can delete its DNS records afterwards.',
-      confirmLabel: 'Remove',
+      title: t('mail.domains.removeTitle', { name: domain.name }),
+      description: t('mail.domains.removeDescription'),
+      confirmLabel: t('common:remove'),
       danger: true,
-      onConfirm: () => remove.mutate(domain.id, { onError: (error) => notify(mailProblem(error, 'The domain could not be removed.'), true) }),
+      onConfirm: () => remove.mutate(domain.id, { onError: (error) => notify(mailProblem(error, t('mail.domains.removeFailed')), true) }),
     })
   }
 
   function rotateKey() {
     setConfirm({
-      title: `Make a new DKIM key for ${domain.name}?`,
-      description: 'Orbit keeps signing with the current key until the new record is published and found by the DNS check. Then it switches, and you can delete the old record a few days later.',
-      confirmLabel: 'Make new key',
+      title: t('mail.domains.rotateTitle', { name: domain.name }),
+      description: t('mail.domains.rotateDescription'),
+      confirmLabel: t('mail.domains.rotateConfirm'),
       onConfirm: () =>
         rotate.mutate(domain.id, {
           onSuccess: () => {
             setToggled((value) => ({ ...value, send: true }))
-            notify('New DKIM key made. Publish its record under Send mail.')
+            notify(t('mail.domains.rotated'))
           },
-          onError: (error) => notify(mailProblem(error, 'The new key could not be made.'), true),
+          onError: (error) => notify(mailProblem(error, t('mail.domains.rotateFailed')), true),
         }),
     })
   }
 
   function copyZoneFile() {
     Clipboard.setStringAsync(zoneFile(domain)).then(
-      (done) => (done ? notify('Zone file copied. Paste it into the import of your DNS panel.') : notify('Could not copy the zone file.', true)),
-      () => notify('Could not copy the zone file.', true),
+      (done) => (done ? notify(t('mail.domains.zoneCopied')) : notify(t('mail.domains.zoneCopyFailed'), true)),
+      () => notify(t('mail.domains.zoneCopyFailed'), true),
     )
   }
 
@@ -159,8 +162,8 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
   const routeNote = sendKind ? routeRecordsNote(sendKind, domain.name) : null
   const spf = sendKind && sendKind !== 'direct' ? spfHint(sendKind, null) : null
   const catchAllOptions = [
-    { value: NO_CATCH_ALL, label: 'None: refuse unknown addresses' },
-    ...mailboxes.map((mailbox) => ({ value: mailbox.id, label: `${mailbox.name} (${mailbox.addresses[0]?.address ?? 'no address'})` })),
+    { value: NO_CATCH_ALL, label: t('mail.domains.noCatchAll') },
+    ...mailboxes.map((mailbox) => ({ value: mailbox.id, label: t('mail.domains.mailboxOption', { name: mailbox.name, address: mailbox.addresses[0]?.address ?? t('mail.domains.noAddress') }) })),
   ]
   const disabled = domain.status === 'disabled'
 
@@ -170,23 +173,21 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
     send: domain.send_route ? (
       routeNote ? <StepNote>{routeNote}</StepNote> : null
     ) : (
-      <StepNote>No send route: this domain cannot send. Pick one in Send through below, or ask your server admin for a default route.</StepNote>
+      <StepNote>{t('mail.domains.noSendRoute')}</StepNote>
     ),
     inbox: spf ? (
       <StepNote>
-        The SPF record includes <Text className="font-mono text-[12px] text-muted-foreground">{spf}</Text> for {routeLabel(domain.send_route?.kind ?? '')}.
+        <Trans t={t} i18nKey="mail.domains.spfIncludes" values={{ spf, route: routeLabel(domain.send_route?.kind ?? '') }} components={{ code: <Text className="font-mono text-[12px] text-muted-foreground" /> }} />
       </StepNote>
     ) : null,
   }
   const blocked: Partial<Record<StepKey, ReactNode>> = {
     receive: (
       <StepNote>
-        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets{' '}
-        <Text className="font-mono text-[12px] text-muted-foreground">ORBIT_MAIL_HOSTNAME</Text>
-        {providers.length > 0 ? ', or you can receive through a provider above.' : '.'}
+        <Trans t={t} i18nKey={providers.length > 0 ? 'mail.domains.noMailHostOrProvider' : 'mail.domains.noMailHost'} components={{ code: <Text className="font-mono text-[12px] text-muted-foreground" /> }} />
       </StepNote>
     ),
-    send: <StepNote>This domain has no DKIM key yet. Tap Check DNS; Orbit makes the key with the next check.</StepNote>,
+    send: <StepNote>{t('mail.domains.noDkimTap')}</StepNote>,
   }
 
   return (
@@ -201,14 +202,14 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
             {actionable && !disabled ? <StepDots steps={steps.filter((step) => step.state !== 'blocked')} /> : null}
           </View>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${health.label}: ${health.hint}`} onPress={() => setShowHint((value) => !value)}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('mail.domains.healthAria', { label: health.label, hint: health.hint })} onPress={() => setShowHint((value) => !value)}>
           <Badge label={health.label} tone={health.variant} />
         </Pressable>
         <Toggle
-          label={`Receive mail for ${domain.name}`}
+          label={t('mail.domains.mailOnAria', { domain: domain.name })}
           value={!disabled}
           disabled={setEnabled.isPending}
-          onChange={(enabled) => setEnabled.mutate({ domainId: domain.id, enabled }, { onError: (error) => notify(mailProblem(error, 'The domain could not be changed.'), true) })}
+          onChange={(enabled) => setEnabled.mutate({ domainId: domain.id, enabled }, { onError: (error) => notify(mailProblem(error, t('mail.domains.changeFailed')), true) })}
         />
       </View>
       {/* the web shows the badge's hint on hover */}
@@ -219,21 +220,21 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
             {host ? (
               <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
                 <Text className="text-[12px] text-muted-foreground">
-                  DNS at <Text className="font-noto-medium text-[12px] text-foreground">{host.name}</Text>
+                  <Trans t={t} i18nKey="mail.domains.dnsAt" values={{ host: host.name }} components={{ host: <Text className="font-noto-medium text-[12px] text-foreground" /> }} />
                 </Text>
                 {host.url ? (
                   <Pressable accessibilityRole="link" onPress={() => openUrl(host.url ?? '')} className="flex-row items-center gap-0.5">
-                    <Text className="font-noto-medium text-[12px] text-primary">Open DNS settings</Text>
+                    <Text className="font-noto-medium text-[12px] text-primary">{t('mail.domains.openDns')}</Text>
                     <Icon name="arrowUpRight" size={12} color={colors.primary} />
                   </Pressable>
                 ) : null}
               </View>
             ) : (
-              <Text className="text-[12px] text-muted-foreground">Add these records where the DNS of {zone} is hosted.</Text>
+              <Text className="text-[12px] text-muted-foreground">{t('mail.domains.addRecordsWhere', { zone })}</Text>
             )}
             <View className="flex-row items-center gap-1.5">
-              <Button label={waiting ? 'Checking…' : 'Check DNS'} icon="refresh" size="sm" variant={actionable ? 'primary' : 'outline'} loading={waiting} disabled={check.isPending || waiting} onPress={() => checkNow()} />
-              <Button label="More" icon="more" size="sm" variant="ghost" onPress={() => setMenu(true)} />
+              <Button label={waiting ? t('mail.domains.checking') : t('mail.domains.checkDns')} icon="refresh" size="sm" variant={actionable ? 'primary' : 'outline'} loading={waiting} disabled={check.isPending || waiting} onPress={() => checkNow()} />
+              <Button label={t('mail.domains.more')} icon="more" size="sm" variant="ghost" onPress={() => setMenu(true)} />
             </View>
           </View>
           {notice ? (
@@ -246,17 +247,17 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
               <View className="gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
                 <View className="flex-row items-center gap-1.5">
                   <Icon name="danger" size={16} color={colors.destructive} />
-                  <Text className="font-noto-medium text-[13px] text-destructive">The verification record is gone</Text>
+                  <Text className="font-noto-medium text-[13px] text-destructive">{t('mail.domains.verificationGone')}</Text>
                 </View>
                 <Text className="text-[12px] leading-[17px] text-destructive/90">
-                  {verify?.status.status === 'wrong' ? `The TXT record at ${verify.name} has another value. ` : `The TXT record at ${verify?.name ?? `_orbit-verify.${domain.name}`} was not found. `}
-                  {domain.grace_ends_at ? `Orbit receives mail for ${domain.name} until ${dateTime(domain.grace_ends_at)}, then refuses it. ` : null}
-                  Publish the record again under Verify the domain, then tap Check DNS.
+                  {verify?.status.status === 'wrong' ? t('mail.domains.txtWrong', { name: verify.name }) : t('mail.domains.txtMissing', { name: verify?.name ?? `_orbit-verify.${domain.name}` })}
+                  {domain.grace_ends_at ? t('mail.domains.graceUntil', { domain: domain.name, date: dateTime(domain.grace_ends_at) }) : null}
+                  {t('mail.domains.publishAgainTap')}
                 </Text>
               </View>
             </View>
           ) : null}
-          <View accessibilityLabel={`Setup of ${domain.name}`} className="border-t border-border">
+          <View accessibilityLabel={t('mail.domains.setupAria', { name: domain.name })} className="border-t border-border">
             {steps.map((step, index) => (
               <SetupStepRow
                 key={step.key}
@@ -277,22 +278,22 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
               <LabelTip
                 label={statusText(domain)}
                 className="text-[12px] leading-[17px] text-muted-foreground"
-                text="Orbit checks the DNS every 10 minutes for 72 hours after you add a domain, then less often. While this page is open, it also checks when you come back to the app. DNS changes can take a few minutes to show."
+                text={t('mail.domains.checkScheduleApp')}
               />
             </View>
           </View>
           {sendRoutes && sendRoutes.routes.length > 0 ? <DomainSendRouteRow domain={domain} routes={sendRoutes} notify={notify} /> : null}
           <View className="gap-1.5 border-t border-border px-4 py-3">
-            <LabelTip label="Catch-all" className="font-noto-medium text-[13px] text-foreground" text={`The mailbox that gets mail for addresses of ${domain.name} that no mailbox has.`} />
+            <LabelTip label={t('mail.domains.catchAll')} className="font-noto-medium text-[13px] text-foreground" text={t('mail.domains.catchAllHint', { domain: domain.name })} />
             <Select
-              label={`Catch-all for ${domain.name}`}
+              label={t('mail.domains.catchAllAria', { domain: domain.name })}
               value={domain.catch_all_mailbox_id ?? NO_CATCH_ALL}
               options={catchAllOptions}
               disabled={setCatchAll.isPending}
               onChange={(value) =>
                 setCatchAll.mutate(
                   { domainId: domain.id, mailboxId: value === NO_CATCH_ALL ? null : value },
-                  { onSuccess: () => notify('Catch-all saved'), onError: (error) => notify(mailProblem(error, 'The catch-all could not be saved.'), true) },
+                  { onSuccess: () => notify(t('mail.domains.catchAllSaved')), onError: (error) => notify(mailProblem(error, t('mail.domains.catchAllFailed')), true) },
                 )
               }
             />
@@ -304,15 +305,15 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
         title={domain.name}
         onClose={() => setMenu(false)}
         actions={[
-          { label: 'Copy records as zone file', icon: 'copy', onPress: copyZoneFile },
-          { label: 'Share zone file', icon: 'documentDownload', onPress: shareZoneFile },
+          { label: t('mail.domains.copyZone'), icon: 'copy', onPress: copyZoneFile },
+          { label: t('mail.domains.shareZone'), icon: 'documentDownload', onPress: shareZoneFile },
           {
-            label: domain.dkim_rotating ? 'New DKIM key waits for its record' : 'Make a new DKIM key',
+            label: domain.dkim_rotating ? t('mail.domains.rotateWaiting') : t('mail.domains.rotate'),
             icon: 'refresh2',
             disabled: !domain.records.some((record) => record.kind === 'dkim') || domain.dkim_rotating || rotate.isPending,
             onPress: rotateKey,
           },
-          { label: 'Remove domain', icon: 'trash', destructive: true, disabled: remove.isPending, onPress: removeDomain },
+          { label: t('mail.domains.remove'), icon: 'trash', destructive: true, disabled: remove.isPending, onPress: removeDomain },
         ]}
       />
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
@@ -322,13 +323,12 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
 
 /** One dot for each step the user can do: filled when done. Shown while one is left. */
 function StepDots({ steps }: { steps: SetupStep[] }) {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   const done = steps.filter((step) => step.state === 'done').length
   return (
     <View className="flex-row items-center gap-2">
-      <Text className="text-[12px] text-muted-foreground">
-        {done} of {steps.length} steps
-      </Text>
+      <Text className="text-[12px] text-muted-foreground">{t('mail.domains.stepsDone', { count: done, total: steps.length })}</Text>
       <View className="flex-row gap-1">
         {steps.map((step) => (
           <View
@@ -343,15 +343,18 @@ function StepDots({ steps }: { steps: SetupStep[] }) {
 }
 
 function statusText(domain: MailDomain): string {
-  const checked = domain.checked_at ? `Checked ${since(domain.checked_at)}.` : 'Not checked yet.'
+  const checked = domain.checked_at ? i18n.t('settings:mail.domains.checkedSince', { since: since(domain.checked_at) }) : i18n.t('settings:mail.domains.notChecked')
   switch (domain.status) {
     case 'pending':
       return checked
     case 'verified':
-      return `Receives mail${domain.verified_at ? ` since ${shortDate(domain.verified_at)}` : ''}. ${count(domain.address_count, 'address', 'addresses')}. ${checked}`
+      return domain.verified_at
+        ? i18n.t('settings:mail.domains.statusVerifiedSince', { date: shortDate(domain.verified_at), count: domain.address_count, checked })
+        : i18n.t('settings:mail.domains.statusVerified', { count: domain.address_count, checked })
     case 'suspended':
-      return `Still receives mail during the grace period. ${checked}`
+      return i18n.t('settings:mail.domains.statusSuspended', { checked })
     case 'disabled':
-      return 'Mail for this domain is refused.'
+      return i18n.t('settings:mail.domains.statusDisabled')
   }
 }
+

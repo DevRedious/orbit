@@ -1,5 +1,6 @@
 import { formatDuration, parseDuration } from '@orbit/api/duration'
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import type { Person } from '../../data/chat'
@@ -11,8 +12,6 @@ import { Toggle } from '../settings/Shell'
 import { DayPicker } from './DayPicker'
 import { SheetList, SheetRow } from './Sheet'
 
-const DURATION_HELP = 'Write hours and minutes, such as 1h 30m, 90m or 1.5h. A number alone is minutes. Up to 24h per entry.'
-const BILLABLE_HELP = 'Billable time counts toward what you bill a client.'
 
 /**
  * A time entry in the activity feed, as the web card: `Ada logged 1h 30m · Nov 10` and the note. An entry the user
@@ -20,11 +19,12 @@ const BILLABLE_HELP = 'Billable time counts toward what you bill a client.'
  */
 export function TimeEntryCard({ entry, nameOf, onMenu }: { entry: TimeEntry; nameOf: (userId: string) => string; onMenu: (entry: TimeEntry) => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const name = nameOf(entry.user_id)
   const note = entry.note?.trim() ? markdownToText(entry.note) : ''
   return (
     <Pressable
-      accessibilityLabel={`${name} logged ${formatDuration(entry.minutes)} on ${workedOnLabel(entry.worked_on)}`}
+      accessibilityLabel={t('time.entryAria', { name, duration: formatDuration(entry.minutes), date: workedOnLabel(entry.worked_on) })}
       disabled={!entry.can_edit}
       onLongPress={() => onMenu(entry)}
       className="my-3 flex-row gap-2 rounded-lg border border-border bg-card/50 px-3.5 py-2.5 active:bg-muted"
@@ -33,8 +33,16 @@ export function TimeEntryCard({ entry, nameOf, onMenu }: { entry: TimeEntry; nam
       <View className="flex-1 min-w-0">
         <View className="min-h-5 flex-row items-center gap-1.5">
           <Text numberOfLines={1} className="text-[13px] leading-[18px] shrink text-muted-foreground">
-            <Text className="font-noto-semibold text-[13px] leading-[18px] text-foreground">{name}</Text> logged{' '}
-            <Text className="font-noto-medium text-[13px] leading-[18px] text-foreground">{formatDuration(entry.minutes)}</Text> · {workedOnLabel(entry.worked_on)}
+            <Trans
+              t={t}
+              i18nKey="time.entry"
+              values={{ name, duration: formatDuration(entry.minutes), date: workedOnLabel(entry.worked_on) }}
+              components={{
+                person: <Text className="font-noto-semibold text-[13px] leading-[18px] text-foreground" />,
+                duration: <Text className="font-noto-medium text-[13px] leading-[18px] text-foreground" />,
+                day: <></>,
+              }}
+            />
           </Text>
           {entry.billable ? <Icon name="card" size={12} color={colors.mutedForeground} /> : null}
         </View>
@@ -44,7 +52,7 @@ export function TimeEntryCard({ entry, nameOf, onMenu }: { entry: TimeEntry; nam
           </Text>
         ) : null}
       </View>
-      {entry.can_edit ? <IconButton icon="more" label="Time entry actions" color={colors.mutedForeground} onPress={() => onMenu(entry)} /> : null}
+      {entry.can_edit ? <IconButton icon="more" label={t('time.actions')} color={colors.mutedForeground} onPress={() => onMenu(entry)} /> : null}
     </Pressable>
   )
 }
@@ -66,6 +74,7 @@ export function TimeEntryForm({
   saving: boolean
   onSave: (draft: TimeEntryDraft) => void
 }) {
+  const { t } = useTranslation('tasks')
   const [duration, setDuration] = useState(entry ? formatDuration(entry.minutes) : '')
   const [day, setDay] = useState(entry?.worked_on ?? todayLocal())
   const [note, setNote] = useState(entry?.note ?? '')
@@ -84,8 +93,8 @@ export function TimeEntryForm({
     <SheetList>
       <View className="px-4 pb-2 gap-3">
         <Input
-          label="Duration"
-          help={DURATION_HELP}
+          label={t('time.duration')}
+          help={t('time.durationHelpLong')}
           value={duration}
           onChangeText={setDuration}
           placeholder="1h 30m"
@@ -94,9 +103,9 @@ export function TimeEntryForm({
           autoFocus={!entry}
           returnKeyType="done"
           onSubmitEditing={save}
-          error={tried && minutes === null ? 'Enter a duration from 1m to 24h, such as 1h 30m.' : undefined}
+          error={tried && minutes === null ? t('time.durationRange') : undefined}
         />
-        <FormRow label="Date" value={workedOnLabel(day)} icon="calendar" open={picking === 'day'} onPress={() => toggle('day')} />
+        <FormRow label={t('time.date')} value={workedOnLabel(day)} icon="calendar" open={picking === 'day'} onPress={() => toggle('day')} />
         {picking === 'day' ? (
           <DayPicker
             value={dayDate(day)}
@@ -107,7 +116,7 @@ export function TimeEntryForm({
             onCancel={() => setPicking(null)}
           />
         ) : null}
-        {people ? <FormRow label="Member" value={people.find((item) => item.id === person)?.name ?? 'Unknown'} icon="user" open={picking === 'person'} onPress={() => toggle('person')} /> : null}
+        {people ? <FormRow label={t('time.member')} value={people.find((item) => item.id === person)?.name ?? t('unknownPerson')} icon="user" open={picking === 'person'} onPress={() => toggle('person')} /> : null}
       </View>
       {people && picking === 'person'
         ? people.map((item) => (
@@ -124,13 +133,13 @@ export function TimeEntryForm({
           ))
         : null}
       <View className="px-4 pb-2 gap-3">
-        <Input label="Note" value={note} onChangeText={setNote} placeholder="What did you work on?" multiline />
+        <Input label={t('time.note')} value={note} onChangeText={setNote} placeholder={t('time.notePlaceholder')} multiline />
         <View className="min-h-11 flex-row items-center justify-between">
-          <LabelTip label="Billable" text={BILLABLE_HELP} />
-          <Toggle label="Billable" value={billable} onChange={setBillable} />
+          <LabelTip label={t('time.billable')} text={t('time.billableHelp')} />
+          <Toggle label={t('time.billable')} value={billable} onChange={setBillable} />
         </View>
         <View className="flex-row justify-end">
-          <Button label={entry ? 'Save' : 'Log time'} loading={saving} disabled={tried && minutes === null} onPress={save} />
+          <Button label={entry ? t('save') : t('time.log')} loading={saving} disabled={tried && minutes === null} onPress={save} />
         </View>
       </View>
     </SheetList>
@@ -140,10 +149,12 @@ export function TimeEntryForm({
 /** A form row that opens a choice under it: `Date   Nov 10 ⌄`. */
 function FormRow({ label, value, icon, open, onPress }: { label: string; value: string; icon: 'calendar' | 'user'; open: boolean; onPress: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}`}
+      accessibilityLabel={t('fields.properties.current', { name: label, value })}
+
       accessibilityState={{ expanded: open }}
       onPress={onPress}
       className="min-h-11 flex-row items-center justify-between gap-3 rounded-lg active:bg-muted"

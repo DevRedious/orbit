@@ -30,6 +30,8 @@ import type {
   SetMailSendPolicyBody,
   TierLimits,
 } from '@orbit/api/generated/types.gen'
+// the instance `src/i18n` initialises, imported straight from i18next so that bun tests of this module need no React Native
+import i18n from 'i18next'
 
 import { dateTime } from './mail-settings'
 import type { OrbitClient } from './orbit'
@@ -118,22 +120,36 @@ export interface HealthItem {
   getsCertificate?: boolean
 }
 
-export const STATE_WORDS: Record<HealthState, string> = { ok: 'OK', warning: 'Warning', error: 'Problem', info: 'Note' }
+/** The words are getters: they follow the language at render. */
+export const STATE_WORDS: Record<HealthState, string> = {
+  get ok() {
+    return i18n.t('admin:mail.states.ok')
+  },
+  get warning() {
+    return i18n.t('admin:mail.states.warning')
+  },
+  get error() {
+    return i18n.t('admin:mail.states.error')
+  },
+  get info() {
+    return i18n.t('admin:mail.states.info')
+  },
+}
 
 function ptrItem(ptr: PtrStatus, hostname: string | null | undefined): HealthItem {
-  const label = 'Reverse DNS (PTR)'
-  const addresses = ptr.addresses.map((address) => `${address.ip} → ${address.names.join(', ') || 'no PTR'}`).join('; ')
+  const label = i18n.t('admin:mail.health.ptr.label')
+  const addresses = ptr.addresses.map((address) => i18n.t('admin:mail.health.ptr.address', { ip: address.ip, names: address.names.join(', ') || i18n.t('admin:mail.health.ptr.noPtr') })).join('; ')
   switch (ptr.status) {
     case 'ok':
-      return { label, state: 'ok', detail: `Every address of ${hostname} points back to it. ${addresses}` }
+      return { label, state: 'ok', detail: i18n.t('admin:mail.health.ptr.ok', { hostname: hostname ?? '', addresses }) }
     case 'mismatch':
-      return { label, state: 'warning', detail: addresses, fix: `Ask your hosting provider to set the PTR record of each address to ${hostname}.` }
+      return { label, state: 'warning', detail: addresses, fix: i18n.t('admin:mail.health.ptr.mismatchFix', { hostname: hostname ?? '' }) }
     case 'no_address':
-      return { label, state: 'error', detail: `${hostname} has no A or AAAA record.`, fix: `Add an A (and AAAA) record for ${hostname} with this server's public address.` }
+      return { label, state: 'error', detail: i18n.t('admin:mail.health.ptr.noAddress', { hostname: hostname ?? '' }), fix: i18n.t('admin:mail.health.ptr.noAddressFix', { hostname: hostname ?? '' }) }
     case 'unknown':
-      return { label, state: 'warning', detail: 'The DNS lookup did not answer in time.', fix: 'Reload the page to look again. Check ORBIT_MAIL_DNS_RESOLVER if it keeps failing.' }
+      return { label, state: 'warning', detail: i18n.t('admin:mail.health.ptr.unknown'), fix: i18n.t('admin:mail.health.ptr.unknownFix') }
     case 'no_hostname':
-      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set ORBIT_MAIL_HOSTNAME.' }
+      return { label, state: 'error', detail: i18n.t('admin:mail.health.ptr.noHostname'), fix: i18n.t('admin:mail.health.ptr.noHostnameFix') }
   }
 }
 
@@ -143,50 +159,53 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
   const ptr = admin.direct_sending ? ptrItem(admin.ptr, admin.hostname) : null
   if (!admin.enabled && hasProviders) {
     return [{
-      label: 'Mail on this server',
+      label: i18n.t('admin:mail.health.server.label'),
       state: 'info',
-      detail: 'Mail arrives through providers. The SMTP listener is off, so port 25 and the certificate do not matter here.',
+      detail: i18n.t('admin:mail.health.server.providers'),
     }, ...(ptr ? [ptr] : [])]
   }
   if (!admin.enabled) {
     return [{
-      label: 'Mail on this server',
+      label: i18n.t('admin:mail.health.server.label'),
       state: 'info',
-      detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and ORBIT_MAIL_HOSTNAME and restart Orbit. See the operations guide.',
+      detail: i18n.t('admin:mail.health.server.off'),
+      fix: i18n.t('admin:mail.health.server.offFix'),
     }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin
+  const listenerLabel = i18n.t('admin:mail.health.listener.label')
   const items: HealthItem[] = [
     listener.running
-      ? { label: 'Listener', state: 'ok', detail: `Accepts connections on ${listener.address ?? 'its port'}.` }
-      : { label: 'Listener', state: 'error', detail: 'Not running.', fix: 'Read the server log. The address may be in use: check ORBIT_MAIL_SMTP_BIND and ORBIT_MAIL_SMTP_PORT.' },
+      ? { label: listenerLabel, state: 'ok', detail: i18n.t('admin:mail.health.listener.running', { address: listener.address ?? i18n.t('admin:mail.health.listener.itsPort') }) }
+      : { label: listenerLabel, state: 'error', detail: i18n.t('admin:mail.health.listener.stopped'), fix: i18n.t('admin:mail.health.listener.stoppedFix') },
   ]
   const cert = listener.cert
+  const certLabel = i18n.t('admin:mail.health.certificate.label')
   if (!cert) {
     items.push(admin.mode === 'direct'
-      ? { label: 'Certificate', state: 'error', detail: 'No certificate is loaded.', fix: 'Get one here or in the Certificate card, or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY to PEM files that UID 65532 can read.', getsCertificate: true }
-      : { label: 'Certificate', state: 'info', detail: 'None: Orbit offers no STARTTLS. That is fine when the relay is on a private network.', fix: 'Optional in relay mode: get one here or in the Certificate card, or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY.', getsCertificate: true })
+      ? { label: certLabel, state: 'error', detail: i18n.t('admin:mail.health.certificate.missing'), fix: i18n.t('admin:mail.health.certificate.missingFix'), getsCertificate: true }
+      : { label: certLabel, state: 'info', detail: i18n.t('admin:mail.health.certificate.relay'), fix: i18n.t('admin:mail.health.certificate.relayFix'), getsCertificate: true })
   } else if (!cert.covers_hostname) {
-    items.push({ label: 'Certificate', state: 'error', detail: `Names ${cert.names.join(', ')}, not ${admin.hostname}.`, fix: `Get a certificate for ${admin.hostname} here or in the Certificate card, or with certbot for the files. Orbit loads a new certificate within a minute.`, getsCertificate: true })
+    items.push({ label: certLabel, state: 'error', detail: i18n.t('admin:mail.health.certificate.wrongName', { names: cert.names.join(', '), hostname: admin.hostname ?? '' }), fix: i18n.t('admin:mail.health.certificate.wrongNameFix', { hostname: admin.hostname ?? '' }), getsCertificate: true })
   } else if (cert.expires_soon) {
-    items.push({ label: 'Certificate', state: 'warning', detail: `Expires ${dateTime(cert.expires_at)}.`, fix: 'Renew it here or in the Certificate card, or renew the files. Orbit loads the new certificate within a minute, without a restart.', getsCertificate: true })
+    items.push({ label: certLabel, state: 'warning', detail: i18n.t('admin:mail.health.certificate.expiresSoon', { date: dateTime(cert.expires_at) }), fix: i18n.t('admin:mail.health.certificate.expiresSoonFix'), getsCertificate: true })
   } else {
-    items.push({ label: 'Certificate', state: 'ok', detail: `Covers ${admin.hostname}, expires ${dateTime(cert.expires_at)}.` })
+    items.push({ label: certLabel, state: 'ok', detail: i18n.t('admin:mail.health.certificate.ok', { hostname: admin.hostname ?? '', date: dateTime(cert.expires_at) }) })
   }
+  const clientLabel = i18n.t('admin:mail.health.client.label')
   if (listener.bridge_peers > 0) {
     items.push({
-      label: 'Client address',
+      label: clientLabel,
       state: 'error',
-      detail: `${listener.bridge_peers} ${listener.bridge_peers === 1 ? 'connection' : 'connections'} came from a Docker bridge address, so the real client address is lost.`,
-      fix: 'IPv6 clients reach a container without an IPv6 address through docker-proxy, which hides their address. Turn on IPv6 on Orbit\'s Docker network (enable_ipv6: true), or run Orbit with network_mode: host. Behind a load balancer, use PROXY protocol v2 and ORBIT_MAIL_PROXY_CIDRS. Connections from this host itself always show the gateway.',
+      detail: i18n.t('admin:mail.health.client.bridge', { count: listener.bridge_peers }),
+      fix: i18n.t('admin:mail.health.client.bridgeFix'),
     })
   } else if (listener.last_peer_ip) {
-    items.push({ label: 'Client address', state: 'ok', detail: `The last client was ${listener.last_peer_ip}.` })
+    items.push({ label: clientLabel, state: 'ok', detail: i18n.t('admin:mail.health.client.last', { ip: listener.last_peer_ip }) })
   } else {
-    items.push({ label: 'Client address', state: 'info', detail: 'No client has connected since the start.', fix: 'Send a test message below to check it.' })
+    items.push({ label: clientLabel, state: 'info', detail: i18n.t('admin:mail.health.client.none'), fix: i18n.t('admin:mail.health.client.noneFix') })
   }
-  items.push(ptr ?? { label: 'Reverse DNS (PTR)', state: 'info', detail: 'Not needed: no outgoing provider sends directly from this server.' })
+  items.push(ptr ?? { label: i18n.t('admin:mail.health.ptr.label'), state: 'info', detail: i18n.t('admin:mail.health.ptr.notNeeded') })
   return items
 }
 
@@ -197,13 +216,13 @@ export const worstState = (items: HealthItem[]): HealthState => STATE_ORDER.find
 
 // Send limits
 
-export const LIMIT_FIELDS: { name: keyof Limits; label: string }[] = [
-  { name: 'per_user_hour', label: 'Each member, an hour' },
-  { name: 'per_user_day', label: 'Each member, a day' },
-  { name: 'per_ws_hour', label: 'Workspace, an hour' },
-  { name: 'per_ws_day', label: 'Workspace, a day' },
-  { name: 'max_recipients', label: 'Recipients of one message' },
-]
+/** The labels are getters: they follow the language at render. */
+export const LIMIT_FIELDS: { name: keyof Limits; label: string }[] = (['per_user_hour', 'per_user_day', 'per_ws_hour', 'per_ws_day', 'max_recipients'] as const).map((name) => ({
+  name,
+  get label() {
+    return i18n.t(`admin:mail.sending.fields.${name}`)
+  },
+}))
 
 const MAX_LIMIT = 10_000_000
 

@@ -1,12 +1,13 @@
 import type { MailMessageView } from '@orbit/api/generated/types.gen'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ActivityIndicator, Alert, Pressable, View } from 'react-native'
 
 import { fullDate, timeOfDay } from '../../data/format'
 import { attachmentPath, domainOf, firstLine, peopleLine, personName, splitTextQuote } from '../../data/mail'
 import * as mail from '../../data/mail-api'
-import { deliverySummary, RECIPIENT_LABEL, recipientProblem, recipientState, type RecipientState } from '../../data/mail-status'
+import { deliveryLabelText, deliverySummary, RECIPIENT_LABEL, recipientProblem, recipientState, type RecipientState } from '../../data/mail-status'
 import { fileSize } from '../../data/tasks'
 import { useOrbit } from '../../orbit-context'
 import { useMembers } from '../../queries'
@@ -19,6 +20,7 @@ import { MailHtmlView } from './MailHtmlView'
 /** One message of a thread: a header that opens and folds it, then the delivery, the warnings, the body and the files. */
 export function MessageItem({ message, expanded, onToggle }: { message: MailMessageView; expanded: boolean; onToggle: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('mail')
   const { client, workspaceId } = useOrbit()
   const members = useMembers().data
   const [imagesLoaded, setImagesLoaded] = useState(false)
@@ -48,7 +50,7 @@ export function MessageItem({ message, expanded, onToggle }: { message: MailMess
               {name}
             </Text>
             <Text className="text-[12px] leading-[18px] text-muted-foreground/70">
-              {fullDate(date)}, {timeOfDay(date)}
+              {t('message.dateTime', { date: fullDate(date), time: timeOfDay(date) })}
             </Text>
           </View>
           <View className="flex-row items-center gap-1.5 min-w-0">
@@ -56,7 +58,7 @@ export function MessageItem({ message, expanded, onToggle }: { message: MailMess
               {address}
             </Text>
             {message.auth.aligned_domain ? (
-              <View accessibilityLabel={`DMARC confirmed that the message comes from ${message.auth.aligned_domain}`} className="flex-row items-center gap-0.5">
+              <View accessibilityLabel={t('mobile.dmarcConfirmed', { domain: message.auth.aligned_domain })} className="flex-row items-center gap-0.5">
                 <Icon name="shield" size={13} color={colors.mutedForeground} />
                 <Text className="text-[12px] leading-[18px] text-muted-foreground">{message.auth.aligned_domain}</Text>
               </View>
@@ -74,34 +76,34 @@ export function MessageItem({ message, expanded, onToggle }: { message: MailMess
           <View className="mt-2 gap-0.5 pl-[42px]">
             {message.to.length > 0 || (message.delivery && !deliveryProblem) ? (
               <View className="flex-row items-center gap-1 min-w-0">
-                {message.to.length > 0 ? <Text numberOfLines={2} className="shrink text-[12px] leading-[16px] text-muted-foreground">To: {peopleLine(message.to)}</Text> : null}
+                {message.to.length > 0 ? <Text numberOfLines={2} className="shrink text-[12px] leading-[16px] text-muted-foreground">{t('message.to', { people: peopleLine(message.to) })}</Text> : null}
                 {message.delivery && !deliveryProblem ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={details ? 'Hide details' : 'Show details'} accessibilityState={{ expanded: details }} hitSlop={10} onPress={() => setDetails(!details)} className="rounded p-0.5 active:bg-muted">
+                  <Pressable accessibilityRole="button" accessibilityLabel={details ? t('message.hideDetails') : t('message.showDetails')} accessibilityState={{ expanded: details }} hitSlop={10} onPress={() => setDetails(!details)} className="rounded p-0.5 active:bg-muted">
                     <Icon name={details ? 'chevronUp' : 'chevronDown'} size={12} color={colors.mutedForeground} />
                   </Pressable>
                 ) : null}
               </View>
             ) : null}
-            {message.cc.length > 0 ? <Text numberOfLines={2} className="text-[12px] leading-[16px] text-muted-foreground">Cc: {peopleLine(message.cc)}</Text> : null}
-            {message.sender ? <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground">Sent by {message.sender}</Text> : null}
+            {message.cc.length > 0 ? <Text numberOfLines={2} className="text-[12px] leading-[16px] text-muted-foreground">{t('message.cc', { people: peopleLine(message.cc) })}</Text> : null}
+            {message.sender ? <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground">{t('message.sentBy', { sender: message.sender })}</Text> : null}
           </View>
           {message.delivery && (details || deliveryProblem) ? <DeliveryStatus outboundId={message.delivery.outbound_id} recipients={message.delivery.recipients} /> : null}
           <SafetyBanners message={message} />
           {offerImages ? (
             <View className="mt-3 flex-row flex-wrap items-center gap-2 rounded-lg border border-border px-2.5 py-1.5">
               <Icon name="gallery" size={16} color={colors.mutedForeground} />
-              <Text className="flex-1 text-[13px] text-muted-foreground">Remote images are hidden.</Text>
-              <Button label="Load images" variant="outline" size="sm" onPress={() => setImagesLoaded(true)} />
+              <Text className="flex-1 text-[13px] text-muted-foreground">{t('message.imagesHidden')}</Text>
+              <Button label={t('message.loadImages')} variant="outline" size="sm" onPress={() => setImagesLoaded(true)} />
               {message.auth.dmarc === 'pass' && address ? (
                 <Button
-                  label="Always for this sender"
+                  label={t('message.alwaysForSender')}
                   variant="ghost"
                   size="sm"
                   disabled={senderPref.isPending}
                   onPress={() =>
                     senderPref.mutate(address, {
                       onSuccess: () => setImagesLoaded(true),
-                      onError: (error) => Alert.alert('The setting could not be saved.', errorMessage(error)),
+                      onError: (error) => Alert.alert(t('message.settingFailed'), errorMessage(error)),
                     })
                   }
                 />
@@ -118,6 +120,7 @@ export function MessageItem({ message, expanded, onToggle }: { message: MailMess
 
 /** A plain-text body; its trailing quote folds behind "•••", as in the HTML view. */
 function PlainBody({ text }: { text: string }) {
+  const { t } = useTranslation('mail')
   const [open, setOpen] = useState(false)
   const { body, quote } = splitTextQuote(text)
   return (
@@ -127,7 +130,7 @@ function PlainBody({ text }: { text: string }) {
       </Text>
       {quote ? (
         <>
-          <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Hide quoted text' : 'Show quoted text'} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} className="h-[22px] justify-center rounded-full border border-border bg-muted/50 px-2.5 active:bg-muted">
+          <Pressable accessibilityRole="button" accessibilityLabel={open ? t('message.hideQuote') : t('message.showQuote')} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} className="h-[22px] justify-center rounded-full border border-border bg-muted/50 px-2.5 active:bg-muted">
             <Text className="text-[12px] tracking-widest text-muted-foreground">•••</Text>
           </Pressable>
           {open ? (
@@ -162,24 +165,25 @@ function Banner({ icon, title, danger = false, children }: { icon: IconName; tit
  * in an inside thread, and a message shown as plain text only.
  */
 function SafetyBanners({ message }: { message: MailMessageView }) {
+  const { t } = useTranslation('mail')
   const address = message.from?.address
   const domain = domainOf(address)
   const banners: { key: string; icon: IconName; title: string; danger?: boolean; text: string }[] = []
   if (message.auth.dmarc === 'fail') {
-    banners.push({ key: 'auth', icon: 'shieldCross', title: 'Failed authentication', danger: true, text: `This message says it is from ${domain || 'a domain'}, but that domain did not confirm it (DMARC). It may be forged: do not trust its links or requests.` })
+    banners.push({ key: 'auth', icon: 'shieldCross', title: t('safety.auth.title'), danger: true, text: domain ? t('safety.auth.body', { domain }) : t('safety.auth.bodyNoDomain') })
   }
   if (message.lookalike_member) {
-    banners.push({ key: 'lookalike', icon: 'profileCircle', title: 'Lookalike name', danger: true, text: `The sender uses the name of ${message.lookalike_member}, but ${address ?? 'this address'} is not theirs.` })
+    banners.push({ key: 'lookalike', icon: 'profileCircle', title: t('safety.lookalike.title'), danger: true, text: address != null ? t('safety.lookalike.body', { member: message.lookalike_member, address }) : t('safety.lookalike.bodyNoAddress', { member: message.lookalike_member }) })
   }
   if (message.external) {
-    banners.push({ key: 'joined', icon: 'danger', title: 'Outside reply', text: 'This message came from outside the workspace into a conversation that started inside it. Check the sender before you act on it.' })
+    banners.push({ key: 'joined', icon: 'danger', title: t('safety.joined.title'), text: t('safety.joined.body') })
   }
   if (message.warning) {
     banners.push({
       key: 'warning',
       icon: 'docText',
-      title: 'Shown as plain text',
-      text: `${message.warning === 'limit' ? 'This message is too large or too complex to show in full.' : 'This message could not be read in full.'} Open it in Orbit on the web to download the original.`,
+      title: t('safety.warning.title'),
+      text: message.warning === 'limit' ? t('mobile.plainText.limit') : t('mobile.plainText.unreadable'),
     })
   }
   if (banners.length === 0) return null
@@ -199,9 +203,6 @@ const toneOf = (state: RecipientState, colors: Colors) =>
   state === 'delivered' ? colors.foreground : state === 'bounced' || state === 'suppressed' ? colors.destructive : colors.mutedForeground
 const ICON: Record<RecipientState, IconName> = { sending: 'clock', delivered: 'checkCircle', delayed: 'warning', bounced: 'closeCircle', suppressed: 'closeCircle', cancelled: 'clock' }
 
-const DELIVERY_HELP =
-  'Delivered means the next mail server accepted the message. Orbit does not track whether it was opened. Delayed: the receiving server has not accepted it for more than 4 hours; Orbit keeps trying for 5 days.'
-
 /**
  * The delivery of a sent message (web §9.1 U10): one quiet line with the summary. A tap shows the help text and, with
  * more than one recipient, each recipient; it opens by itself when something needs attention. A recipient that bounced
@@ -209,6 +210,7 @@ const DELIVERY_HELP =
  */
 function DeliveryStatus({ outboundId, recipients }: { outboundId: string; recipients: NonNullable<MailMessageView['delivery']>['recipients'] }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('mail')
   const summary = deliverySummary(recipients)
   const shown = recipients.filter((recipient) => recipient.status !== 'cancelled')
   const many = shown.length > 1
@@ -220,15 +222,15 @@ function DeliveryStatus({ outboundId, recipients }: { outboundId: string; recipi
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityHint={DELIVERY_HELP}
+        accessibilityHint={t('delivery.help')}
         onPress={() => setChosen(!open)}
         className="flex-row items-center gap-1.5 self-start rounded-md py-0.5 active:bg-muted"
       >
         <Icon name={ICON[summary.state]} size={14} color={toneOf(summary.state, colors)} />
         <Text className="text-[12px]" style={{ color: toneOf(summary.state, colors) }}>
-          {summary.label}
+          {deliveryLabelText(summary.label)}
         </Text>
-        {summary.failed > 0 && many ? <Text className="text-[12px] text-muted-foreground">· {summary.failed} not delivered</Text> : null}
+        {summary.failed > 0 && many ? <Text className="text-[12px] text-muted-foreground">{t('delivery.notDelivered', { count: summary.failed })}</Text> : null}
         {many ? <Icon name={open ? 'chevronUp' : 'chevronDown'} size={12} color={colors.mutedForeground} /> : null}
       </Pressable>
       {many ? null : <RecipientProblem outboundId={outboundId} recipient={shown[0]} />}
@@ -242,7 +244,7 @@ function DeliveryStatus({ outboundId, recipients }: { outboundId: string; recipi
                   <Text numberOfLines={1} className="shrink text-[12px]">
                     {recipient.address}
                   </Text>
-                  {recipient.kind === 'bcc' ? <Text className="rounded border border-border px-1 text-[10px] text-muted-foreground">Bcc</Text> : null}
+                  {recipient.kind === 'bcc' ? <Text className="rounded border border-border px-1 text-[10px] text-muted-foreground">{t('delivery.bcc')}</Text> : null}
                   <Text className="text-[12px]" style={{ color: toneOf(state, colors) }}>
                     {RECIPIENT_LABEL[state]}
                   </Text>
@@ -252,7 +254,7 @@ function DeliveryStatus({ outboundId, recipients }: { outboundId: string; recipi
             )
           })
         : null}
-      {open ? <Text className="text-[12px] leading-[17px] text-muted-foreground">{DELIVERY_HELP}</Text> : null}
+      {open ? <Text className="text-[12px] leading-[17px] text-muted-foreground">{t('delivery.help')}</Text> : null}
     </View>
   )
 }
@@ -260,6 +262,7 @@ function DeliveryStatus({ outboundId, recipients }: { outboundId: string; recipi
 /** Why a recipient was not delivered, and its Retry. */
 function RecipientProblem({ outboundId, recipient }: { outboundId: string; recipient: NonNullable<MailMessageView['delivery']>['recipients'][number] }) {
   const { client, workspaceId } = useOrbit()
+  const { t } = useTranslation('mail')
   const retry = useMutation({ mutationFn: () => mail.retryRecipient(client, workspaceId, outboundId, recipient.id) })
   const problem = recipientProblem(recipient)
   if (!problem) return null
@@ -268,15 +271,15 @@ function RecipientProblem({ outboundId, recipient }: { outboundId: string; recip
       <Text className="shrink text-[12px] text-muted-foreground">{problem}</Text>
       {recipient.retryable ? (
         <Button
-          label="Retry"
+          label={t('delivery.retry')}
           icon="refresh"
           size="xs"
           variant="outline"
           disabled={retry.isPending}
           onPress={() =>
             retry.mutate(undefined, {
-              onSuccess: () => Alert.alert(`Sending to ${recipient.address} again.`),
-              onError: (error) => Alert.alert('The message could not be sent again.', errorMessage(error)),
+              onSuccess: () => Alert.alert(t('delivery.retrying', { address: recipient.address })),
+              onError: (error) => Alert.alert(t('delivery.retryFailed'), errorMessage(error)),
             })
           }
         />
@@ -288,16 +291,17 @@ function RecipientProblem({ outboundId, recipient }: { outboundId: string; recip
 /** The files of a message: a tap downloads one with the session (never in the URL) and opens the system preview. */
 function MailFiles({ files }: { files: MailMessageView['attachments'] }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['mail', 'shell'])
   const { session, workspaceId } = useOrbit()
   const [opening, setOpening] = useState<string | null>(null)
   const open = async (file: MailMessageView['attachments'][number]) => {
     if (opening) return
-    const name = file.filename?.trim() || 'attachment'
+    const name = file.filename?.trim() || t('attachmentName')
     setOpening(file.id)
     try {
       await openFile(`${session.server}${attachmentPath(workspaceId, file.id)}`, name, session.token)
     } catch (error) {
-      Alert.alert(`Could not open “${name}”`, errorMessage(error))
+      Alert.alert(t('mobile.openFailed', { name }), errorMessage(error))
     } finally {
       setOpening(null)
     }
@@ -305,10 +309,10 @@ function MailFiles({ files }: { files: MailMessageView['attachments'] }) {
   return (
     <View className="mt-3 gap-1.5">
       {files.map((file) => (
-        <Pressable key={file.id} accessibilityRole="button" accessibilityLabel={`Open ${file.filename || 'attachment'}`} onPress={() => void open(file)} className="self-start max-w-full min-h-9 flex-row items-center gap-2 px-2.5 rounded-md border border-border bg-card active:bg-muted">
+        <Pressable key={file.id} accessibilityRole="button" accessibilityLabel={t('shell:attachments.openFile', { name: file.filename || t('attachmentName') })} onPress={() => void open(file)} className="self-start max-w-full min-h-9 flex-row items-center gap-2 px-2.5 rounded-md border border-border bg-card active:bg-muted">
           {opening === file.id ? <ActivityIndicator size="small" color={colors.mutedForeground} /> : <Icon name="documentDownload" size={16} color={colors.mutedForeground} />}
           <Text numberOfLines={1} className="shrink font-noto-medium text-[13px]">
-            {file.filename?.trim() || 'attachment'}
+            {file.filename?.trim() || t('attachmentName')}
           </Text>
           <Text className="text-[12px] text-muted-foreground">{fileSize(file.size)}</Text>
         </Pressable>

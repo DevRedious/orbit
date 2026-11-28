@@ -4,6 +4,7 @@ import { ApiProblem } from '@orbit/api/problem'
 import { router } from 'expo-router'
 import { useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
+import i18next from 'i18next'
 
 import { useAuthOptions } from './account'
 import { mailKeys, type ThreadFilter } from '../data/keys'
@@ -188,7 +189,7 @@ export function useStartDraft() {
       if (start.mode !== 'new') return mail.createDraft(client, workspaceId, { mode: start.mode, thread_id: start.threadId })
       const addresses = await queryClient.fetchQuery({ queryKey: mailKeys.fromAddresses(workspaceId), queryFn: () => mail.fromAddresses(client, workspaceId), staleTime: 60_000 })
       const from = addresses.find((address) => address.ready === 'ready') ?? addresses[0]
-      if (!from) throw new Error('You have no address to send from. Ask an admin for a mailbox.')
+      if (!from) throw new Error(i18next.t('mail:compose.noFromAddress'))
       return mail.createDraft(client, workspaceId, { mode: 'new', from_address_id: from.address_id })
     },
     onSuccess: (draft) => {
@@ -197,8 +198,8 @@ export function useStartDraft() {
     },
     onError: (error) =>
       Alert.alert(
-        'The message could not be started.',
-        error instanceof ApiProblem && error.code === 'draft_sending' ? 'Your reply to this conversation is being sent. Undo it in the Outbox to change it.' : errorMessage(error),
+        i18next.t('shell:mobile.alerts.mail.startFailed'),
+        error instanceof ApiProblem && error.code === 'draft_sending' ? i18next.t('shell:mobile.alerts.mail.replySending') : errorMessage(error),
       ),
   })
 }

@@ -1,5 +1,6 @@
 import { type Href, router } from 'expo-router'
 import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, View } from 'react-native'
 
 import { type ImportKind, type ImportProgressView, type ImportRecord, type ImportTree, importErrorMessage, importHeadline, isFinalImport, isImportMissing } from '../../data/import-api'
@@ -23,12 +24,13 @@ export interface FlowSource<K extends ImportKind> {
   /** What cancelling does before the import starts and once it runs. */
   cancel: { before: string; started: string }
   /**
-   * The importing step: its headline for the status and total, the counted unit, the closing note. A source whose
-   * import reports stages gives `progress` (it replaces the headline and the count), and `notice` for a wait.
+   * The importing step: its headline for the status and total, the count ("3 of 10 pages imported"), the closing
+   * note. A source whose import reports stages gives `progress` (it replaces the headline and the count), and
+   * `notice` for a wait.
    */
   importing: {
     headline: (item: ImportRecord<K>) => string
-    unit: string
+    imported: (done: number, total: number) => string
     note: string
     progress?: (item: ImportRecord<K>) => ImportProgressView
     notice?: { until: (item: ImportRecord<K>) => string | null; text: (until: string | null, now: number) => string | null }
@@ -42,6 +44,7 @@ export interface FlowSource<K extends ImportKind> {
  * import and the result, as the web's import panes.
  */
 export function ImportFlow<K extends ImportKind>({ source, importId, connect, chooser, result }: { source: FlowSource<K>; importId: string | undefined; connect: ReactNode; chooser: (item: ImportRecord<K>, tree: ImportTree<K>) => ReactNode; result: (item: ImportRecord<K>) => ReactNode }) {
+  const { t } = useTranslation(['tasks', 'common'])
   const query = useImport(source.kind, importId)
   if (!importId) return connect
   const item = query.data
@@ -58,12 +61,12 @@ export function ImportFlow<K extends ImportKind>({ source, importId, connect, ch
         <View className="flex-1 p-6">
           <EmptyState
             icon="import"
-            title={missing ? 'Import not found' : 'Import unavailable'}
-            description={missing ? 'This import does not exist or belongs to someone else.' : 'The server could not load this import.'}
+            title={missing ? t('import.common.notFound') : t('import.common.unavailable')}
+            description={missing ? t('import.common.notFoundDescription') : t('import.common.unavailableDescription')}
             action={
               <View className="flex-row gap-2">
-                {missing ? null : <Button label="Retry" variant="outline" onPress={() => void query.refetch()} />}
-                <Button label="New import" variant="outline" onPress={() => router.replace(source.home)} />
+                {missing ? null : <Button label={t('common:retry')} variant="outline" onPress={() => void query.refetch()} />}
+                <Button label={t('import.common.newImport')} variant="outline" onPress={() => router.replace(source.home)} />
               </View>
             }
           />
@@ -80,18 +83,20 @@ export function ImportFlow<K extends ImportKind>({ source, importId, connect, ch
 
 /** Cancel with the web's confirmation; `dialog` must be rendered by the step. */
 function useCancel<K extends ImportKind>(source: FlowSource<K>, item: ImportRecord<K>) {
+  const { t } = useTranslation(['tasks', 'settings'])
   const cancel = useCancelImport(source.kind)
   const [request, setRequest] = useState<{ title: string; description: string; onConfirm: () => void } | null>(null)
   const ask = (started: boolean) =>
     setRequest({
-      title: started ? 'Cancel the import?' : 'Cancel this import?',
+      title: started ? t('import.common.cancelStartedTitle') : t('import.common.cancelTitle'),
       description: started ? source.cancel.started : source.cancel.before,
-      onConfirm: () => cancel.mutate(item.id, { onError: (error) => Alert.alert('Import', importErrorMessage(source.kind, error)) }),
+      onConfirm: () => cancel.mutate(item.id, { onError: (error) => Alert.alert(t('settings:import.title'), importErrorMessage(source.kind, error)) }),
     })
   return { ask, pending: cancel.isPending, dialog: <CancelDialog request={request} onClose={() => setRequest(null)} /> }
 }
 
 function ScanningStep<K extends ImportKind>({ source, item }: { source: FlowSource<K>; item: ImportRecord<K> }) {
+  const { t } = useTranslation('common')
   const cancel = useCancel(source, item)
   const { headline, text } = source.scanning(item)
   return (
@@ -101,7 +106,7 @@ function ScanningStep<K extends ImportKind>({ source, item }: { source: FlowSour
           <Spinner size="large" />
           <Text className="text-center font-noto-medium text-[14px] leading-[20px]">{headline}</Text>
           <Text className="max-w-[384px] text-center text-[14px] leading-[20px] text-muted-foreground">{text}</Text>
-          <Button label="Cancel" variant="outline" size="sm" disabled={cancel.pending} onPress={() => cancel.ask(false)} />
+          <Button label={t('cancel')} variant="outline" size="sm" disabled={cancel.pending} onPress={() => cancel.ask(false)} />
         </View>
       </ImportBody>
       {cancel.dialog}
@@ -111,16 +116,17 @@ function ScanningStep<K extends ImportKind>({ source, item }: { source: FlowSour
 
 /** The ready step: the scan tree is fetched once, then the source's chooser. */
 function ChooseStep<K extends ImportKind>({ source, item, chooser }: { source: FlowSource<K>; item: ImportRecord<K>; chooser: (item: ImportRecord<K>, tree: ImportTree<K>) => ReactNode }) {
+  const { t } = useTranslation('common')
   const cancel = useCancel(source, item)
   const scan = useImportTree(source.kind, item.id)
   return (
-    <ImportScreen title={source.chooseTitle} detail={source.detail(item)} actions={<Button label="Cancel" variant="ghost" size="sm" disabled={cancel.pending} onPress={() => cancel.ask(false)} />}>
+    <ImportScreen title={source.chooseTitle} detail={source.detail(item)} actions={<Button label={t('cancel')} variant="ghost" size="sm" disabled={cancel.pending} onPress={() => cancel.ask(false)} />}>
       {scan.data ? (
         chooser(item, scan.data)
       ) : scan.isError || scan.isSuccess ? (
         <View accessibilityRole="alert" className="flex-1 items-center justify-center gap-3 p-6">
           <Text className="text-center text-[14px] leading-[20px] text-muted-foreground">{scan.isError ? importErrorMessage(source.kind, scan.error) : source.treeMissing}</Text>
-          <Button label="Retry" variant="outline" size="sm" onPress={() => void scan.refetch()} />
+          <Button label={t('retry')} variant="outline" size="sm" onPress={() => void scan.refetch()} />
         </View>
       ) : (
         <Loading />
@@ -131,6 +137,7 @@ function ChooseStep<K extends ImportKind>({ source, item, chooser }: { source: F
 }
 
 function ImportingStep<K extends ImportKind>({ source, item }: { source: FlowSource<K>; item: ImportRecord<K> }) {
+  const { t } = useTranslation('tasks')
   const cancel = useCancel(source, item)
   const { colors } = useTheme()
   const { done, total, failed } = item.progress
@@ -139,7 +146,7 @@ function ImportingStep<K extends ImportKind>({ source, item }: { source: FlowSou
     step: null,
     done: done + failed,
     total,
-    detail: `${done} of ${total} ${source.importing.unit} imported`,
+    detail: source.importing.imported(done, total),
   }
   // the poll keeps the same data while the import waits, so the minutes left need their own clock
   const until = source.importing.notice?.until(item) ?? null
@@ -158,14 +165,14 @@ function ImportingStep<K extends ImportKind>({ source, item }: { source: FlowSou
           <View className="flex-row items-center gap-2">
             <Spinner />
             <Text className="min-w-0 flex-1 font-noto-medium text-[14px] leading-[20px]">{progress.label}</Text>
-            {progress.step ? <Text className="text-[12px] leading-[16px] text-muted-foreground tabular-nums">Step {progress.step} of 4</Text> : null}
+            {progress.step ? <Text className="text-[12px] leading-[16px] text-muted-foreground tabular-nums">{t('import.linear.step', { step: progress.step })}</Text> : null}
           </View>
-          <ProgressBar done={progress.done} total={progress.total} label="Import progress" />
+          <ProgressBar done={progress.done} total={progress.total} label={t('import.common.progress')} />
           <View className="flex-row flex-wrap items-center gap-4">
             <Text className="text-[14px] leading-[20px] text-muted-foreground tabular-nums">{progress.detail}</Text>
-            {failed > 0 ? <Text className="text-[14px] leading-[20px] text-destructive">{failed} failed</Text> : null}
+            {failed > 0 ? <Text className="text-[14px] leading-[20px] text-destructive">{t('import.common.failedCount', { count: failed })}</Text> : null}
             <View className="flex-1" />
-            <Button label="Cancel import" variant="outline" size="sm" disabled={cancel.pending} onPress={() => cancel.ask(true)} />
+            <Button label={t('import.common.cancelImport')} variant="outline" size="sm" disabled={cancel.pending} onPress={() => cancel.ask(true)} />
           </View>
           {notice ? (
             <View className="flex-row items-start gap-2 rounded-md border border-border px-3 py-2">
@@ -192,6 +199,7 @@ export interface Failure {
  * failures and "Import more".
  */
 export function ResultStep<K extends ImportKind>({ source, item, summary, stats, columns, notes, notesTitle, failures, failuresTitle, again, children }: { source: FlowSource<K>; item: ImportRecord<K>; summary?: ReactNode; stats: readonly (readonly [string, number])[] | null; columns: 1 | 2; notes: ReactNode[]; notesTitle: string; failures: Failure[]; failuresTitle: string; again?: { label: string; primary: boolean }; children?: ReactNode }) {
+  const { t } = useTranslation('tasks')
   const { colors } = useTheme()
   const failed = item.status === 'failed'
   const rows = stats ? (columns === 1 ? stats.map((stat) => [stat]) : stats.flatMap((stat, index) => (index % 2 === 0 ? [stats.slice(index, index + 2)] : []))) : []
@@ -239,7 +247,7 @@ export function ResultStep<K extends ImportKind>({ source, item, summary, stats,
           </View>
         ) : null}
         <View className="flex-row">
-          <Button label={again?.label ?? 'Import more'} icon="import" variant={again?.primary ? 'primary' : 'outline'} onPress={() => router.replace(source.home)} />
+          <Button label={again?.label ?? t('import.common.importMore')} icon="import" variant={again?.primary ? 'primary' : 'outline'} onPress={() => router.replace(source.home)} />
         </View>
       </ImportBody>
     </ImportScreen>

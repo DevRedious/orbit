@@ -1,6 +1,7 @@
 import type { GithubPullSummary } from '@orbit/api/generated/types.gen'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Pressable, ScrollView, View } from 'react-native'
 
 import { ConnectGithubPrompt } from '../../../../../components/github/ConnectGithubPrompt'
@@ -17,6 +18,7 @@ import { ErrorView, IconButton, LoadingView, PaneHeader, PullRefresh, SafeAreaVi
 export default function ProjectPullsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { colors } = useTheme()
+  const { t } = useTranslation(['pulls', 'tasks'])
   const project = useProjects().data?.find((item) => item.id === id)
   const [filter, setFilter] = useState<PullFilter>('open')
   const list = usePullList(id, filter)
@@ -27,9 +29,9 @@ export default function ProjectPullsScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-background">
       <PaneHeader className="min-h-12 px-3">
-        <IconButton icon="back" label="Back" color={colors.mutedForeground} onPress={() => router.back()} />
+        <IconButton icon="back" label={t('tasks:back')} color={colors.mutedForeground} onPress={() => router.back()} />
         <Text numberOfLines={1} className="flex-1 font-noto-semibold text-[14px]">
-          {project ? `${project.name} · Pull requests` : 'Pull requests'}
+          {project ? t('pulls:list.projectTitle', { project: project.name }) : t('pulls:list.title')}
         </Text>
       </PaneHeader>
       <View>
@@ -71,6 +73,7 @@ export default function ProjectPullsScreen() {
 }
 
 function PullRow({ item }: { item: GithubPullSummary }) {
+  const { t } = useTranslation('pulls')
   const [owner = '', repo = ''] = item.repository.split('/')
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`${item.title} #${item.number}`} onPress={() => router.push(pullRoute({ owner, repo, number: item.number }) as never)} className="gap-1.5 border-b border-border px-4 py-3 active:bg-muted">
@@ -84,7 +87,8 @@ function PullRow({ item }: { item: GithubPullSummary }) {
         <GithubAvatar actor={item.author} size={16} />
         <Text className="text-[12px] text-muted-foreground">
           #{item.number} · {item.author.login} · {relativeAgo(new Date(item.updated_at).toISOString())}
-          {item.comments > 0 ? ` · ${item.comments} comments` : ''}
+          {item.comments > 0 ? ` · ${t('activity.comments', { count: item.comments })}` : ''}
+
         </Text>
       </View>
     </Pressable>

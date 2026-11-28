@@ -6,6 +6,8 @@ import type { SelectOption, ViewConfig, ViewContext } from '@orbit/database/type
 import { parseDatabase, patchValues } from '@orbit/database/values'
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import i18next from 'i18next'
 
 import { billingKey, workspaceBilling } from '../data/billing'
 import * as api from '../data/database-api'
@@ -43,9 +45,11 @@ export function useViewContext(): ViewContext {
   const members = useMembers()
   const [now] = useState(() => Date.now())
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  // month and day names follow the UI language, and change with it
+  const locale = useTranslation().i18n.language
   return useMemo(
-    () => ({ userId: user.id, now, timeZone, members: new Map((members.data ?? []).map((member) => [member.user_id, member.display_name])) }),
-    [members.data, now, timeZone, user.id],
+    () => ({ userId: user.id, now, timeZone, locale, members: new Map((members.data ?? []).map((member) => [member.user_id, member.display_name])) }),
+    [members.data, now, timeZone, locale, user.id],
   )
 }
 
@@ -121,7 +125,7 @@ export function useUpdateValues(databaseId: string, notify: Notify, linkId = '')
     request: ({ rowId, values }) => api.saveValues(client, workspaceId, databaseId, rowId, values),
     optimistic: (detail, { rowId, values }) => withRow(detail, rowId, (row) => ({ ...row, values: patchValues(row.values, values) })),
     reconcile: (detail, row) => withRow(detail, row.id, () => row),
-    error: 'Could not save the value.',
+    error: i18next.t('database:api.saveValueFailed'),
   })
 }
 
@@ -134,7 +138,7 @@ export function useCreateRow(databaseId: string, notify: Notify, linkId = '') {
       database: { ...detail.database, row_count: detail.database.row_count + 1 },
       rows: [...detail.rows.map((other) => (other.position >= row.position ? { ...other, position: other.position + 1 } : other)), row],
     }),
-    error: 'Could not add the row.',
+    error: i18next.t('database:api.addRowFailed'),
   })
 }
 
@@ -144,7 +148,7 @@ function useUpdateView(databaseId: string, linkId: string, notify: Notify) {
     request: ({ viewId, config }) => api.saveView(client, workspaceId, databaseId, linkId, viewId, config),
     optimistic: (detail, { viewId, config }) => ({ ...detail, views: detail.views.map((view) => (view.id === viewId ? { ...view, config } : view)) }),
     reconcile: (detail, saved) => ({ ...detail, views: detail.views.map((view) => (view.id === saved.id ? saved : view)) }),
-    error: 'Could not save the view.',
+    error: i18next.t('database:api.saveViewFailed'),
   })
 }
 
@@ -154,7 +158,7 @@ export function useSaveOptions(databaseId: string, notify: Notify) {
   return useDatabaseWrite<{ propertyId: string; config: Record<string, unknown>; options: SelectOption[] }, void>(databaseId, '', notify, {
     request: ({ propertyId, config, options }) => api.saveOptions(client, workspaceId, databaseId, propertyId, config, options),
     refetch: true,
-    error: 'Could not change the property.',
+    error: i18next.t('database:api.changePropertyFailed'),
   })
 }
 

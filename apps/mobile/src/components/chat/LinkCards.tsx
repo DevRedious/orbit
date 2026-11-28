@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Image, Pressable, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 
@@ -22,8 +23,9 @@ import { alpha, cssColors, useTheme } from '../../theme'
 import { Avatar, Icon, type IconName, StatusIcon, Text } from '../../ui'
 import { GithubPullCard } from '../pulls/GithubPullCard'
 
-const COUNT = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
-const POSTED = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+// in the UI language, made when a post shows
+const compactCount = (count: number, language: string) => new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 }).format(count)
+const postedDate = (at: number, language: string) => new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric' }).format(at)
 const X_LOGO = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>'
 
 const openUrl = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => undefined)
@@ -107,6 +109,7 @@ function PageCard({ pageId }: { pageId: string }) {
 
 /** The web's `LinkEmbed`: a post on X, a YouTube video, a bare image, or the page's title, description and image. */
 function LinkEmbed({ url }: { url: string }) {
+  const { t } = useTranslation('shell')
   const { client, workspaceId } = useOrbit()
   // not live: read once, as on the web
   const preview = useQuery({ queryKey: keys.linkPreview(workspaceId, url), queryFn: () => linkPreview(client, workspaceId, url), staleTime: Infinity, gcTime: 30 * 60_000, retry: false }).data
@@ -115,7 +118,7 @@ function LinkEmbed({ url }: { url: string }) {
   if (preview.kind === 'youtube') return <VideoEmbed preview={preview} />
   if (preview.kind === 'image') {
     return (
-      <Pressable accessibilityRole="link" accessibilityLabel="Image" onPress={() => openUrl(preview.url)} className="w-full active:opacity-80">
+      <Pressable accessibilityRole="link" accessibilityLabel={t('image')} onPress={() => openUrl(preview.url)} className="w-full active:opacity-80">
         <EmbedImage uri={preview.image_url} fit className="max-h-80 rounded-lg border border-border" />
       </Pressable>
     )
@@ -192,14 +195,15 @@ function PageEmbed({ preview }: { preview: LinkPreview }) {
 
 /** A post on X: who wrote it, what it says, its photo or video poster, and its numbers. Tapping opens the post. */
 function PostEmbed({ preview }: { preview: LinkPreview }) {
+  const { t, i18n } = useTranslation('chat')
   const { colors } = useTheme()
-  const counts: { label: string; icon: IconName; count: number | null | undefined }[] = [
-    { label: 'replies', icon: 'messageText', count: preview.replies },
-    { label: 'reposts', icon: 'repeat', count: preview.reposts },
-    { label: 'likes', icon: 'heart', count: preview.likes },
+  const counts: { key: 'replies' | 'reposts' | 'likes'; icon: IconName; count: number | null | undefined }[] = [
+    { key: 'replies', icon: 'messageText', count: preview.replies },
+    { key: 'reposts', icon: 'repeat', count: preview.reposts },
+    { key: 'likes', icon: 'heart', count: preview.likes },
   ]
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`Post by ${preview.author_name ?? preview.author_handle ?? 'X'}`} onPress={() => openUrl(preview.url)} className="gap-2 rounded-lg border border-border bg-card p-3 active:bg-muted">
+    <Pressable accessibilityRole="link" accessibilityLabel={t('mobile.linkCards.postBy', { name: preview.author_name ?? preview.author_handle ?? 'X' })} onPress={() => openUrl(preview.url)} className="gap-2 rounded-lg border border-border bg-card p-3 active:bg-muted">
       <View className="flex-row items-center gap-2">
         <EmbedImage uri={preview.author_avatar_url} className="size-8 rounded-full" />
         <View className="min-w-0 flex-1">
@@ -222,15 +226,15 @@ function PostEmbed({ preview }: { preview: LinkPreview }) {
         </View>
       ) : null}
       <View className="flex-row items-center gap-3">
-        {counts.map(({ label, icon, count }) =>
+        {counts.map(({ key, icon, count }) =>
           count === null || count === undefined ? null : (
-            <View key={label} accessibilityLabel={`${count} ${label}`} className="flex-row items-center gap-1">
+            <View key={key} accessibilityLabel={t(`messages.embed.${key}`, { count })} className="flex-row items-center gap-1">
               <Icon name={icon} size={14} color={colors.mutedForeground} />
-              <Text className="text-[12px] text-muted-foreground">{COUNT.format(count)}</Text>
+              <Text className="text-[12px] text-muted-foreground">{compactCount(count, i18n.language)}</Text>
             </View>
           ),
         )}
-        {typeof preview.created_at === 'number' ? <Text className="ml-auto text-[12px] text-muted-foreground">{POSTED.format(preview.created_at * 1000)}</Text> : null}
+        {typeof preview.created_at === 'number' ? <Text className="ml-auto text-[12px] text-muted-foreground">{postedDate(preview.created_at * 1000, i18n.language)}</Text> : null}
       </View>
     </Pressable>
   )
@@ -238,8 +242,9 @@ function PostEmbed({ preview }: { preview: LinkPreview }) {
 
 /** A YouTube video: its poster with a play mark, its title and channel. Tapping opens it in YouTube. */
 function VideoEmbed({ preview }: { preview: LinkPreview }) {
+  const { t } = useTranslation('chat')
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`Play ${preview.title ?? 'video'}`} onPress={() => openUrl(preview.url)} className="overflow-hidden rounded-lg border border-border bg-card active:bg-muted">
+    <Pressable accessibilityRole="link" accessibilityLabel={t('messages.embed.play', { title: preview.title ?? t('mobile.linkCards.video') })} onPress={() => openUrl(preview.url)} className="overflow-hidden rounded-lg border border-border bg-card active:bg-muted">
       <View className="w-full aspect-video bg-black">
         <EmbedImage uri={preview.image_url} className="size-full" />
         <PlayMark />

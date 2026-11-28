@@ -6,6 +6,8 @@
 import { ApiProblem } from '@orbit/api/problem'
 import { disconnectConnectedAccount, exchangeProviderSignIn, linkProviderSignIn, listConnectedAccounts, startAppPasskeySignIn, startProviderSignIn as startRequest } from '@orbit/api/generated/sdk.gen'
 import type { ConnectedAccount, ExchangeChallenge, LoginResponse, Provider, SignInIntent } from '@orbit/api/generated/types.gen'
+import type auth from '@orbit/i18n/locales/en/auth'
+import i18next from 'i18next'
 
 import { type OrbitClient, type SignIn, signedIn } from './orbit'
 
@@ -95,7 +97,7 @@ export function exchangeOutcome(intent: SignInIntent, status: number, body: Logi
     if (intent === 'connect') return { kind: 'connected' }
     if (intent === 'confirm') return { kind: 'confirmed' }
   }
-  if (intent !== 'sign_in' || !body) throw new Error('The server answered the sign-in in a way this app does not know. Update the app.')
+  if (intent !== 'sign_in' || !body) throw new Error(i18next.t('auth:mobile.flow.unknownAnswer'))
   if ('password_token' in body) return { kind: 'password', token: body.password_token, provider: body.provider, email: body.email }
   return signedIn(body)
 }
@@ -146,11 +148,9 @@ async function finishFlow(client: OrbitClient, device: ProviderDevice, { authori
  */
 export async function startProviderSignIn(client: OrbitClient, provider: Provider, intent: SignInIntent, device: ProviderDevice, password?: string): Promise<ProviderOutcome> {
   const flow = await startFlow(device, async (code_challenge, redirect) => (await startRequest({ client, path: { provider }, body: { intent, code_challenge, redirect, password }, throwOnError: true })).data)
-  const answer = await finishFlow(client, device, flow, `${PROVIDER_LABEL[provider]} did not finish the sign-in. Try again.`)
+  const answer = await finishFlow(client, device, flow, i18next.t('auth:mobile.flow.providerUnfinished', { provider: PROVIDER_LABEL[provider] }))
   return answer ? exchangeOutcome(intent, answer.status, answer.body) : { kind: 'cancelled' }
 }
-
-const PASSKEY_SERVER_TOO_OLD = 'This server runs an older Orbit version that cannot sign in to the app with a passkey. Sign in with your password, or ask the server admin to update Orbit.'
 
 /**
  * Signs in with a passkey. A passkey belongs to the server's web address, so the server's own sign-in page asks for it
@@ -163,40 +163,43 @@ export async function startPasskeySignIn(client: OrbitClient, device: ProviderDe
     } catch (cause) {
       // A server older than the app's passkey sign-in has no such route, and its origin check refuses the Origin-less
       // request before the router answers 404. Its web passkeys still set `passkeys_enabled`, so the app offers it.
-      if (cause instanceof ApiProblem && (cause.code === 'origin_forbidden' || cause.code === 'route_not_found')) throw new Error(PASSKEY_SERVER_TOO_OLD)
+      if (cause instanceof ApiProblem && (cause.code === 'origin_forbidden' || cause.code === 'route_not_found')) throw new Error(i18next.t('auth:mobile.flow.passkeyServerTooOld'))
       throw cause
     }
   })
-  const answer = await finishFlow(client, device, flow, 'The passkey sign-in did not finish. Try again.')
+  const answer = await finishFlow(client, device, flow, i18next.t('auth:mobile.flow.passkeyUnfinished'))
   return answer ? exchangeOutcome('sign_in', answer.status, answer.body) : { kind: 'cancelled' }
 }
 
-const MESSAGES: Record<string, string> = {
-  provider_not_configured: 'This sign-in provider is not set up on this server.',
-  invalid_redirect: "This server does not accept the app's sign-in address. In Expo Go, the server's operator must list it in ORBIT_DEV_NATIVE_REDIRECTS.",
-  authentication_busy: 'Too many sign-ins at once. Wait a moment and try again.',
-  invalid_handoff: 'The sign-in took too long or was already used. Try again.',
-  provider_denied: 'The sign-in was cancelled at the provider.',
-  provider_failed: 'The provider could not be reached. Try again.',
-  provider_email_unverified: 'The provider has no verified email address for this account. Verify it there, then try again.',
-  registration_closed: 'No Orbit account uses this email address, and this server does not let new people sign up.',
-  account_email_unverified: 'The Orbit account with this email has not confirmed it yet. Sign in with your password, then connect this provider in Security.',
-  account_suspended: 'This account is suspended.',
-  session_mismatch: 'Your session changed during the sign-in. Try again.',
-  identity_mismatch: 'Confirm with the account you connected to Orbit.',
-  identity_in_use: 'This provider account is already connected to another Orbit account.',
-  identity_conflict: 'Another account of this provider is already connected. Disconnect it first.',
-  provider_already_connected: 'This provider is already connected.',
-  identity_not_found: 'This provider is not connected.',
-  last_sign_in_method: 'This is your only way to sign in. Set a password or connect another account first.',
-  invalid_password_token: 'The sign-in took too long or was already used. Try again.',
-  passkeys_unavailable: 'This server does not offer passkeys.',
-  invalid_passkey: 'This passkey cannot sign in. It was removed from your account, or the account is suspended.',
-}
+type ProviderErrorCode = keyof (typeof auth)['mobile']['providerErrors']
+/** The codes with a message of the app's own (`auth:mobile.providerErrors`), worded for the app's sign-in. */
+const MESSAGE_CODES: ReadonlySet<string> = new Set<ProviderErrorCode>([
+  'provider_not_configured',
+  'invalid_redirect',
+  'authentication_busy',
+  'invalid_handoff',
+  'provider_denied',
+  'provider_failed',
+  'provider_email_unverified',
+  'registration_closed',
+  'account_email_unverified',
+  'account_suspended',
+  'session_mismatch',
+  'identity_mismatch',
+  'identity_in_use',
+  'identity_conflict',
+  'provider_already_connected',
+  'identity_not_found',
+  'last_sign_in_method',
+  'invalid_password_token',
+  'passkeys_unavailable',
+  'invalid_passkey',
+])
+
 
 /** A readable message for a provider flow's error; other errors keep the server's own detail. */
 export function providerErrorMessage(error: unknown): string {
-  if (error instanceof ApiProblem) return MESSAGES[error.code] ?? error.detail
+  if (error instanceof ApiProblem) return MESSAGE_CODES.has(error.code) ? i18next.t(`auth:mobile.providerErrors.${error.code as ProviderErrorCode}`) : error.detail
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -229,7 +232,7 @@ export async function disconnect(client: OrbitClient, provider: Provider): Promi
 /** How the account signs in, for the profile: "Password", then each connected provider. */
 export function signInMethods(hasPassword: boolean | undefined, connected: readonly ConnectedAccount[], oidcName?: string | null): string[] {
   const providers = PROVIDERS.filter((provider) => connected.some((account) => account.provider === provider))
-  return [...(hasPassword !== false ? ['Password'] : []), ...providers.map((provider) => providerLabel(provider, oidcName))]
+  return [...(hasPassword !== false ? [i18next.t('auth:fields.password')] : []), ...providers.map((provider) => providerLabel(provider, oidcName))]
 }
 
 export interface ProviderRow {

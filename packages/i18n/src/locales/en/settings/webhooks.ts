@@ -1,6 +1,9 @@
 /** Outgoing webhooks (Settings › Webhooks). */
 export default {
   webhooks: {
+    hideDeliveries: 'Hide deliveries',
+    attemptCount_one: '{{count}} attempt',
+    attemptCount_other: '{{count}} attempts',
     title: 'Webhooks',
     managersOnly: 'Only workspace owners and administrators can manage webhooks.',
     description: 'Orbit posts signed JSON to your URL when a task in a selected project is created, changed or moved to the trash. Deliveries are retried for about a day.',

@@ -70,6 +70,10 @@ import type {
   StorageOptionsBody,
   StorageView,
 } from '@orbit/api/generated/types.gen'
+// the instance `src/i18n` initialises, imported straight from i18next so that bun tests of this module need no React Native
+import i18n from 'i18next'
+import { ApiProblem } from '@orbit/api/problem'
+import { problemKey } from '@orbit/i18n/problem'
 
 import { formatBytes } from './account-api'
 import type { OrbitClient } from './orbit'
@@ -92,6 +96,16 @@ export const adminKeys = {
   backupItems: (backupId: string, workspaceId: string, kind: BackupItemKind, search: string) => ['admin', 'backups', backupId, 'items', workspaceId, kind, search] as const,
   jobs: ['admin', 'jobs'] as const,
   settings: ['admin', 'settings'] as const,
+}
+
+/**
+ * A failed admin request's message: the translated `detail` of a known server problem, else the error's own text (the
+ * server's `detail`, or the network error), as the screens showed before.
+ */
+export function adminProblem(error: unknown): string {
+  if (!(error instanceof ApiProblem)) return error instanceof Error ? error.message : String(error)
+  const key = problemKey(error.code, error.detail)
+  return key ? i18n.t(`errors:${key}`) : error.detail
 }
 
 /** The audit log's path, for the CSV export. */
@@ -153,7 +167,7 @@ export function restoreItemBody(item: Pick<BackupItem, 'id' | 'kind' | 'child_co
 /** A backup row's second line: the parent page and sub-pages of a page, the project and number of a task. */
 export function backupItemSubtitle(item: BackupItem): string | undefined {
   const parts = item.kind === 'page'
-    ? [item.parent_title ? `In ${item.parent_title}` : null, item.child_count > 0 ? `${item.child_count} ${item.child_count === 1 ? 'sub-page' : 'sub-pages'}` : null]
+    ? [item.parent_title ? i18n.t('admin:backupBrowse.inParent', { title: item.parent_title }) : null, item.child_count > 0 ? i18n.t('admin:backupBrowse.subPages', { count: item.child_count }) : null]
     : [item.project_name, item.number != null ? `#${item.number}` : null]
   const text = parts.filter((part): part is string => !!part).join(' · ')
   return text || undefined
@@ -161,8 +175,8 @@ export function backupItemSubtitle(item: BackupItem): string | undefined {
 
 /** `Restored as …`, with the files the backup did not have. */
 export function restoredText(item: Pick<RestoredItem, 'title' | 'missing_files'>): string {
-  const missing = item.missing_files > 0 ? ` ${item.missing_files} ${item.missing_files === 1 ? 'file was' : 'files were'} not in the backup.` : ''
-  return `Restored as ${item.title || 'Untitled'}.${missing}`
+  const missing = item.missing_files > 0 ? ` ${i18n.t('admin:backupBrowse.missingFiles', { count: item.missing_files })}` : ''
+  return `${i18n.t('admin:backupBrowse.mobile.restored', { title: item.title || i18n.t('admin:backupBrowse.untitled') })}${missing}`
 }
 
 /**
@@ -291,34 +305,54 @@ const EMAILS_THE_PERSON_ON_CLOUD: ReadonlySet<AdminAction> = new Set(['change-em
 
 /** Why the Manage menu offers `action` but turns it off, or null when it can run. */
 export function adminActionBlocked(action: AdminAction, options: Pick<AuthOptions, 'billing_enabled' | 'email_enabled'> | undefined): string | null {
-  return options?.billing_enabled === true && !options.email_enabled && EMAILS_THE_PERSON_ON_CLOUD.has(action) ? 'Needs a mail server on Orbit Cloud' : null
+  return options?.billing_enabled === true && !options.email_enabled && EMAILS_THE_PERSON_ON_CLOUD.has(action) ? i18n.t('admin:users.noMailServer') : null
 }
 
-/** `Root`, `Admin`, `2FA`, `Suspended`: the badges beside a user's name. A deleted account has only `Deleted`. */
-export function adminBadges(user: AdminUser): string[] {
+export type AdminBadge = 'Root' | 'Admin' | '2FA' | 'Suspended' | 'Deleted'
+
+/**
+ * `Root`, `Admin`, `2FA`, `Suspended`: the badges beside a user's name. A deleted account has only `Deleted`. These are
+ * ids; `adminBadgeLabel` gives the words.
+ */
+export function adminBadges(user: AdminUser): AdminBadge[] {
   if (user.deleted) return ['Deleted']
-  return [user.root ? 'Root' : user.admin ? 'Admin' : null, user.two_factor ? '2FA' : null, user.suspended ? 'Suspended' : null].filter((badge): badge is string => badge !== null)
+  return [user.root ? 'Root' : user.admin ? 'Admin' : null, user.two_factor ? '2FA' : null, user.suspended ? 'Suspended' : null].filter((badge): badge is AdminBadge => badge !== null)
+}
+
+export function adminBadgeLabel(badge: AdminBadge): string {
+  switch (badge) {
+    case 'Root':
+      return i18n.t('admin:users.badges.root')
+    case 'Admin':
+      return i18n.t('admin:users.badges.admin')
+    case '2FA':
+      return i18n.t('admin:users.badges.twoFactor')
+    case 'Suspended':
+      return i18n.t('admin:users.badges.suspended')
+    case 'Deleted':
+      return i18n.t('admin:deleted')
+  }
 }
 
 /** Who did it: the account's name, or `System` for the server's own events. */
-export const auditActor = (event: Pick<AuditEvent, 'actor_id' | 'actor_name'>) => (event.actor_id ? (event.actor_name ?? 'Unknown account') : 'System')
+export const auditActor = (event: Pick<AuditEvent, 'actor_id' | 'actor_name'>) => (event.actor_id ? (event.actor_name ?? i18n.t('admin:audit.unknownAccount')) : i18n.t('admin:audit.system'))
 
 /** The web's job names; an unknown kind shows as it is. */
-const JOB_LABELS: Record<string, string> = {
-  'notion.scan': 'Notion scans',
-  'notion.import': 'Notion imports',
-  'obsidian.scan': 'Obsidian scans',
-  'obsidian.import': 'Obsidian imports',
-  'asana.scan': 'Asana scans',
-  'asana.import': 'Asana imports',
-  'linear.scan': 'Linear scans',
-  'linear.import': 'Linear imports',
-  'trello.scan': 'Trello scans',
-  'trello.import': 'Trello imports',
-  'workspace.export': 'Workspace exports',
-}
-export const jobLabel = (kind: string) => JOB_LABELS[kind] ?? kind
-export const limitText = (limit: number | null | undefined) => (limit == null ? 'no limit' : String(limit))
+const JOB_LABELS = {
+  'notion.scan': 'notionScan',
+  'notion.import': 'notionImport',
+  'obsidian.scan': 'obsidianScan',
+  'obsidian.import': 'obsidianImport',
+  'asana.scan': 'asanaScan',
+  'asana.import': 'asanaImport',
+  'linear.scan': 'linearScan',
+  'linear.import': 'linearImport',
+  'trello.scan': 'trelloScan',
+  'trello.import': 'trelloImport',
+  'workspace.export': 'workspaceExport',
+} as const
+export const jobLabel = (kind: string) => (kind in JOB_LABELS ? i18n.t(`admin:jobs.kinds.${JOB_LABELS[kind as keyof typeof JOB_LABELS]}`) : kind)
+export const limitText = (limit: number | null | undefined) => (limit == null ? i18n.t('admin:jobs.unlimited') : String(limit))
 
 /** How often the settings refresh: every 1 s while Orbit counts the files to move, every 2 s while images
     compress, every 5 s while files move, else not at all. */
@@ -456,11 +490,13 @@ export function s3Body(draft: S3Draft): S3Body {
   }
 }
 
-export const BACKUP_SCHEDULE_OPTIONS: readonly { value: BackupSchedule; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'hourly', label: 'Every hour' },
-  { value: 'daily', label: 'Every day' },
-]
+/** The words are getters: they follow the language at render. */
+export const BACKUP_SCHEDULE_OPTIONS: readonly { value: BackupSchedule; label: string }[] = (['off', 'hourly', 'daily'] as const).map((value) => ({
+  value,
+  get label() {
+    return i18n.t(`admin:storage.schedule.${value}`)
+  },
+}))
 
 /** The Storage page's options with one change, as the server wants all of them. */
 export function storageOptions(storage: StorageView, change: Partial<StorageOptionsBody>): StorageOptionsBody {
@@ -473,24 +509,25 @@ const KEEP_DELETED_DAYS = [1, 7, 14, 30, 40, 90, 180, 365]
 export function keepDeletedOptions(current: number): { value: string; label: string }[] {
   return [...new Set([...KEEP_DELETED_DAYS, current])]
     .sort((left, right) => left - right)
-    .map((days) => ({ value: String(days), label: days === 1 ? '1 day' : `${days} days` }))
+    .map((days) => ({ value: String(days), label: i18n.t('admin:storage.usage.days', { count: days }) }))
 }
 
 /** `3 files left to move to the bucket.`, or `null` when nothing is waiting. */
 export function movingText(storage: Pick<StorageView, 'checking' | 'files_to_move' | 'attachments_in_s3'>): string | null {
-  if (storage.checking) return 'Checking which files to move…'
+  if (storage.checking) return i18n.t('admin:storage.usage.checking')
   if (storage.files_to_move <= 0) return null
-  return `${storage.files_to_move} ${storage.files_to_move === 1 ? 'file' : 'files'} left to move ${storage.attachments_in_s3 ? 'to the bucket' : 'to this server'}.`
+  const count = storage.files_to_move
+  return storage.attachments_in_s3 ? i18n.t('admin:storage.usage.movingToBucket', { count }) : i18n.t('admin:storage.usage.movingToServer', { count })
 }
 
 /** The Images card's status line, or `null` before the first run. */
 export function compressionText(status: CompressionStatus): string | null {
   const done = status.compressed + status.skipped
   const summary = status.compressed > 0
-    ? `${status.compressed} ${status.compressed === 1 ? 'image' : 'images'} compressed: ${formatBytes(status.bytes_before)} → ${formatBytes(status.bytes_after)}.`
-    : 'No image was compressed.'
-  if (status.running) return `Compressing… ${done} ${done === 1 ? 'file' : 'files'} checked. ${summary}`
-  return done > 0 ? `Done. ${summary}` : null
+    ? i18n.t('admin:storage.images.compressed', { count: status.compressed, before: formatBytes(status.bytes_before), after: formatBytes(status.bytes_after) })
+    : i18n.t('admin:storage.images.none')
+  if (status.running) return i18n.t('admin:storage.images.running', { count: done, summary })
+  return done > 0 ? i18n.t('admin:storage.images.done', { summary }) : null
 }
 
 export type JobDraft = Record<string, { concurrency: string; workspace_concurrency: string }>
@@ -520,5 +557,5 @@ export function jobLimitsBody(kinds: readonly JobLimitView[], draft: JobDraft): 
 /** The line shown once a move the admin started is done, or `null` while it runs or after it failed. */
 export function movedText(storage: Pick<StorageView, 'checking' | 'files_to_move' | 'attachments_in_s3' | 'move_error'>): string | null {
   if (movingText(storage) || storage.move_error) return null
-  return storage.attachments_in_s3 ? 'Done. All files are in the bucket.' : 'Done. All files are on this server.'
+  return storage.attachments_in_s3 ? i18n.t('admin:storage.usage.movedToBucket') : i18n.t('admin:storage.usage.movedToServer')
 }

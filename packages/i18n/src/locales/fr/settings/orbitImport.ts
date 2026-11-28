@@ -2,6 +2,37 @@ import type { Translation } from '../../../types'
 import type source from '../../en/settings/orbitImport'
 
 export default {
+  importMobile: {
+    backToImport: 'Retour à l’import',
+    recentItems: '{{done}} éléments sur {{total}}',
+    orbit: {
+      connect: 'Connecter une autre instance Orbit',
+      chooseTitle: 'Choisissez ce qu’il faut importer',
+      selectPrivatePages: 'mes pages privées',
+      selectCustomPages: 'les pages personnalisées',
+      phase: {
+        exporting: 'L’autre instance prépare l’export…',
+        exportingText: 'Elle crée un ZIP de tout ce que le jeton peut lire. Les grands espaces de travail prennent quelques minutes.',
+        downloading: 'Téléchargement de l’export…',
+        downloadingText: 'Copie du ZIP depuis l’autre instance.',
+        reading: 'Lecture de l’export…',
+        readingText: 'Liste des projets, des pages et des salons qu’il contient.',
+      },
+      errors: {
+        appKeyMissing: 'Orbit n’est pas encore prêt à importer. Demandez à l’administrateur d’Orbit de définir la clé de l’application.',
+        urlInvalid: 'Saisissez l’adresse de l’autre instance Orbit, par exemple https://orbit.example.com.',
+        tokenInvalid: 'L’autre instance Orbit a refusé ce jeton. Vérifiez que vous avez copié le jeton en entier et qu’il n’a pas été révoqué.',
+        scopeMissing: 'Ce jeton ne permet pas d’exporter. Créez un jeton de type « Export de l’espace de travail » ou « Export personnel ».',
+        unreachable: 'L’autre instance Orbit est injoignable. Vérifiez l’adresse et réessayez.',
+        exportTooLarge: 'L’export dépasse ce que ce serveur accepte. Demandez à l’administrateur d’augmenter la limite d’envoi.',
+        formatUnsupported: 'Ce fichier n’est pas un export Orbit, ou il provient d’une version que ce serveur ne sait pas lire.',
+        forbidden: 'Seuls les propriétaires et les administrateurs de l’espace de travail peuvent importer un espace de travail entier. Pour importer uniquement vos propres pages privées et conversations, utilisez un jeton « Export personnel ».',
+      },
+    },
+    obsidian: {
+      chooseZip: 'Choisissez le fichier .zip du coffre',
+    },
+  },
   orbitImport: {
     title: 'Importer depuis Orbit',
     openRunning: 'Ouvrir l’import en cours',

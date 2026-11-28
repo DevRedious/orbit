@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { Pressable, type TextInputProps, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import { TextInput } from './scaled'
 
 import { useTheme } from '../theme'
@@ -25,6 +26,7 @@ export interface InputProps extends Omit<TextInputProps, 'style'> {
  * field gets the web `PasswordInput`'s eye button, which shows or hides the password.
  */
 export function Input({ label, required = false, description, help, error, multiline, accessory, secureTextEntry, ...props }: InputProps) {
+  const { t } = useTranslation('shell')
   const { colors, scheme } = useTheme()
   const [visible, setVisible] = useState(false)
   const input = (
@@ -46,7 +48,7 @@ export function Input({ label, required = false, description, help, error, multi
       {input}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+        accessibilityLabel={visible ? t('ui.hidePassword') : t('ui.showPassword')}
         accessibilityState={{ selected: visible, disabled: props.editable === false }}
         disabled={props.editable === false}
         onPress={() => setVisible((shown) => !shown)}

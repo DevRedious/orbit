@@ -2,6 +2,7 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDeferredValue, useRef } from 'react'
 import { Alert } from 'react-native'
+import i18next from 'i18next'
 
 import { keys } from '../data/keys'
 import * as api from '../data/orbit'
@@ -106,10 +107,10 @@ export function useTaskWrite(taskId: string) {
     onError: (error, patch, previous) => {
       if (previous) setTask(previous)
       void queryClient.invalidateQueries({ queryKey: taskKey })
-      if (isVersionConflict(error)) Alert.alert('Task changed', 'Someone else changed this task. Showing the latest version; try again.')
-      else if ('parent_task_id' in patch) Alert.alert('Could not change the parent', parentErrorMessage(error))
-      else if ('duplicate_of_id' in patch) Alert.alert(patch.duplicate_of_id ? 'Couldn’t mark as duplicate' : 'Couldn’t unmark as duplicate', errorMessage(error))
-      else Alert.alert('Task update failed', errorMessage(error))
+      if (isVersionConflict(error)) Alert.alert(i18next.t('shell:mobile.alerts.tasks.changed'), i18next.t('shell:mobile.alerts.tasks.changedShowingLatest'))
+      else if ('parent_task_id' in patch) Alert.alert(i18next.t('shell:mobile.alerts.tasks.parentFailed'), parentErrorMessage(error))
+      else if ('duplicate_of_id' in patch) Alert.alert(patch.duplicate_of_id ? i18next.t('shell:mobile.alerts.tasks.markDuplicateFailed') : i18next.t('shell:mobile.alerts.tasks.unmarkDuplicateFailed'), errorMessage(error))
+      else Alert.alert(i18next.t('shell:mobile.alerts.tasks.updateFailed'), errorMessage(error))
     },
     onSuccess: (updated) => {
       // while later taps are on their way, keep what they show and take only the new version
@@ -148,12 +149,12 @@ export function useRelationWrites(taskId: string) {
   const add = useMutation({
     mutationFn: (body: { type: taskApi.NewTaskRelationType; task_id: string }) => taskApi.addRelation(client, workspaceId, taskId, body),
     onSuccess: refresh,
-    onError: (error) => Alert.alert('Couldn’t add the relation', errorMessage(error)),
+    onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.addRelationFailed'), errorMessage(error)),
   })
   const remove = useMutation({
     mutationFn: (relationId: string) => taskApi.removeRelation(client, workspaceId, taskId, relationId),
     onSuccess: refresh,
-    onError: (error) => Alert.alert('Couldn’t remove the relation', errorMessage(error)),
+    onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.removeRelationFailed'), errorMessage(error)),
   })
   return { add, remove }
 }
@@ -247,7 +248,7 @@ export function useAdoptSubIssue(parentId: string) {
       void queryClient.invalidateQueries({ queryKey: keys.task(workspaceId, parentId) })
     },
     onError: (error) =>
-      isVersionConflict(error) ? Alert.alert('Task changed', 'Someone else changed that task. Try again.') : Alert.alert('Could not change the parent', parentErrorMessage(error)),
+      isVersionConflict(error) ? Alert.alert(i18next.t('shell:mobile.alerts.tasks.changed'), i18next.t('shell:mobile.alerts.tasks.changedTryAgain')) : Alert.alert(i18next.t('shell:mobile.alerts.tasks.parentFailed'), parentErrorMessage(error)),
   })
 }
 
@@ -315,7 +316,7 @@ export function useProjectOrder() {
     },
     onError: (error, _ids, snapshot) => {
       queryClient.setQueryData(key, snapshot?.previous)
-      Alert.alert('Could not reorder the projects.', errorMessage(error))
+      Alert.alert(i18next.t('shell:mobile.alerts.tasks.reorderProjectsFailed'), errorMessage(error))
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   })
@@ -337,20 +338,20 @@ export function useTimeEntryWrites(taskId: string) {
     create: useMutation({
       mutationFn: (draft: timeApi.TimeEntryDraft) => timeApi.createTimeEntry(client, workspaceId, taskId, draft),
       onSuccess: refresh,
-      onError: (error) => Alert.alert('Couldn’t log the time', errorMessage(error)),
+      onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.logTimeFailed'), errorMessage(error)),
     }),
     update: useMutation({
       mutationFn: ({ entry, draft }: { entry: timeApi.TimeEntry; draft: timeApi.TimeEntryDraft }) => timeApi.updateTimeEntry(client, workspaceId, entry, draft),
       onSuccess: refresh,
       onError: (error) => {
         refresh()
-        Alert.alert('Couldn’t save the time entry', errorMessage(error))
+        Alert.alert(i18next.t('shell:mobile.alerts.tasks.saveTimeEntryFailed'), errorMessage(error))
       },
     }),
     remove: useMutation({
       mutationFn: (entryId: string) => timeApi.deleteTimeEntry(client, workspaceId, entryId),
       onSuccess: refresh,
-      onError: (error) => Alert.alert('Couldn’t delete the time entry', errorMessage(error)),
+      onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.deleteTimeEntryFailed'), errorMessage(error)),
     }),
   }
 }

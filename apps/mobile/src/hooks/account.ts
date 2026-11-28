@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import * as ImagePicker from 'expo-image-picker'
 import { useEffect, useState } from 'react'
 import { Alert } from 'react-native'
+import i18next from 'i18next'
 
 import * as account from '../data/account-api'
 import { keys } from '../data/keys'
@@ -24,7 +25,7 @@ export async function pickImage({ square, maxBytes }: { square: boolean; maxByte
   const asset = result.canceled ? undefined : result.assets[0]
   if (!asset) return null
   if (maxBytes && asset.fileSize && asset.fileSize > maxBytes) {
-    throw new Error(`This picture is ${account.formatBytes(asset.fileSize)}; the limit is ${account.formatBytes(maxBytes)}. Crop it closer or pick a smaller one.`)
+    throw new Error(i18next.t('shell:mobile.alerts.account.pictureTooLarge', { size: account.formatBytes(asset.fileSize), limit: account.formatBytes(maxBytes) }))
   }
   return uploadPart(asset.uri, account.pickedImageName(asset))
 }
@@ -81,7 +82,7 @@ export function useSetStatus({ alertOnError = true }: { alertOnError?: boolean }
     },
     onError: (_error, _status, context) => {
       if (context) setUser(context.previous)
-      if (alertOnError) Alert.alert('Could not update your status', 'Try again.')
+      if (alertOnError) Alert.alert(i18next.t('shell:mobile.alerts.account.statusFailed'), i18next.t('shell:mobile.alerts.account.tryAgain'))
     },
     onSuccess: setUser,
   })
@@ -135,7 +136,7 @@ export function useRevokeSessions() {
     mutationFn: async (ids: string[]) => {
       const results = await Promise.allSettled(ids.map((id) => account.revokeSession(client, id)))
       const failed = results.filter((result) => result.status === 'rejected').length
-      if (failed > 0) throw new Error(`${failed} of ${ids.length} sessions could not be revoked.`)
+      if (failed > 0) throw new Error(i18next.t('settings:sessions.partialFailure', { failed, total: ids.length }))
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: account.accountKeys.sessions }),
   })
@@ -242,7 +243,7 @@ export function useConfirmIdentity() {
   const accounts = useConnectedAccounts()
   return async () => {
     const provider = accounts.data?.[0]?.provider
-    if (!provider) throw new Error('Sign out and sign in again to confirm this change.')
+    if (!provider) throw new Error(i18next.t('shell:mobile.alerts.account.signInAgainToConfirm'))
     return (await providers.startProviderSignIn(client, provider, 'confirm', providerDevice)).kind === 'confirmed'
   }
 }

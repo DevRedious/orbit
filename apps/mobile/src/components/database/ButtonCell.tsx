@@ -5,6 +5,7 @@ import { dayOf } from '@orbit/database/dates'
 import type { Property, Row } from '@orbit/database/types'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, Linking } from 'react-native'
 
 import * as api from '../../data/database-api'
@@ -26,11 +27,12 @@ function PressButton({ property, row, databaseId, linkId, notify }: { property: 
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const readOnly = useWorkspaceReadOnly()
+  const { t } = useTranslation(['database', 'common'])
   const press = useDatabaseWrite<string, DatabaseButtonPress>(databaseId, linkId, notify, {
     request: (propertyId) => api.pressButton(client, workspaceId, databaseId, row.id, propertyId, dayOf(new Date())),
     reconcile: (detail, result) => ({ ...detail, rows: detail.rows.map((other) => (other.id === result.row.id ? result.row : other)) }),
     refetch: true,
-    error: 'Could not run the button.',
+    error: t('buttonConfig.runFailed'),
   })
   const label = buttonLabel(property)
   const run = () =>
@@ -38,7 +40,7 @@ function PressButton({ property, row, databaseId, linkId, notify }: { property: 
       onSuccess: (result) => {
         const others = new Set(result.created_rows.map((created) => created.database_id).filter((id) => id !== databaseId))
         for (const id of others) void queryClient.invalidateQueries({ queryKey: keys.database(workspaceId, id) })
-        if (result.open_url) void Linking.openURL(result.open_url).catch(() => notify('Could not open the link.'))
+        if (result.open_url) void Linking.openURL(result.open_url).catch(() => notify(t('mobile.openLinkFailed')))
       },
     })
   return (
@@ -53,8 +55,8 @@ function PressButton({ property, row, databaseId, linkId, notify }: { property: 
         const question = property.config.confirm
         if (!question) return run()
         Alert.alert(label, question, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Continue', onPress: run },
+          { text: t('common:cancel'), style: 'cancel' },
+          { text: t('buttonConfig.continue'), onPress: run },
         ])
       }}
     />

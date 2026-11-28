@@ -2,8 +2,9 @@
  * What the database screens decide on a phone, as plain data: which view is open, which properties a row of the list
  * shows. The view logic itself (filter, sort, groups) is `@orbit/database`.
  */
-import { CALCULATION_LABELS, calculate } from '@orbit/database/calculate'
-import type { DatabasePropertyType, DatabaseView, OptionColor, Property, Row, ViewConfig, ViewContext } from '@orbit/database/types'
+import { calculate } from '@orbit/database/calculate'
+import type { DatabaseFilterOperator, DatabasePropertyType, DatabaseView, OptionColor, Property, Row, ViewConfig, ViewContext } from '@orbit/database/types'
+import i18next from 'i18next'
 
 import type { IconName } from '../ui'
 
@@ -65,7 +66,22 @@ export function listProperties(properties: readonly Property[], config: ViewConf
 
 /** "Advanced filter (3 rules)": a filter with groups, which the web edits (spec P2 5.5). */
 export function advancedFilterLabel(count: number): string {
-  return `Advanced filter (${count === 1 ? '1 rule' : `${count} rules`})`
+  return i18next.t('database:mobile.filters.advanced', { rules: i18next.t('database:filter.ruleCount', { count }) })
+}
+
+/** Symbol operators read the same in every language, as on the web. */
+const SYMBOL_OPERATORS: Partial<Record<DatabaseFilterOperator, string>> = { '=': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' }
+
+/** A filter operator in the UI language (the web's `operatorLabel`). */
+export function operatorLabel(operator: DatabaseFilterOperator): string {
+  const symbol = SYMBOL_OPERATORS[operator]
+  if (symbol !== undefined) return symbol
+  return i18next.t(`database:operator.${operator as Exclude<DatabaseFilterOperator, '=' | '!=' | '>' | '<' | '>=' | '<='>}`)
+}
+
+/** A relative date value (`today`, `one_week_ago`…) in the UI language, or `undefined` for anything else. */
+export function relativeDateLabel(value: string): string | undefined {
+  return i18next.exists(`database:relativeDate.${value}`) ? i18next.t(`database:relativeDate.${value}` as 'database:relativeDate.today') : undefined
 }
 
 /**
@@ -78,7 +94,7 @@ export function summaryLines(properties: readonly Property[], config: ViewConfig
     const property = byId.get(column.property_id)
     const fn = config.calculations[column.property_id]
     if (!property || column.hidden || !fn) return []
-    return [{ id: property.id, text: `${property.name} · ${CALCULATION_LABELS[fn].short} ${calculate(rows, property, fn, ctx).value}` }]
+    return [{ id: property.id, text: `${property.name} · ${i18next.t(`database:calculationShort.${fn}`)} ${calculate(rows, property, fn, ctx).value}` }]
   })
 }
 

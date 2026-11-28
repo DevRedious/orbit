@@ -1,3 +1,6 @@
+// the app's i18next instance (`src/i18n`, `src/test-setup.ts` in tests)
+import i18next from 'i18next'
+
 /**
  * Markdown (task descriptions, comments, chat) to readable plain text: paragraphs and list bullets stay, the markup
  * goes. Code keeps its text as written.
@@ -50,7 +53,7 @@ function styles(text: string): string {
   const urls: string[] = []
   return (
     text
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_match, alt: string) => alt || 'Image')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_match, alt: string) => alt || i18next.t('shell:image'))
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1')
       // A bare URL keeps its `_` and `*` (`PNG_transparency_demo.png`): it is set aside while the styles go.

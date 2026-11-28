@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { useMailEnabled } from '../../../hooks/mail'
 import { useOrbit } from '../../../orbit-context'
@@ -13,19 +14,21 @@ export function useMailManager(): boolean {
 
 /** The web's `MailManagersOnly`, and a note when mail is off on the server; else `children`. */
 export function MailManagerGate({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = useTranslation('settings')
   const { workspace } = useOrbit()
   const enabled = useMailEnabled()
   if (!enabled) {
     return (
       <SettingsCard title={title}>
-        <Text className="text-[14px] leading-[20px] text-muted-foreground">Mail is off on this Orbit server. An instance administrator can turn it on in Admin → Mail.</Text>
+        <Text className="text-[14px] leading-[20px] text-muted-foreground">{t('mail.mailOffAdmin')}</Text>
       </SettingsCard>
     )
   }
   if (!workspace.permissions.includes('mail.manage')) {
     return (
       <SettingsCard title={title}>
-        <Text className="text-[14px] leading-[20px] text-muted-foreground">Only workspace owners and administrators can manage mail.</Text>
+        <Text className="text-[14px] leading-[20px] text-muted-foreground">{t('mail.managersOnly')}</Text>
+
       </SettingsCard>
     )
   }

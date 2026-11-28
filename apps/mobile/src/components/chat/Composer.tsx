@@ -5,6 +5,7 @@ import { requireOptionalNativeModule } from 'expo'
 import type { PasteEventPayload, TextInputWrapperViewProps } from 'expo-paste-input'
 import * as ImagePicker from 'expo-image-picker'
 import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Image, Platform, Pressable, ScrollView, type TextInputInstance, View } from 'react-native'
 import { TextInput } from '../../ui/scaled'
 
@@ -48,6 +49,7 @@ type Mode = { kind: 'new'; replyTo: MessageRecord | null } | { kind: 'edit'; mes
  * the reply or edit target, and the messages on their way.
  */
 export function useComposer(conversationId: string, threadRootId: string | null) {
+  const { t } = useTranslation('chat')
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState('')
@@ -75,7 +77,7 @@ export function useComposer(conversationId: string, threadRootId: string | null)
       (file) => setFiles((list) => list.map((item) => (item.key === key ? { ...item, status: 'ready', file } : item))),
       (error) => {
         setFiles((list) => list.map((item) => (item.key === key ? { ...item, status: 'failed' } : item)))
-        showError('The file was not uploaded', error)
+        showError(t('mobile.errors.uploadFile'), error)
       },
     )
 
@@ -115,7 +117,7 @@ export function useComposer(conversationId: string, threadRootId: string | null)
         (error) => {
           setDraft(typed)
           setMode({ kind: 'edit', message })
-          showError('The message was not edited', error)
+          showError(t('mobile.errors.editMessage'), error)
         },
       )
       return
@@ -136,7 +138,7 @@ export function useComposer(conversationId: string, threadRootId: string | null)
       (error) => {
         setPending((list) => list.filter((other) => other.nonce !== item.nonce))
         setDraft((current) => current || typed)
-        showError('Message not sent', error)
+        showError(t('mobile.errors.sendMessage'), error)
       },
     )
   }
@@ -173,7 +175,8 @@ export type ComposerState = ReturnType<typeof useComposer>
  * The web chat composer: the reply or edit banner, the picked files, the field, then attach / emoji / mention on the
  * left and send on the right. In a thread, "Also send to" the conversation sits under it.
  */
-export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: ComposerState; placeholder: string; nameOf: (userId: string) => string; alsoSendTo?: string }) {
+export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: ComposerState; placeholder: string; nameOf: (userId: string) => string; /** The whole label: "Also send to #general". */ alsoSendTo?: string }) {
+  const { t } = useTranslation(['chat', 'common'])
   const { colors, scheme } = useTheme()
   const [focused, setFocused] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
@@ -199,7 +202,7 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images', 'videos'], allowsMultipleSelection: !camera, selectionLimit: 10, quality: 0.9 }
     if (camera) {
       const permission = await ImagePicker.requestCameraPermissionsAsync()
-      if (!permission.granted) return showError('No camera access', new Error('Allow Orbit to use the camera in Settings.'))
+      if (!permission.granted) return showError(t('mobile.errors.noCamera'), new Error(t('mobile.errors.allowCamera')))
     }
     const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options)
     if (result.canceled) return
@@ -225,7 +228,7 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
     )
   }
 
-  const banner = mode.kind === 'edit' ? 'Editing message' : mode.replyTo ? `Replying to ${nameOf(mode.replyTo.author_id)}` : null
+  const banner = mode.kind === 'edit' ? t('mobile.composer.editing') : mode.replyTo ? t('mobile.composer.replyingTo', { name: nameOf(mode.replyTo.author_id) }) : null
   return (
     <View className="m-2 gap-1.5">
       {banner ? (
@@ -234,7 +237,7 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
           <Text numberOfLines={1} className="text-[12px] flex-1 text-muted-foreground">
             {banner}
           </Text>
-          <IconButton icon="x" label={mode.kind === 'edit' ? 'Cancel editing' : 'Cancel reply'} size={24} iconSize={14} color={colors.mutedForeground} onPress={state.cancelMode} />
+          <IconButton icon="x" label={mode.kind === 'edit' ? t('mobile.composer.cancelEditing') : t('composer.cancelReply')} size={24} iconSize={14} color={colors.mutedForeground} onPress={state.cancelMode} />
         </View>
       ) : null}
       <View className={`rounded-lg border bg-input/30 ${focused ? 'border-ring' : 'border-input'}`}>
@@ -247,11 +250,11 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
                   <Text numberOfLines={1} className="font-noto-medium text-[12px]">
                     {file.name}
                   </Text>
-                  <Text className={`text-[11px] ${file.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{file.status === 'uploading' ? 'Uploading…' : file.status === 'failed' ? 'Upload failed' : 'Ready'}</Text>
+                  <Text className={`text-[11px] ${file.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{file.status === 'uploading' ? t('mobile.composer.uploading') : file.status === 'failed' ? t('mobile.composer.uploadFailed') : t('mobile.composer.ready')}</Text>
                 </View>
                 {file.status === 'uploading' ? <Spinner /> : null}
                 <View className="absolute top-0.5 right-0.5">
-                  <IconButton icon="x" label={`Remove ${file.name}`} size={22} iconSize={12} color={colors.mutedForeground} onPress={() => state.removeFile(file.key)} />
+                  <IconButton icon="x" label={t('composer.uploads.remove', { name: file.name })} size={22} iconSize={12} color={colors.mutedForeground} onPress={() => state.removeFile(file.key)} />
                 </View>
               </View>
             ))}
@@ -276,14 +279,14 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
           />
         </PasteField>
         <View className="flex-row items-center gap-1 p-1.5">
-          <IconButton icon="attach" label="Attach files" size={32} iconSize={20} disabled={mode.kind === 'edit'} onPress={() => setAttachOpen(true)} />
-          <IconButton icon="smile" label="Emoji" size={32} iconSize={20} onPress={() => setEmojiOpen(true)} />
-          <IconButton icon="at" label="Mention" size={32} iconSize={20} onPress={() => mention.mention('@')} />
-          <IconButton icon="hashtag" label="Mention a channel or task" size={32} iconSize={20} onPress={() => mention.mention('#')} />
+          <IconButton icon="attach" label={t('composer.attachFiles')} size={32} iconSize={20} disabled={mode.kind === 'edit'} onPress={() => setAttachOpen(true)} />
+          <IconButton icon="smile" label={t('mobile.composer.emoji')} size={32} iconSize={20} onPress={() => setEmojiOpen(true)} />
+          <IconButton icon="at" label={t('mobile.composer.mention')} size={32} iconSize={20} onPress={() => mention.mention('@')} />
+          <IconButton icon="hashtag" label={t('composer.mentionChannelOrTask')} size={32} iconSize={20} onPress={() => mention.mention('#')} />
           <View className="flex-1" />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={mode.kind === 'edit' ? 'Save' : 'Send'}
+            accessibilityLabel={mode.kind === 'edit' ? t('common:save') : t('composer.notify.confirm')}
             accessibilityState={{ disabled: !state.canSend }}
             disabled={!state.canSend}
             onPress={state.send}
@@ -304,16 +307,16 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
           <View className={`size-4 rounded-[4px] border items-center justify-center ${state.alsoInChannel ? 'border-primary bg-primary' : 'border-input'}`}>
             {state.alsoInChannel ? <Icon name="check" size={11} color={colors.primaryForeground} /> : null}
           </View>
-          <Text className="text-[12px] text-muted-foreground">Also send to {alsoSendTo}</Text>
+          <Text className="text-[12px] text-muted-foreground">{alsoSendTo}</Text>
         </Pressable>
       ) : null}
       <ActionSheet
         visible={attachOpen}
-        title="Attach"
+        title={t('mobile.composer.attach')}
         items={[
-          { key: 'library', label: 'Photo library', icon: 'display', onPress: () => void pickImages(false).catch((error) => showError('Could not open the photo library', error)) },
-          ...(Platform.OS === 'web' ? [] : [{ key: 'camera', label: 'Take a photo', icon: 'display' as const, onPress: () => void pickImages(true).catch((error) => showError('Could not open the camera', error)) }]),
-          { key: 'file', label: 'Choose a file', icon: 'documentDownload', onPress: () => void pickDocuments().catch((error) => showError('Could not open the files', error)) },
+          { key: 'library', label: t('mobile.composer.photoLibrary'), icon: 'display', onPress: () => void pickImages(false).catch((error) => showError(t('mobile.errors.openLibrary'), error)) },
+          ...(Platform.OS === 'web' ? [] : [{ key: 'camera', label: t('mobile.composer.takePhoto'), icon: 'display' as const, onPress: () => void pickImages(true).catch((error) => showError(t('mobile.errors.openCamera'), error)) }]),
+          { key: 'file', label: t('mobile.composer.chooseFile'), icon: 'documentDownload', onPress: () => void pickDocuments().catch((error) => showError(t('mobile.errors.openFiles'), error)) },
         ]}
         onClose={() => setAttachOpen(false)}
       />

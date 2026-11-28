@@ -1,6 +1,7 @@
 import type { GithubReviewThread } from '@orbit/api/generated/types.gen'
 import type { CommentTarget } from '@orbit/api/github'
 import { memo, useEffect, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { whileMounted } from '../../data/page-editor'
 import { markdownToText } from '../../data/markdown'
@@ -19,6 +20,7 @@ export const PullDiffView = memo(function PullDiffView({ path, patch, threads, o
   onLinesSelected: (target: CommentTarget) => void
 }) {
   const { scheme, colors } = useTheme()
+  const { t } = useTranslation('pulls')
   const latest = useRef({ onThreadPress, onLinesSelected })
   useEffect(() => {
     latest.current = { onThreadPress, onLinesSelected }
@@ -40,8 +42,9 @@ export const PullDiffView = memo(function PullDiffView({ path, patch, threads, o
           line: thread.line as number,
           resolved: thread.is_resolved,
           comments: thread.comments.map((comment) => ({ id: comment.id, author: comment.author.login, body: markdownToText(comment.body) })),
+          footer: [thread.comments.length > 2 ? t('mobile.diff.more', { number: thread.comments.length - 2 }) : null, thread.is_resolved ? t('diff.thread.resolved') : null, t('mobile.diff.tapToOpen')].filter(Boolean).join(' · '),
         })),
-    [threads, path],
+    [threads, path, t],
   )
   const actions = useMemo(
     () => ({

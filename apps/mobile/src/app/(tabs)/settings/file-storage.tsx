@@ -1,23 +1,25 @@
-import { canDeleteStorageFile, storageFileLabel, storageFilesPage } from '@orbit/api/storage'
+import { canDeleteStorageFile, storageFilesPage } from '@orbit/api/storage'
 import type { StorageFile } from '@orbit/api/generated/types.gen'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest } from '../../../components/settings/Dialog'
 import { FieldLabel, Note, OptionHint, SettingsCard, SettingsShell, Toggle, WORKSPACE_NAV } from '../../../components/settings/Shell'
-import { bucketMovedText, bucketMovingText, formatBytes, storageUse, type WorkspaceBucketView } from '../../../data/account-api'
+import { bucketMovedText, bucketMovingText, formatBytes, storageFileText, storagePageText, storageUse, type WorkspaceBucketView } from '../../../data/account-api'
 import { s3Body, s3Draft } from '../../../data/admin-api'
 import { useDeleteStorageFile, useWorkspaceBucket, useWorkspaceBucketWrites, useWorkspaceStorage } from '../../../hooks/account'
+import { problemMessage } from '../../../i18n/problem'
 import { useOrbit } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
 import { Button, Input, Spinner, Text, LabelTip } from '../../../ui'
 
-const TITLE = 'Own bucket'
-const DESCRIPTION =
-  "Keep this workspace's files in your own S3-compatible bucket (AWS S3, Cloudflare R2, …) instead of Orbit's storage. After you save, new files go to the bucket and existing files move there in the background. Orbit writes, reads and deletes a test file before it saves. The endpoint must be an https URL on the public internet."
+/** An API error in the UI language, or the error's own text. */
+const failure = (error: unknown) => problemMessage(error, errorMessage(error))
 
 /** The web's File storage page: the workspace's storage use, and its own S3 bucket for attachments. */
 export default function FileStorageScreen() {
+  const { t } = useTranslation(['settings', 'common'])
   const { workspace } = useOrbit()
   const [offset, setOffset] = useState(0)
   const storage = useWorkspaceStorage(offset)
@@ -36,24 +38,24 @@ export default function FileStorageScreen() {
       {!allowed ? null : bucket.data ? (
         <BucketCard key={workspace.id} view={bucket.data} />
       ) : (
-        <SettingsCard title={TITLE} description={DESCRIPTION}>
+        <SettingsCard title={t('fileStorage.title')} description={t('fileStorage.description')}>
           {bucket.isError ? (
             <View className="flex-row items-center gap-2">
-              <Note error>File storage could not be loaded.</Note>
-              <Button label="Retry" variant="ghost" onPress={() => void bucket.refetch()} />
+              <Note error>{t('fileStorage.bucketLoadFailed')}</Note>
+              <Button label={t('common:retry')} variant="ghost" onPress={() => void bucket.refetch()} />
             </View>
           ) : (
-            <Note loading>Loading file storage…</Note>
+            <Note loading>{t('fileStorage.bucketLoading')}</Note>
           )}
         </SettingsCard>
       )}
       <SettingsCard
-        title="Usage"
-        description="Files, emoji and stickers of this workspace. A file attached more than once counts once; a deleted file stops counting about a day after the trash is emptied."
+        title={t('fileStorage.usageTitle')}
+        description={t('fileStorage.usageDescription')}
       >
-        {storage.data ? <StorageBar {...storageUse(storage.data)} /> : <Note error={storage.isError} loading={!storage.isError}>{storage.isError ? 'Storage use could not be loaded.' : 'Loading storage…'}</Note>}
+        {storage.data ? <StorageBar {...storageUse(storage.data)} /> : <Note error={storage.isError} loading={!storage.isError}>{storage.isError ? t('fileStorage.usageFailed') : t('fileStorage.loadingUsage')}</Note>}
         {files.length ? (
-          <LargestFiles files={files} page={page} loading={storage.isFetching} onPage={setOffset} />
+          <LargestFiles files={files} page={page} pageLabel={storagePageText(offset, files.length, storage.data?.file_count ?? 0)} loading={storage.isFetching} onPage={setOffset} />
         ) : null}
       </SettingsCard>
     </SettingsShell>
@@ -61,6 +63,7 @@ export default function FileStorageScreen() {
 }
 
 function BucketCard({ view }: { view: WorkspaceBucketView }) {
+  const { t } = useTranslation('settings')
   const { save, remove } = useWorkspaceBucketWrites()
   const s3 = view.s3 ?? null
   const [draft, setDraft] = useState(() => s3Draft(s3))
@@ -83,9 +86,9 @@ function BucketCard({ view }: { view: WorkspaceBucketView }) {
   const plain = { autoCapitalize: 'none', autoCorrect: false } as const
 
   return (
-    <SettingsCard title={TITLE} description={DESCRIPTION}>
+    <SettingsCard title={t('fileStorage.title')} description={t('fileStorage.description')}>
       <View className="gap-4">
-        {view.removing ? <Note>Removing: files move back to Orbit's storage.</Note> : null}
+        {view.removing ? <Note>{t('fileStorage.removingShort')}</Note> : null}
         {moving ? (
           <View accessibilityRole="text" className="flex-row items-center gap-1.5">
             {/* the spinner stops when moving failed; Orbit only tries again later */}
@@ -94,51 +97,51 @@ function BucketCard({ view }: { view: WorkspaceBucketView }) {
           </View>
         ) : null}
         {moved ? <OptionHint>{moved}</OptionHint> : null}
-        {view.move_error ? <OptionHint error>Moving files stopped: {view.move_error} Orbit tries again every ten minutes.</OptionHint> : null}
-        <Input label="Endpoint" required placeholder="https://s3.eu-central-1.amazonaws.com" keyboardType="url" {...plain} value={draft.endpoint} onChangeText={set('endpoint')} />
-        <Input label="Region" placeholder="us-east-1" {...plain} value={draft.region} onChangeText={set('region')} />
-        <Input label="Bucket" required placeholder="orbit-files" {...plain} value={draft.bucket} onChangeText={set('bucket')} />
-        <Input label="Prefix" placeholder="orbit" {...plain} value={draft.prefix} onChangeText={set('prefix')} />
-        <Input label="Access key ID" required autoComplete="off" {...plain} value={draft.access_key_id} onChangeText={set('access_key_id')} />
+        {view.move_error ? <OptionHint error>{t('fileStorage.moveError', { error: view.move_error })}</OptionHint> : null}
+        <Input label={t('s3.endpoint')} required placeholder="https://s3.eu-central-1.amazonaws.com" keyboardType="url" {...plain} value={draft.endpoint} onChangeText={set('endpoint')} />
+        <Input label={t('s3.region')} placeholder="us-east-1" {...plain} value={draft.region} onChangeText={set('region')} />
+        <Input label={t('s3.bucket')} required placeholder="orbit-files" {...plain} value={draft.bucket} onChangeText={set('bucket')} />
+        <Input label={t('s3.prefix')} placeholder="orbit" {...plain} value={draft.prefix} onChangeText={set('prefix')} />
+        <Input label={t('s3.accessKey')} required autoComplete="off" {...plain} value={draft.access_key_id} onChangeText={set('access_key_id')} />
         <Input
-          label="Secret access key"
+          label={t('s3.secretKey')}
           required={!s3}
           secureTextEntry
           autoComplete="new-password"
           {...plain}
-          placeholder={s3 ? 'Saved. Leave empty to keep it.' : undefined}
+          placeholder={s3 ? t('s3.secretSaved') : undefined}
           value={draft.secret_access_key}
           onChangeText={set('secret_access_key')}
         />
         {/* the web's switch with its label after it */}
         <View className="flex-row items-center gap-2">
-          <Toggle label="Path-style URLs" value={draft.path_style} onChange={(path_style) => edit({ path_style })} />
+          <Toggle label={t('s3.pathStyleShort')} value={draft.path_style} onChange={(path_style) => edit({ path_style })} />
           <View className="flex-1">
-            <LabelTip label="Path-style URLs" text="For MinIO and some other S3-compatible services." className="text-[13px] leading-[18px] text-foreground" />
+            <LabelTip label={t('s3.pathStyleShort')} text={t('s3.pathStyleHint')} className="text-[13px] leading-[18px] text-foreground" />
           </View>
         </View>
-        {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
-        {remove.isError ? <Note error>{errorMessage(remove.error)}</Note> : null}
-        {save.isSuccess ? <Note>Bucket saved.</Note> : null}
-        {tried && !ready ? <Note error>Fill in the required fields.</Note> : null}
+        {save.isError ? <Note error>{failure(save.error)}</Note> : null}
+        {remove.isError ? <Note error>{failure(remove.error)}</Note> : null}
+        {save.isSuccess ? <Note>{t('fileStorage.savedNote')}</Note> : null}
+        {tried && !ready ? <Note error>{t('fileStorage.fillRequired')}</Note> : null}
         <View className="flex-row flex-wrap gap-2">
           {s3 && !view.removing ? (
             <Button
-              label="Remove"
+              label={t('s3.remove')}
               variant="destructive"
               disabled={remove.isPending}
               onPress={() =>
                 setConfirm({
-                  title: 'Remove the bucket?',
-                  description: "New files go to Orbit's storage. Files in the bucket move back and are deleted from it.",
-                  confirmLabel: 'Remove',
+                  title: t('fileStorage.removeTitle'),
+                  description: t('fileStorage.removeDescription'),
+                  confirmLabel: t('s3.remove'),
                   danger: true,
                   onConfirm: () => remove.mutate(undefined, startedBy('remove')),
                 })
               }
             />
           ) : null}
-          <Button label={save.isPending ? 'Testing bucket…' : 'Save bucket'} disabled={save.isPending} onPress={() => (ready ? save.mutate(s3Body(draft), startedBy('save')) : setTried(true))} />
+          <Button label={save.isPending ? t('s3.testing') : t('s3.save')} disabled={save.isPending} onPress={() => (ready ? save.mutate(s3Body(draft), startedBy('save')) : setTried(true))} />
         </View>
       </View>
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
@@ -147,10 +150,11 @@ function BucketCard({ view }: { view: WorkspaceBucketView }) {
 }
 
 function StorageBar({ label, fraction }: { label: string; fraction: number | null }) {
+  const { t } = useTranslation('settings')
   return (
     <View className="gap-2">
       <View className="flex-row justify-between gap-2">
-        <Text className="text-[13px]">Used</Text>
+        <Text className="text-[13px]">{t('fileStorage.used')}</Text>
         <Text className="text-[13px] text-muted-foreground tabular-nums">{label}</Text>
       </View>
       {fraction !== null ? (
@@ -163,16 +167,17 @@ function StorageBar({ label, fraction }: { label: string; fraction: number | nul
 }
 
 /** Only admins get these from the server; they can delete a file (not one of an emoji or sticker). */
-function LargestFiles({ files, page, loading, onPage }: { files: StorageFile[]; page: ReturnType<typeof storageFilesPage>; loading: boolean; onPage: (offset: number) => void }) {
+function LargestFiles({ files, page, pageLabel, loading, onPage }: { files: StorageFile[]; page: ReturnType<typeof storageFilesPage>; pageLabel: string; loading: boolean; onPage: (offset: number) => void }) {
+  const { t } = useTranslation('settings')
   const deleteFile = useDeleteStorageFile()
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
   return (
     <View className="mt-5 gap-2">
-      <Text className="text-[13px] font-medium">Largest files</Text>
-      {deleteFile.isError ? <Note error>The file could not be deleted. {errorMessage(deleteFile.error)}</Note> : null}
+      <Text className="text-[13px] font-medium">{t('fileStorage.largest')}</Text>
+      {deleteFile.isError ? <Note error>{`${t('fileStorage.deleteFailed')} ${failure(deleteFile.error)}`}</Note> : null}
       <View className="rounded-lg border border-border">
         {files.map((file, index) => {
-          const { name, where } = storageFileLabel(file)
+          const { name, where } = storageFileText(file)
           return (
             <View key={file.id} className={`flex-row items-center gap-3 px-3 py-2 ${index > 0 ? 'border-t border-border' : ''}`}>
               <View className="flex-1 gap-0.5">
@@ -182,15 +187,15 @@ function LargestFiles({ files, page, loading, onPage }: { files: StorageFile[]; 
               <Text className="text-[13px] text-muted-foreground tabular-nums">{formatBytes(file.byte_size)}</Text>
               {canDeleteStorageFile(file) ? (
                 <Button
-                  label="Delete"
+                  label={t('delete')}
                   variant="ghost"
                   size="sm"
                   disabled={deleteFile.isPending}
                   onPress={() =>
                     setConfirm({
-                      title: `Delete ${name}?`,
-                      description: 'It frees its storage at once. Tasks, pages and messages that use it show “Deleted file” instead. You cannot undo this.',
-                      confirmLabel: 'Delete',
+                      title: t('fileStorage.deleteTitle', { name }),
+                      description: t('fileStorage.deleteDescription'),
+                      confirmLabel: t('delete'),
                       danger: true,
                       onConfirm: () => deleteFile.mutate(file.id),
                     })
@@ -203,9 +208,9 @@ function LargestFiles({ files, page, loading, onPage }: { files: StorageFile[]; 
       </View>
       {page.previous !== null || page.next !== null ? (
         <View className="flex-row items-center gap-2">
-          <Text className="flex-1 text-xs text-muted-foreground tabular-nums">{page.label}</Text>
-          <Button label="Previous" variant="outline" size="sm" disabled={page.previous === null || loading} onPress={() => page.previous !== null && onPage(page.previous)} />
-          <Button label="Next" variant="outline" size="sm" disabled={page.next === null || loading} onPress={() => page.next !== null && onPage(page.next)} />
+          <Text className="flex-1 text-xs text-muted-foreground tabular-nums">{pageLabel}</Text>
+          <Button label={t('fileStorage.previous')} variant="outline" size="sm" disabled={page.previous === null || loading} onPress={() => page.previous !== null && onPage(page.previous)} />
+          <Button label={t('fileStorage.next')} variant="outline" size="sm" disabled={page.next === null || loading} onPress={() => page.next !== null && onPage(page.next)} />
         </View>
       ) : null}
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />

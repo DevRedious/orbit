@@ -8,6 +8,7 @@ import type { Database, Row, ViewConfig, ViewContext } from '@orbit/database/typ
 import { filledProperties } from '@orbit/database/values'
 import { router } from 'expo-router'
 import type { ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Image, Pressable, View } from 'react-native'
 
 import { useServerImage } from '../../hooks/chat'
@@ -26,6 +27,7 @@ export function Gallery({ database, config, rows, ctx, header, empty, refresh }:
   refresh: ReactElement
 }) {
   const { workspaceId } = useOrbit()
+  const { t } = useTranslation(['database', 'common'])
   const gallery = galleryOf(config)
   const columns = gallery.size === 'large' ? 1 : 2
   const cardProperties = config.card_properties.flatMap((id) => database.properties.find((property) => property.id === id) ?? [])
@@ -47,7 +49,7 @@ export function Gallery({ database, config, rows, ctx, header, empty, refresh }:
         <View className={columns > 1 ? 'w-[48.5%] mt-2.5' : 'mx-3 mt-2.5'}>
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={item.title || 'Untitled'}
+            accessibilityLabel={item.title || t('common:untitled')}
             onPress={() => router.push(`/docs/${item.id}`)}
             className="overflow-hidden rounded-md border border-border bg-card active:bg-muted"
           >

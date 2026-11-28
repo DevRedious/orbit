@@ -3,6 +3,7 @@ export default {
   retry: 'Retry',
   cancel: 'Cancel',
   nav: {
+    adminOnly: 'Only the instance admins of this Orbit server see the Admin area.',
     /** Phone: the link from a settings page back to its area's menu. */
     backTo: 'Back to {{title}}',
     areas: {
@@ -78,6 +79,7 @@ export default {
     version: 'Orbit v{{version}}',
   },
   leave: {
+    failedShort: 'You could not leave the workspace.',
     title: 'Leave workspace',
     ownerCloud: 'The owner cannot leave. Ownership transfer is not available on Orbit Cloud yet. To remove the workspace, delete it in <dangerZone>Danger zone</dangerZone>.',
     ownerTransfer: 'To leave, first transfer ownership to another member in <members>Members</members>, or delete the workspace in <dangerZone>Danger zone</dangerZone>.',
@@ -88,6 +90,7 @@ export default {
     failed: 'You could not leave the workspace. Refresh the page and try again.',
   },
   dangerZone: {
+    failedShort: 'Workspace deletion failed. Try again.',
     title: 'Danger zone',
     ownerOnly: 'Only the workspace owner can delete this workspace.',
     description: 'Delete this workspace and remove access for all members.',
@@ -129,6 +132,9 @@ export default {
     },
   },
   agentic: {
+    apiTokenWeb: 'A client that cannot sign in with OAuth can send an API token with selected permissions instead. A workspace admin creates it in the web app, in Settings → API tokens.',
+    connectionsLoadFailed: 'Connections could not be loaded.',
+    disconnectFailed: 'The app could not be disconnected.',
     serverTitle: 'MCP server',
     serverDescription: 'AI clients such as Claude, Codex and Grok can use tasks, docs, chat and mail through this address. Sign in with your Orbit account and select the workspace, projects and permissions.',
     connectTitle: 'Connect a client',
@@ -157,6 +163,7 @@ export default {
     recreateHint: 'You can also re-create the App. You must then install it again and connect each project to its repository again.',
     recreate: 'Re-create GitHub App',
     upgrade: {
+      callbackPlain: 'Add this callback URL: {{url}}',
       openSettings: "On GitHub, open the App's settings.",
       callback: 'Add this callback URL: <code>{{url}}</code>',
       permissions: 'Under Permissions, set {{permissions}}.',
@@ -175,6 +182,8 @@ export default {
     afterInstall: "After installation, open a project's settings to select a repository and issue label.",
   },
   export: {
+    downloadFailed: 'Could not download the export',
+    downloadFailedStatus: 'Download failed ({{status}})',
     title: 'Export workspace',
     ownersOnly: 'Only workspace owners and administrators can export the workspace.',
     description: 'Download everything in this workspace as one ZIP file: tasks with comments, pages as Markdown, chat and all attached files. It includes your private pages and the private channels and direct messages you are in, so only you see and download your exports. Each download is kept for 7 days.',
@@ -192,6 +201,7 @@ export default {
     download: 'Download',
   },
   billing: {
+    readOnlyShort: 'This workspace is read-only.',
     statuses: {
       active: 'Active',
       trialing: 'Trial',

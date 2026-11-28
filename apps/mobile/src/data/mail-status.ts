@@ -3,6 +3,8 @@
  * of a sent message, why a recipient bounced, and why an Outbox message waits. No React.
  */
 import type { MailOutboundRecipient } from '@orbit/api/generated/types.gen'
+import type enMail from '@orbit/i18n/locales/en/mail'
+import i18n from 'i18next'
 
 export type DeliveryLabel = 'Sending' | 'Delivered' | 'Delayed' | 'Bounced' | 'Suppressed' | 'Partly delivered'
 export type RecipientState = 'sending' | 'delivered' | 'delayed' | 'bounced' | 'suppressed' | 'cancelled'
@@ -23,14 +25,32 @@ export function recipientState(recipient: DeliveryRecipient): RecipientState {
   }
 }
 
+/** A recipient's state in the UI language, read at each access. */
 export const RECIPIENT_LABEL: Record<RecipientState, string> = {
-  sending: 'Sending',
-  delivered: 'Delivered',
-  delayed: 'Delayed',
-  bounced: 'Bounced',
-  suppressed: 'Suppressed',
-  cancelled: 'Not sent',
+  get sending() {
+    return i18n.t('mail:delivery.state.sending')
+  },
+  get delivered() {
+    return i18n.t('mail:delivery.state.delivered')
+  },
+  get delayed() {
+    return i18n.t('mail:delivery.state.delayed')
+  },
+  get bounced() {
+    return i18n.t('mail:delivery.state.bounced')
+  },
+  get suppressed() {
+    return i18n.t('mail:delivery.state.suppressed')
+  },
+  get cancelled() {
+    return i18n.t('mail:delivery.state.cancelled')
+  },
 }
+
+const SUMMARY_KEY = { Sending: 'sending', Delivered: 'delivered', Delayed: 'delayed', Bounced: 'bounced', Suppressed: 'suppressed', 'Partly delivered': 'partlyDelivered' } as const
+
+/** The summary line's label (`deliverySummary().label`, an English code) in the UI language. */
+export const deliveryLabelText = (label: DeliveryLabel) => i18n.t(`mail:delivery.summary.${SUMMARY_KEY[label]}`)
 
 /** The status line of a sent message: a delay first, then a recipient on its way, then delivered, partly, bounced. */
 export function deliverySummary(recipients: readonly DeliveryRecipient[]): { label: DeliveryLabel; state: RecipientState; failed: number } {
@@ -47,51 +67,51 @@ export function deliverySummary(recipients: readonly DeliveryRecipient[]): { lab
   return { label, state, failed: states.filter((entry) => entry === 'bounced' || entry === 'suppressed').length }
 }
 
-const BOUNCE_REASONS: Record<string, string> = {
-  hard: 'The address does not exist or refused the message',
-  gave_up: 'Gave up after 5 days',
-  route: 'The sending route has a problem',
-  unreadable: 'Orbit could not read the sent message',
-}
+const BOUNCE_REASONS = ['hard', 'gave_up', 'route', 'unreadable'] as const
+const isBounceReason = (kind: string): kind is (typeof BOUNCE_REASONS)[number] => (BOUNCE_REASONS as readonly string[]).includes(kind)
 
 /** Why a recipient did not get the message, or `null` when it did (or still may). */
 export function recipientProblem(recipient: Pick<MailOutboundRecipient, 'status' | 'delayed' | 'bounce_kind' | 'last_response'>): string | null {
   const state = recipientState({ ...recipient, address: '' })
-  if (state === 'suppressed') return 'Not sent: the address bounced or complained before, so it is on the suppression list'
+  if (state === 'suppressed') return i18n.t('mail:delivery.suppressed')
   if (state !== 'bounced') return null
-  if (recipient.bounce_kind === 'rejected') return recipient.last_response?.trim() || 'Orbit refused to send it'
-  return (recipient.bounce_kind && BOUNCE_REASONS[recipient.bounce_kind]) || 'The message was not delivered'
+  if (recipient.bounce_kind === 'rejected') return recipient.last_response?.trim() || i18n.t('mail:delivery.bounce.rejected')
+  return recipient.bounce_kind && isBounceReason(recipient.bounce_kind) ? i18n.t(`mail:delivery.bounce.${recipient.bounce_kind}`) : i18n.t('mail:delivery.bounce.unknown')
 }
 
-const HOLD_REASONS: Record<string, { text: string; problem: boolean }> = {
-  rate_limit: { text: 'Over the send limit: it goes when the limit allows', problem: false },
-  limit: { text: 'Over the send limit: it goes when the limit allows', problem: false },
-  paused: { text: 'Sending is paused for this workspace', problem: true },
-  dkim_inactive: { text: 'Waiting for the domain’s DKIM record to be active', problem: true },
-  domain_unverified: { text: 'The domain is not verified. It goes once it is', problem: true },
-  inbound_not_live: { text: 'The domain’s MX record is not right. It goes once it is', problem: true },
-  no_route: { text: 'The domain has no send route. Ask an admin', problem: true },
-  mailbox_suspended: { text: 'The mailbox is suspended. It goes once it is active again', problem: true },
-  file_missing: { text: 'A file of the message is gone. Undo it and attach the file again', problem: true },
-  link_origin_missing: { text: 'Orbit has no public address for file links. Ask an admin', problem: true },
-  link_forwarded: { text: 'A forwarded file cannot be sent as a link', problem: true },
-  link_inline: { text: 'An image in the text cannot be sent as a link. Undo it and attach it instead', problem: true },
-  send_as_denied: { text: 'You can no longer send from this address', problem: true },
-  invalid_address: { text: 'An address is not valid. Undo it and fix the address', problem: true },
-  no_recipients: { text: 'It has no recipients. Undo it and add one', problem: true },
-  draft_missing: { text: 'Its draft is gone, so it was not sent', problem: true },
-  build_failed: { text: 'The message could not be built', problem: true },
-  decrypt_failed: { text: 'A file or the original message could not be read', problem: true },
-  storage_quota: { text: 'The workspace storage is full', problem: true },
-  release_failed: { text: 'It could not be prepared. Orbit tries again', problem: true },
-  release_error: { text: 'Something went wrong while preparing it', problem: true },
+/** Why an Outbox message waits (`mail:outbox.hold.*`), and whether it is a problem; `limit` is an older code of `rate_limit`. */
+const HOLD_REASONS: Record<string, { key: Exclude<keyof typeof enMail.outbox.hold, 'unknown'>; problem: boolean }> = {
+  rate_limit: { key: 'rate_limit', problem: false },
+  limit: { key: 'rate_limit', problem: false },
+  paused: { key: 'paused', problem: true },
+  dkim_inactive: { key: 'dkim_inactive', problem: true },
+  domain_unverified: { key: 'domain_unverified', problem: true },
+  inbound_not_live: { key: 'inbound_not_live', problem: true },
+  no_route: { key: 'no_route', problem: true },
+  mailbox_suspended: { key: 'mailbox_suspended', problem: true },
+  file_missing: { key: 'file_missing', problem: true },
+  link_origin_missing: { key: 'link_origin_missing', problem: true },
+  link_forwarded: { key: 'link_forwarded', problem: true },
+  link_inline: { key: 'link_inline', problem: true },
+  send_as_denied: { key: 'send_as_denied', problem: true },
+  invalid_address: { key: 'invalid_address', problem: true },
+  no_recipients: { key: 'no_recipients', problem: true },
+  draft_missing: { key: 'draft_missing', problem: true },
+  build_failed: { key: 'build_failed', problem: true },
+  decrypt_failed: { key: 'decrypt_failed', problem: true },
+  storage_quota: { key: 'storage_quota', problem: true },
+  release_failed: { key: 'release_failed', problem: true },
+  release_error: { key: 'release_error', problem: true },
 }
 
 /** An Outbox or Scheduled row: why it waits or when it goes, and whether Cancel send still works. */
 export function outboxStatus(item: { status: string; hold_reason?: string | null; release_at: string }, now: Date): { text: string; problem: boolean; canCancel: boolean } {
   const canCancel = item.status === 'held'
-  if (item.hold_reason) return { ...(HOLD_REASONS[item.hold_reason] ?? { text: 'Waiting: something went wrong', problem: true }), canCancel }
+  if (item.hold_reason) {
+    const hold = HOLD_REASONS[item.hold_reason]
+    return hold ? { text: i18n.t(`mail:outbox.hold.${hold.key}`), problem: hold.problem, canCancel } : { text: i18n.t('mail:outbox.hold.unknown'), problem: true, canCancel }
+  }
   const seconds = Math.ceil((new Date(item.release_at).getTime() - now.getTime()) / 1000)
-  if (!canCancel || seconds <= 0) return { text: 'Sending', problem: false, canCancel }
-  return { text: seconds < 60 ? `Sending in ${seconds} s` : `Sending in ${Math.ceil(seconds / 60)} min`, problem: false, canCancel }
+  if (!canCancel || seconds <= 0) return { text: i18n.t('mail:outbox.sending'), problem: false, canCancel }
+  return { text: seconds < 60 ? i18n.t('mail:outbox.sendingInSeconds', { seconds }) : i18n.t('mail:outbox.sendingInMinutes', { minutes: Math.ceil(seconds / 60) }), problem: false, canCancel }
 }

@@ -1,3 +1,6 @@
+// the app's i18next instance, which `src/i18n` starts (and `src/test-setup.ts` in tests): words are read at call time
+import i18next from 'i18next'
+
 import type { ChatFileRecord, EmojibaseData, FollowedThreadRecord, ThreadPage } from './chat-api'
 import type { CategoryRecord, ConversationRecord, ConversationStateRecord, MemberRecord, MessagePage, MessageRecord } from './orbit'
 
@@ -37,10 +40,10 @@ export function chatBadge(
 
 export function conversationTitle(conversation: ConversationRecord, people: readonly Person[], userId: string): string {
   if (conversation.kind !== 'dm') return conversation.name
-  const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? 'Unknown'
-  if (conversation.self_dm) return `${nameOf(userId)} (you)`
+  const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? i18next.t('chat:conversation.people.unknown')
+  if (conversation.self_dm) return i18next.t('chat:conversation.people.you', { name: nameOf(userId) })
   const peers = conversation.member_ids.filter((id) => id !== userId)
-  return peers.length === 0 ? 'Former member' : peers.map(nameOf).join(', ')
+  return peers.length === 0 ? i18next.t('chat:conversation.people.formerMember') : peers.map(nameOf).join(', ')
 }
 
 export interface ChatSection {
@@ -74,7 +77,7 @@ export function chatSections(
   const sections: ChatSection[] = [
     {
       key: 'favorites',
-      title: 'Favorites',
+      title: i18next.t('chat:conversation.sections.favorites'),
       conversations: [
         ...favorites.filter((conversation) => conversation.kind !== 'dm').sort((a, b) => a.name.localeCompare(b.name)),
         ...favorites.filter((conversation) => conversation.kind === 'dm').sort(byActivity),
@@ -89,12 +92,12 @@ export function chatSections(
       })),
     {
       key: 'channels',
-      title: 'Channels',
+      title: i18next.t('chat:conversation.sections.channels'),
       conversations: channels.filter((channel) => !channel.category_id || !categoryIds.has(channel.category_id)).sort(byPosition),
     },
     {
       key: 'dms',
-      title: 'Direct messages',
+      title: i18next.t('chat:conversation.sections.directMessages'),
       conversations: rest
         .filter((conversation) => conversation.kind === 'dm')
         .sort((a, b) => Number(b.self_dm) - Number(a.self_dm) || byActivity(a, b)),
@@ -255,10 +258,10 @@ export function memberGroups<T extends Pick<MemberRecord, 'display_name' | 'role
   const sorted = [...people].sort((a, b) => a.display_name.localeCompare(b.display_name))
   const here = sorted.filter(online)
   return [
-    { label: 'Owner', online: true, people: here.filter((person) => person.role === 'owner') },
-    { label: 'Admin', online: true, people: here.filter((person) => person.role === 'admin') },
-    { label: 'Online', online: true, people: here.filter((person) => person.role !== 'owner' && person.role !== 'admin') },
-    { label: 'Offline', online: false, people: sorted.filter((person) => !online(person)) },
+    { label: i18next.t('chat:panes.members.groups.owner'), online: true, people: here.filter((person) => person.role === 'owner') },
+    { label: i18next.t('chat:panes.members.groups.admin'), online: true, people: here.filter((person) => person.role === 'admin') },
+    { label: i18next.t('chat:panes.members.groups.online'), online: true, people: here.filter((person) => person.role !== 'owner' && person.role !== 'admin') },
+    { label: i18next.t('chat:panes.members.groups.offline'), online: false, people: sorted.filter((person) => !online(person)) },
   ].filter((group) => group.people.length > 0)
 }
 
@@ -584,9 +587,9 @@ export const isImage = (file: ChatFileRecord) => file.mime_type.startsWith('imag
 
 /** `512 B`, `12 KB`, `3.4 MB`. */
 export function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes < 1024) return i18next.t('common:size.bytes', { value: bytes })
+  if (bytes < 1024 * 1024) return i18next.t('common:size.kilobytes', { value: Math.round(bytes / 1024) })
+  return i18next.t('common:size.megabytes', { value: (bytes / (1024 * 1024)).toLocaleString(i18next.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
 }
 
 // ---- emoji
@@ -652,7 +655,16 @@ export function searchEmoji(groups: readonly EmojiGroup[], query: string, limit 
 const BUILT_IN = '😀 😃 😄 😁 😆 😅 😂 🙂 😉 😊 😇 😍 🤩 😘 😋 😜 🤔 🤨 😐 😑 😶 🙄 😏 😬 😌 😴 😷 🤯 😎 🤓 😕 😟 😮 😲 😳 🥺 😢 😭 😱 😤 😡 👍 👎 👏 🙌 🙏 💪 👀 👋 🤝 ✌️ 👌 ❤️ 🧡 💛 💚 💙 💜 🔥 ✨ ⭐ 🎉 🎊 ✅ ❌ ⚠️ 💯 🚀 💡 📌 📎 ☕ 🍕 🎂'
 
 /** The picker's set when the server's emoji data cannot load. */
-export const BUILT_IN_EMOJI: EmojiGroup[] = [{ key: 'common', title: 'Common', emojis: BUILT_IN.split(' ').map((emoji) => ({ emoji, names: [] })) }]
+export const BUILT_IN_EMOJI: EmojiGroup[] = [
+  {
+    key: 'common',
+    // read in the current language each time the picker shows it
+    get title() {
+      return i18next.t('chat:mobile.emoji.common')
+    },
+    emojis: BUILT_IN.split(' ').map((emoji) => ({ emoji, names: [] })),
+  },
+]
 
 /** The standard emoji by GitHub shortcode (`rocket` → 🚀), as the web's `loadEmojiNames`: data order, first emoji of a name wins. */
 export function emojiNames(data: EmojibaseData): ReadonlyMap<string, string> {

@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Linking, View } from 'react-native'
 
 import { whileMounted } from '../../data/page-editor'
@@ -16,6 +17,7 @@ import MailHtml from './MailHtml.dom'
 export const MailHtmlView = memo(function MailHtmlView({ messageId, loadImages, onBlockedImages }: { messageId: string; loadImages: boolean; onBlockedImages: (count: number) => void }) {
   const { session } = useOrbit()
   const { scheme, colors } = useTheme()
+  const { t } = useTranslation('mail')
   const view = useViewDocument(messageId, loadImages)
   const [height, setHeight] = useState(FRAME_MIN_HEIGHT)
   const latest = useRef(onBlockedImages)
@@ -48,8 +50,8 @@ export const MailHtmlView = memo(function MailHtmlView({ messageId, loadImages, 
   if (view.isError) {
     return (
       <View accessibilityRole="alert" className="flex-row items-center gap-3 rounded-md border border-border px-3 py-2">
-        <Text className="flex-1 text-[13px] text-muted-foreground">The message could not be shown.</Text>
-        <Button label="Try again" variant="outline" size="sm" onPress={() => void view.refetch()} />
+        <Text className="flex-1 text-[13px] text-muted-foreground">{t('message.frameFailed')}</Text>
+        <Button label={t('tryAgain')} variant="outline" size="sm" onPress={() => void view.refetch()} />
       </View>
     )
   }
@@ -62,7 +64,7 @@ export const MailHtmlView = memo(function MailHtmlView({ messageId, loadImages, 
   }
   return (
     <View className="overflow-hidden rounded-md" style={{ height }}>
-      <MailHtml dom={dom} document={document} theme={scheme} background={colors.background} paper={cssColors.white} {...actions} />
+      <MailHtml dom={dom} document={document} title={t('message.frameTitle')} theme={scheme} background={colors.background} paper={cssColors.white} {...actions} />
     </View>
   )
 })

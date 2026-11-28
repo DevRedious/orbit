@@ -3,6 +3,7 @@
  * `StatusMenuItems.tsx`, `CustomStatusDialog.tsx`). No React.
  */
 import type { Presence, UserStatus } from '@orbit/api/generated/types.gen'
+import i18next from 'i18next'
 
 export type { Presence, UserStatus }
 
@@ -15,12 +16,16 @@ export interface OwnStatus {
   expiresAt: string | null
 }
 
-export const PRESENCE_OPTIONS: readonly { value: Presence; label: string; description?: string }[] = [
-  { value: 'online', label: 'Online' },
-  { value: 'idle', label: 'Idle' },
-  { value: 'dnd', label: 'Do not disturb', description: 'No notifications' },
-  { value: 'invisible', label: 'Invisible', description: 'You appear offline' },
-]
+/** The presences to choose from, in the UI language. */
+export function presenceOptions(): { value: Presence; label: string; description?: string }[] {
+  const t = i18next.t.bind(i18next)
+  return [
+    { value: 'online', label: t('shell:presence.online') },
+    { value: 'idle', label: t('shell:presence.idle') },
+    { value: 'dnd', label: t('shell:presence.dnd'), description: t('shell:status.presenceHint.dnd') },
+    { value: 'invisible', label: t('shell:presence.invisible'), description: t('shell:status.presenceHint.invisible') },
+  ]
+}
 
 /** An unreadable expiry counts as passed; no expiry never passes. */
 const expiryOf = (expiresAt: string | null) => (expiresAt === null ? Number.POSITIVE_INFINITY : Date.parse(expiresAt))
@@ -45,19 +50,14 @@ export const withoutCustomStatus = (status: OwnStatus): UserStatus => ({ presenc
 
 export type ClearAfter = 'keep' | 'never' | '30m' | '1h' | '4h' | 'today'
 
-const CLEAR_AFTER_OPTIONS: readonly { value: ClearAfter; label: string }[] = [
-  { value: 'never', label: "Don't clear" },
-  { value: '30m', label: '30 minutes' },
-  { value: '1h', label: '1 hour' },
-  { value: '4h', label: '4 hours' },
-  { value: 'today', label: 'Today' },
-]
+const CLEAR_AFTER_CHOICES = ['never', '30m', '1h', '4h', 'today'] as const satisfies readonly ClearAfter[]
 
 const MINUTES: Partial<Record<ClearAfter, number>> = { '30m': 30, '1h': 60, '4h': 240 }
 
 /** The "Clear after" choices; a status that already has an end offers to keep it first (the default). */
 export function clearAfterOptions(expiresAt: string | null, formatDate: (iso: string) => string): { value: ClearAfter; label: string }[] {
-  return expiresAt ? [{ value: 'keep', label: `Keep (${formatDate(expiresAt)})` }, ...CLEAR_AFTER_OPTIONS] : [...CLEAR_AFTER_OPTIONS]
+  const options = CLEAR_AFTER_CHOICES.map((value) => ({ value, label: i18next.t(`shell:status.dialog.options.${value}`) }))
+  return expiresAt ? [{ value: 'keep', label: i18next.t('shell:status.dialog.keep', { date: formatDate(expiresAt) }) }, ...options] : options
 }
 
 /** When the custom status ends; "Today" is the end of the local day. `keep` leaves the end that is set. */

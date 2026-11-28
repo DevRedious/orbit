@@ -21,18 +21,24 @@ import {
 import type { GithubLink, GithubMergePull, GithubMergeResult, GithubPullDetail, GithubPullFile, GithubPullList, GithubPullThreads, GithubPullTimelineItem, GithubReviewComment, GithubReviewThread, GithubSubmitReview } from '@orbit/api/generated/types.gen'
 import type { CommentTarget, PullRef } from '@orbit/api/github'
 import { ApiProblem } from '@orbit/api/problem'
+import i18n from 'i18next'
 
 import type { OrbitClient } from './orbit'
 
 export type PullFilter = 'open' | 'review' | 'mine' | 'merged' | 'closed'
 
-export const PULL_FILTERS: { value: PullFilter; label: string; empty: string }[] = [
-  { value: 'open', label: 'Open', empty: 'No open pull requests' },
-  { value: 'review', label: 'Needs my review', empty: 'Nothing waits for your review' },
-  { value: 'mine', label: 'Mine', empty: 'You have no open pull requests' },
-  { value: 'merged', label: 'Merged', empty: 'No merged pull requests' },
-  { value: 'closed', label: 'Closed', empty: 'No closed pull requests' },
-]
+/** A filter of a project's pull requests; its label and empty text are read in the UI language at each access. */
+const filter = (value: PullFilter) => ({
+  value,
+  get label() {
+    return i18n.t(`pulls:list.filters.${value}`)
+  },
+  get empty() {
+    return i18n.t(`pulls:list.empty.${value}`)
+  },
+})
+
+export const PULL_FILTERS: { value: PullFilter; label: string; empty: string }[] = (['open', 'review', 'mine', 'merged', 'closed'] as const).map(filter)
 
 export const pullKeys = {
   list: (workspaceId: string, projectId: string, filter: PullFilter) => ['github-pulls', workspaceId, 'list', projectId, filter] as const,

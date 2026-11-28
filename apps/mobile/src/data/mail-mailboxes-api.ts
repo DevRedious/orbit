@@ -46,6 +46,8 @@ import type {
   UpdateMailLabelBody,
 } from '@orbit/api/generated/types.gen'
 
+// the instance `src/i18n` initialises, straight from i18next like `mail-settings.ts`
+import i18n from 'i18next'
 import type { OrbitClient } from './orbit'
 
 export type { MailboxProposal, MailDomain, MailFailedReceipt, MailLabel, MailMailbox, MailNamePattern, MailRejectedDelivery, MailSuppression }
@@ -166,13 +168,32 @@ export async function retryReceipt(client: OrbitClient, workspaceId: string, rec
 
 // ---- the web pages' copy
 
-export const SUPPRESSION_REASONS: Record<string, string> = { hard_bounce: 'Bounced', complaint: 'Complained', manual: 'Added by hand' }
+// getters, so the words follow the language
+export const SUPPRESSION_REASONS: Record<string, string> = {
+  get hard_bounce() {
+    return i18n.t('settings:mail.suppressions.reasons.hard_bounce')
+  },
+  get complaint() {
+    return i18n.t('settings:mail.suppressions.reasons.complaint')
+  },
+  get manual() {
+    return i18n.t('settings:mail.suppressions.reasons.manual')
+  },
+}
 
 export const REJECT_REASONS: Record<MailRejectReason, string> = {
-  unknown_address: 'No mailbox has this address',
-  wrong_route: 'This domain does not receive through this provider',
-  domain_unavailable: 'The domain is suspended or disabled',
-  mailbox_suspended: 'The mailbox is suspended',
+  get unknown_address() {
+    return i18n.t('settings:mail.failed.reasons.unknown_address')
+  },
+  get wrong_route() {
+    return i18n.t('settings:mail.failed.reasons.wrong_route')
+  },
+  get domain_unavailable() {
+    return i18n.t('settings:mail.failed.reasons.domain_unavailable')
+  },
+  get mailbox_suspended() {
+    return i18n.t('settings:mail.failed.reasons.mailbox_suspended')
+  },
 }
 
 export const NAME_PATTERNS: readonly { value: MailNamePattern; label: string }[] = [
@@ -187,7 +208,8 @@ const LOCAL_PART = /^[a-z0-9-]+(\.[a-z0-9-]+)*$/
 export interface ProposalRow extends MailboxProposal {
   localPart: string
   edited: boolean
-  problem: 'Not a valid address' | 'Used above' | 'Taken' | null
+  /** The `settings:mail.bulkPersonal` key of the row's conflict. */
+  problem: 'invalid' | 'usedAbove' | 'taken' | null
 }
 
 /**
@@ -203,11 +225,11 @@ export function proposalRows(proposals: readonly MailboxProposal[], edits: Recor
     const repeated = seen.has(localPart)
     seen.add(localPart)
     const problem = !LOCAL_PART.test(localPart)
-      ? 'Not a valid address'
+      ? 'invalid'
       : repeated
-        ? 'Used above'
+        ? 'usedAbove'
         : refused[proposal.membership_id] === localPart || (!edited && proposal.conflict)
-          ? 'Taken'
+          ? 'taken'
           : null
     return { ...proposal, localPart, edited, problem }
   })

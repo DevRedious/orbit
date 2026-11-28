@@ -2,6 +2,13 @@ import type { Translation } from '../../../types'
 import type source from '../../en/settings/content'
 
 export default {
+  imageOpenFailed: 'Impossible d’ouvrir l’image.',
+  photoLibrary: 'Photothèque',
+  chooseFileButton: 'Choisir un fichier',
+  noFileChosen: 'Aucun fichier choisi',
+  chooseImage: 'Choisir une image',
+  imageChosen: 'Image : {{name}}. Choisir une autre image',
+  countOf: '{{used}} sur {{limit}} dans cet espace de travail.',
   delete: 'Supprimer',
   addedBy: 'Ajouté par {{name}} · {{date}}',
   formerMember: 'un ancien membre',
@@ -12,6 +19,11 @@ export default {
   image: 'Image',
   name: 'Nom',
   fileStorage: {
+    bucketLoadFailed: 'Impossible de charger le stockage des fichiers.',
+    bucketLoading: 'Chargement du stockage des fichiers…',
+    removingShort: 'Retrait en cours : les fichiers reviennent dans le stockage d’Orbit.',
+    savedNote: 'Bucket enregistré.',
+    fillRequired: 'Remplissez les champs obligatoires.',
     title: 'Bucket personnel',
     loading: 'Chargement des paramètres…',
     loadFailed: 'Impossible de charger les paramètres.',
@@ -59,6 +71,7 @@ export default {
     untitled: 'Sans titre',
   },
   s3: {
+    pathStyleShort: 'URL de type chemin',
     pathStyleHint: 'Pour MinIO et certains autres services compatibles S3.',
     endpoint: 'Point de terminaison',
     region: 'Région',
@@ -73,10 +86,16 @@ export default {
     save: 'Enregistrer le bucket',
   },
   reports: {
+    mobileDescription: 'Messages du Chat signalés par des membres. Lisez chaque signalement, puis supprimez le message s’il enfreint vos règles.',
+    chatManagersOnly: 'Seuls les membres qui gèrent le Chat peuvent voir les signalements.',
+    emptyShort: 'Aucun signalement.',
+    reportedFrom: '<name>{{reporter}}</name> a signalé un message de <name>{{author}}</name>',
+    deleteFailedShort: 'Impossible de supprimer le message',
     title: 'Signalements',
     managersOnly: 'Seuls les propriétaires et administrateurs de l’espace de travail peuvent voir les signalements.',
     description: 'Messages du Chat signalés par des membres. Supprimer un message le retire pour tout le monde, y compris dans les messages privés.',
     deleteConfirm: {
+      mobileDescription: 'Le message de {{name}} sera supprimé pour tout le monde. Cette action est irréversible.',
       title: 'Supprimer le message ?',
       description: 'Le message de {{name}} sera supprimé pour tout le monde. Cette action est irréversible.',
     },

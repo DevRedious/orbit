@@ -5,6 +5,7 @@
  * the web's `compose/composeLib.ts`.
  */
 import type { MailDraft, MailFromAddress, MailSuppressedRecipient } from '@orbit/api/generated/types.gen'
+import i18n from 'i18next'
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -106,10 +107,10 @@ export function isValidAddress(address: string): boolean {
 
 /** "To ana@x.test +2", for a draft row. */
 export function recipientSummary(to: readonly string[], cc: readonly string[], bcc: readonly string[]): string {
-  const [label, list] = to.length > 0 ? ['To', to] : cc.length > 0 ? ['Cc', cc] : bcc.length > 0 ? ['Bcc', bcc] : [null, []]
-  if (!label || list[0] === undefined) return 'No recipients'
+  const [field, list] = to.length > 0 ? (['to', to] as const) : cc.length > 0 ? (['cc', cc] as const) : bcc.length > 0 ? (['bcc', bcc] as const) : [null, []]
+  if (!field || list[0] === undefined) return i18n.t('mail:compose.summary.none')
   const others = to.length + cc.length + bcc.length - 1
-  return `${label} ${list[0]}${others > 0 ? ` +${others}` : ''}`
+  return i18n.t(`mail:compose.summary.${field}`, { who: `${list[0]}${others > 0 ? ` +${others}` : ''}` })
 }
 
 // ---- pre-send checks (web §9.1 U5: the first Send shows them, the next one sends anyway)
@@ -131,36 +132,37 @@ export interface PreSendInput {
 const ATTACHMENT_WORD = /\battach(ed|ment|ments)?\b/i
 const PLACEHOLDER = /\{[^}]+\}/
 export const REPLY_ALL_LIMIT = 10
-const SUPPRESSION_REASONS: Record<string, string> = { hard_bounce: 'the address does not take mail', complaint: 'marked the mail as spam', manual: 'added by an admin' }
-
-const people = (addresses: readonly string[]) => (addresses.length === 1 ? addresses[0] : `${addresses.length} people`)
+const SUPPRESSION_REASONS = { hard_bounce: 'hardBounce', complaint: 'complaint', manual: 'manual' } as const
+const suppressionReason = (reason: string) =>
+  reason in SUPPRESSION_REASONS ? i18n.t(`mail:compose.suppression.reasons.${SUPPRESSION_REASONS[reason as keyof typeof SUPPRESSION_REASONS]}`) : i18n.t('mail:mobile.compose.bouncedBefore')
 
 /** The warnings shown above Send, in the web's order. */
 export function preSendWarnings(input: PreSendInput): string[] {
   const warnings: string[] = []
   const seen = new Set<string>()
   const recipients = [...input.to, ...input.cc, ...input.bcc].filter((address) => !seen.has(lower(address)) && Boolean(seen.add(lower(address))))
-  if (ATTACHMENT_WORD.test(input.text) && input.fileCount === 0 && input.mode !== 'forward_attached') warnings.push('You mention an attachment, but no file is attached.')
-  if (input.subject.trim() === '') warnings.push('The subject is empty.')
+  if (ATTACHMENT_WORD.test(input.text) && input.fileCount === 0 && input.mode !== 'forward_attached') warnings.push(i18n.t('mail:compose.warnings.missingAttachment'))
+  if (input.subject.trim() === '') warnings.push(i18n.t('mail:compose.warnings.emptySubject'))
   const placeholder = PLACEHOLDER.exec(input.text)?.[0] ?? PLACEHOLDER.exec(input.subject)?.[0]
-  if (placeholder) warnings.push(`${placeholder} is still a placeholder.`)
+  if (placeholder) warnings.push(i18n.t('mail:compose.warnings.placeholder', { placeholder }))
   if (input.threadAddresses && input.threadAddresses.length > 0) {
     const domains = new Set(input.workspaceDomains.map((domain) => domain.toLowerCase()))
     const inside = (address: string) => domains.has(domainOf(address))
     const onThread = new Set(input.threadAddresses.map(lower))
     if (input.threadAddresses.every(inside)) {
       const outside = recipients.filter((address) => !inside(address) && !onThread.has(lower(address)))
-      if (outside.length > 0) warnings.push(`${people(outside)} ${outside.length === 1 ? 'is' : 'are'} outside the workspace. This thread had only workspace addresses.`)
+      if (outside.length === 1) warnings.push(i18n.t('mail:compose.warnings.outsideOne', { address: outside[0] }))
+      else if (outside.length > 1) warnings.push(i18n.t('mail:compose.warnings.outsideMany', { count: outside.length }))
     }
   }
-  if (input.mode === 'reply_all' && recipients.length > REPLY_ALL_LIMIT) warnings.push(`Reply all goes to ${recipients.length} people.`)
+  if (input.mode === 'reply_all' && recipients.length > REPLY_ALL_LIMIT) warnings.push(i18n.t('mail:compose.warnings.replyAll', { count: recipients.length }))
   const entries = new Map(input.suppressed.map((entry) => [lower(entry.address), entry]))
   const suppressed = recipients.filter((address) => entries.has(lower(address)))
   if (suppressed.length === 1) {
-    const reason = SUPPRESSION_REASONS[entries.get(lower(suppressed[0]!))!.reason] ?? 'it bounced before'
-    warnings.push(`${suppressed[0]}: ${reason}. Orbit will skip it.`)
+    const reason = suppressionReason(entries.get(lower(suppressed[0]!))!.reason)
+    warnings.push(i18n.t('mail:mobile.compose.suppressedOne', { address: suppressed[0], reason }))
   } else if (suppressed.length > 1) {
-    warnings.push(`${suppressed.length} recipients are on the suppression list. Orbit will skip them.`)
+    warnings.push(i18n.t('mail:compose.warnings.suppressedMany', { count: suppressed.length }))
   }
   return warnings
 }
@@ -169,17 +171,17 @@ export function preSendWarnings(input: PreSendInput): string[] {
 export function notReadyText(reason: string | null | undefined): string {
   switch (reason) {
     case 'domain_unverified':
-      return 'The domain of this address is not verified yet.'
+      return i18n.t('mail:compose.notReady.domainUnverified')
     case 'inbound_not_live':
-      return 'Mail for this domain does not arrive at Orbit yet.'
+      return i18n.t('mail:compose.notReady.inboundNotLive')
     case 'dkim_inactive':
-      return 'The DKIM record of this domain is not active yet.'
+      return i18n.t('mail:compose.notReady.dkimInactive')
     case 'no_route':
-      return 'This domain has no send route.'
+      return i18n.t('mail:compose.notReady.noRoute')
     case 'mailbox_suspended':
-      return 'This mailbox is suspended.'
+      return i18n.t('mail:compose.notReady.mailboxSuspended')
     default:
-      return 'This address cannot send yet.'
+      return i18n.t('mail:compose.notReady.other')
   }
 }
 

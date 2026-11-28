@@ -506,4 +506,31 @@ export default {
       reload: 'Recharger',
     },
   },
+  mobile: {
+    empty: {
+      starred: 'Suivez une conversation pour la retrouver ici.',
+      archive: 'Les conversations archivées s’affichent ici.',
+      label: 'Ajoutez une étiquette à une conversation pour la retrouver ici.',
+    },
+    clearSearch: 'Effacer la recherche',
+    longPressHint: 'Appui long pour les actions',
+    dmarcConfirmed: 'DMARC a confirmé que le message vient de {{domain}}',
+    plainText: {
+      limit: 'Ce message est trop volumineux ou trop complexe pour s’afficher en entier. Ouvrez-le dans Orbit sur le web pour télécharger l’original.',
+      unreadable: 'Ce message n’a pas pu être lu en entier. Ouvrez-le dans Orbit sur le web pour télécharger l’original.',
+    },
+    openFailed: 'Impossible d’ouvrir « {{name}} »',
+    compose: {
+      changedElsewhere: 'Ce brouillon a été modifié sur un autre appareil. C’est cette version qui s’affiche désormais.',
+      saveFailed: 'Le brouillon n’a pas pu être enregistré. Vérifiez votre connexion.',
+      showCopies: 'Cc Cci',
+      bodyPlaceholder: 'Rédigez votre message',
+      bodyLabel: 'Message',
+      filesGoWith: 'Ses fichiers l’accompagnent : {{files}}.',
+      sendFrom: 'Envoyer depuis',
+      removeInvalid: 'Retirer {{address}}, adresse non valide',
+      suppressedOne: '{{address}} : {{reason}}. Orbit l’ignorera.',
+      bouncedBefore: 'non distribuée précédemment',
+    },
+  },
 } satisfies Translation<typeof source>

@@ -1,12 +1,13 @@
 import { type Href, router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { type ReactNode, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import {
   checkStates,
-  IMPORT_STATUS_LABELS,
   type ImportStatus,
+  importStatusLabel,
   importStatusTone,
   nodeTitle,
   PRIVATE_SPACE,
@@ -33,11 +34,12 @@ export const IMPORT_HOME = '/settings/import'
 
 /** An import pane: the 48px title row (back, title, detail, actions) over the step. */
 export function ImportScreen({ title, detail, actions, children }: { title: string; detail?: string | null; actions?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <PaneHeader className="min-h-12 gap-2 border-b border-border px-3">
-        <IconButton icon="back" label="Back to import" color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate(IMPORT_HOME))} />
+        <IconButton icon="back" label={t('importMobile.backToImport')} color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate(IMPORT_HOME))} />
         <Text accessibilityRole="header" numberOfLines={1} className="shrink-0 font-noto-semibold text-[13px]">
           {title}
         </Text>
@@ -89,7 +91,8 @@ export function Paragraph({ children }: { children: ReactNode }) {
   return <Text className="text-[14px] leading-[20px] text-muted-foreground">{children}</Text>
 }
 
-export function Strong({ children }: { children: ReactNode }) {
+/** Bold text; `children` is optional so `<Trans>` can fill it. */
+export function Strong({ children }: { children?: ReactNode }) {
   return <Text className="font-noto-medium text-[14px] leading-[20px] text-foreground">{children}</Text>
 }
 
@@ -104,6 +107,7 @@ export function ExternalLink({ url, children }: { url: string; children?: ReactN
 
 /** A failed connect, with a link to the import already running when that is why. */
 export function ConnectError({ message, running }: { message: string; running?: Href | null }) {
+  const { t } = useTranslation('tasks')
   return (
     <Text accessibilityRole="alert" className="text-[14px] leading-[20px] text-destructive">
       {message}
@@ -111,7 +115,7 @@ export function ConnectError({ message, running }: { message: string; running?: 
         <>
           {' '}
           <Text accessibilityRole="link" onPress={() => router.push(running)} className="text-[14px] leading-[20px] text-primary underline">
-            Open the running import
+            {t('import.common.openRunning')}
           </Text>
         </>
       ) : null}
@@ -149,12 +153,13 @@ interface ListedImport {
   created_at: string
 }
 
-/** The member's recent imports, each opening its own screen. */
-export function RecentImports<T extends ListedImport>({ imports, name, unit, href }: { imports: T[] | undefined; name: (item: T) => string; unit: string; href: (item: T) => Href }) {
+/** The member's recent imports, each opening its own screen; `progress` words "3 of 10 pages". */
+export function RecentImports<T extends ListedImport>({ imports, name, progress, href }: { imports: T[] | undefined; name: (item: T) => string; progress: (done: number, total: number) => string; href: (item: T) => Href }) {
+  const { t } = useTranslation('tasks')
   if (!imports?.length) return null
   return (
-    <View accessibilityLabel="Recent imports" className="gap-2">
-      <SectionLabel>Recent imports</SectionLabel>
+    <View accessibilityLabel={t('import.common.recent')} className="gap-2">
+      <SectionLabel>{t('import.common.recent')}</SectionLabel>
       <View className="border-t border-border">
         {imports.map((item) => (
           <Pressable key={item.id} accessibilityRole="link" onPress={() => router.push(href(item))} className="min-h-10 flex-row items-center gap-3 border-b border-border px-1 py-1.5 active:bg-sidebar-accent/50">
@@ -163,10 +168,10 @@ export function RecentImports<T extends ListedImport>({ imports, name, unit, hre
             </Text>
             {item.progress.total > 0 ? (
               <Text className="shrink-0 text-[12px] text-muted-foreground">
-                {item.progress.done} of {item.progress.total} {unit}
+                {progress(item.progress.done, item.progress.total)}
               </Text>
             ) : null}
-            <Badge label={IMPORT_STATUS_LABELS[item.status]} tone={importStatusTone(item.status)} />
+            <Badge label={importStatusLabel(item.status)} tone={importStatusTone(item.status)} />
             <Text numberOfLines={1} className="w-12 shrink-0 text-right text-[12px] text-muted-foreground">
               {relativeTime(item.created_at)}
             </Text>
@@ -262,9 +267,10 @@ export function ChooserFooter({ children, error, label, disabled, onImport }: { 
 
 /** A chooser row: the checkbox and the name, which toggles the row too. */
 export function ChoiceRow({ checked, label, onToggle, indent = false, children }: { checked: boolean; label: string; onToggle: () => void; indent?: boolean; children?: ReactNode }) {
+  const { t } = useTranslation('tasks')
   return (
     <Pressable onPress={onToggle} className={`h-8 flex-row items-center gap-2 rounded-md pr-2 active:bg-sidebar-accent/50 ${indent ? 'pl-8' : 'pl-2'}`}>
-      <Checkbox label={`Select ${label}`} checked={checked} onPress={onToggle} />
+      <Checkbox label={t('import.common.select', { name: label })} checked={checked} onPress={onToggle} />
       {children}
     </Pressable>
   )
@@ -272,12 +278,13 @@ export function ChoiceRow({ checked, label, onToggle, indent = false, children }
 
 /** The filter and the "Select all" box of a task import's chooser. */
 export function ChooserToolbar({ query, onQuery, placeholder, allLabel, checked, indeterminate, disabled, onToggleAll }: { query: string; onQuery: (value: string) => void; placeholder: string; allLabel: string; checked: boolean; indeterminate: boolean; disabled: boolean; onToggleAll: () => void }) {
+  const { t } = useTranslation('tasks')
   return (
     <View className="flex-row flex-wrap items-center gap-3 border-b border-border px-3 py-2">
       <FilterInput value={query} onChange={onQuery} placeholder={placeholder} />
       <Pressable disabled={disabled} onPress={onToggleAll} className="flex-row items-center gap-2">
         <Checkbox label={allLabel} checked={checked} indeterminate={indeterminate} disabled={disabled} onPress={onToggleAll} />
-        <Text className="text-[13px]">Select all</Text>
+        <Text className="text-[13px]">{t('import.common.selectAll')}</Text>
       </Pressable>
     </View>
   )
@@ -285,6 +292,7 @@ export function ChooserToolbar({ query, onQuery, placeholder, allLabel, checked,
 
 /** The filter, "N pages selected" and the tri-state tree of a Docs import's "Choose pages" step. */
 export function ImportTreePicker<T extends TreeNode & { child_count: number }>({ tree, selected, onSelectedChange, label, empty, icon }: { tree: SelectionTree<T>; selected: ReadonlySet<string>; onSelectedChange: (selected: ReadonlySet<string>) => void; label: string; empty: string; icon: (node: T) => ReactNode }) {
+  const { t } = useTranslation('docs')
   const { colors } = useTheme()
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const [query, setQuery] = useState('')
@@ -304,19 +312,19 @@ export function ImportTreePicker<T extends TreeNode & { child_count: number }>({
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <FilterInput value={query} onChange={setQuery} placeholder="Filter pages" />
+        <FilterInput value={query} onChange={setQuery} placeholder={t('notionImport.filter')} />
         <View className="flex-1" />
         <Text className="text-[12px] text-muted-foreground tabular-nums">
-          {count} {count === 1 ? 'page' : 'pages'} selected
+          {t('notionImport.selectedCount', { count })}
         </Text>
-        <Button label="Select all" variant="ghost" size="sm" onPress={() => onSelectedChange(selectAll(tree))} />
-        <Button label="Clear" variant="ghost" size="sm" onPress={() => onSelectedChange(new Set())} />
+        <Button label={t('notionImport.selectAll')} variant="ghost" size="sm" onPress={() => onSelectedChange(selectAll(tree))} />
+        <Button label={t('notionImport.clear')} variant="ghost" size="sm" onPress={() => onSelectedChange(new Set())} />
       </View>
       <ScrollView accessibilityLabel={label} className="flex-1" contentContainerClassName="p-2" keyboardShouldPersistTaps="handled">
         {tree.ids.length === 0 ? (
           <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">{empty}</Text>
         ) : rows.length === 0 ? (
-          <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">No pages match “{query.trim()}”.</Text>
+          <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">{t('notionImport.noMatch', { query: query.trim() })}</Text>
         ) : (
           rows.slice(0, MAX_ROWS).map((row) => {
             const state = states.get(row.id) ?? 'unchecked'
@@ -332,7 +340,7 @@ export function ImportTreePicker<T extends TreeNode & { child_count: number }>({
                 {row.hasChildren && !filtering ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${row.expanded ? 'Collapse' : 'Expand'} ${title}`}
+                    accessibilityLabel={row.expanded ? t('notionImport.collapseRow', { title }) : t('notionImport.expandRow', { title })}
                     onPress={() => toggleExpanded(row.id)}
                     hitSlop={6}
                     className="size-5 items-center justify-center rounded-md active:bg-muted"
@@ -343,7 +351,7 @@ export function ImportTreePicker<T extends TreeNode & { child_count: number }>({
                 ) : (
                   <View className="size-5" />
                 )}
-                <Checkbox label={`Select ${title}`} checked={state === 'checked'} indeterminate={state === 'indeterminate'} onPress={() => toggle(row.id)} />
+                <Checkbox label={t('notionImport.selectRow', { title })} checked={state === 'checked'} indeterminate={state === 'indeterminate'} onPress={() => toggle(row.id)} />
                 <View className="w-[18px] items-center justify-center">{icon(row.node)}</View>
                 <Text numberOfLines={1} className={`min-w-0 flex-1 text-[13px] ${row.match ? 'font-noto-medium' : ''}`}>
                   {title}
@@ -355,7 +363,7 @@ export function ImportTreePicker<T extends TreeNode & { child_count: number }>({
         )}
         {rows.length > MAX_ROWS ? (
           <Text className="p-3 text-[12px] text-muted-foreground">
-            Showing the first {MAX_ROWS} of {rows.length} rows. Filter to narrow the list.
+            {t('notionImport.rowLimit', { shown: MAX_ROWS, total: rows.length })}
           </Text>
         ) : null}
       </ScrollView>
@@ -374,17 +382,18 @@ export function NodeIcon({ name }: { name: IconName }) {
 
 /** The "Import into" and "Inside page" selects of a Docs import. */
 export function DestinationFields({ destination }: { destination: ImportDestination }) {
-  const spaces = [...(destination.teamspaces ?? []).map((teamspace) => ({ value: teamspaceSpace(teamspace.id) as string, label: teamspace.name })), { value: PRIVATE_SPACE as string, label: 'Private' }]
-  const parents = [{ value: TOP_LEVEL, label: 'Top level' }, ...destination.parentOptions.map(({ page, depth }) => ({ value: page.id, label: `${'  '.repeat(depth)}${page.title.trim() || 'Untitled'}` }))]
+  const { t } = useTranslation(['docs', 'common'])
+  const spaces = [...(destination.teamspaces ?? []).map((teamspace) => ({ value: teamspaceSpace(teamspace.id) as string, label: teamspace.name })), { value: PRIVATE_SPACE as string, label: t('space.private') }]
+  const parents = [{ value: TOP_LEVEL, label: t('notionImport.topLevel') }, ...destination.parentOptions.map(({ page, depth }) => ({ value: page.id, label: `${'  '.repeat(depth)}${page.title.trim() || t('common:untitled')}` }))]
   return (
     <>
       <View className="w-48 gap-1.5">
-        <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">Import into</Text>
-        <Select label="Import into" value={destination.space as string} options={spaces} onChange={(value) => destination.chooseSpace(value as SpaceKey)} />
+        <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">{t('notionImport.importInto')}</Text>
+        <Select label={t('notionImport.importInto')} value={destination.space as string} options={spaces} onChange={(value) => destination.chooseSpace(value as SpaceKey)} />
       </View>
       <View className="w-56 gap-1.5">
-        <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">Inside page</Text>
-        <Select label="Inside page" value={destination.parent} options={parents} onChange={destination.chooseParent} />
+        <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">{t('notionImport.insidePage')}</Text>
+        <Select label={t('notionImport.insidePage')} value={destination.parent} options={parents} onChange={destination.chooseParent} />
       </View>
     </>
   )
@@ -392,6 +401,7 @@ export function DestinationFields({ destination }: { destination: ImportDestinat
 
 /** The web's `confirmAction` for cancelling an import: "Keep going" or "Cancel import". */
 export function CancelDialog({ request, onClose }: { request: { title: string; description: string; onConfirm: () => void } | null; onClose: () => void }) {
+  const { t } = useTranslation('tasks')
   return (
     <Dialog
       visible={request !== null}
@@ -400,9 +410,9 @@ export function CancelDialog({ request, onClose }: { request: { title: string; d
       onClose={onClose}
       footer={
         <>
-          <Button label="Keep going" variant="outline" onPress={onClose} />
+          <Button label={t('import.common.keepGoing')} variant="outline" onPress={onClose} />
           <Button
-            label="Cancel import"
+            label={t('import.common.cancelImport')}
             variant="destructive"
             onPress={() => {
               onClose()
@@ -426,14 +436,15 @@ export function Loading() {
 
 /** The imported top-level pages that still exist, with "Open imported pages". */
 export function ImportedPages({ rootIds, pages }: { rootIds: string[]; pages: readonly { id: string; title: string }[] | undefined }) {
+  const { t } = useTranslation(['docs', 'common'])
   if (rootIds.length === 0) return null
   const titles = new Map((pages ?? []).map((page) => [page.id, page.title]))
   return (
-    <View accessibilityLabel="Imported pages" className="gap-2">
+    <View accessibilityLabel={t('notionImport.importedPages')} className="gap-2">
       <View className="flex-row items-center gap-2">
-        <SectionLabel>Imported pages</SectionLabel>
+        <SectionLabel>{t('notionImport.importedPages')}</SectionLabel>
         <View className="flex-1" />
-        <Button label="Open imported pages" size="sm" onPress={() => router.push(`/docs/${rootIds[0]}`)} />
+        <Button label={t('notionImport.openImported')} size="sm" onPress={() => router.push(`/docs/${rootIds[0]}`)} />
       </View>
       <View className="border-t border-border">
         {rootIds.slice(0, 50).map((id) => {
@@ -442,24 +453,25 @@ export function ImportedPages({ rootIds, pages }: { rootIds: string[]; pages: re
             <Pressable key={id} accessibilityRole="link" onPress={() => router.push(`/docs/${id}`)} className="h-9 flex-row items-center gap-2 border-b border-border px-1 active:bg-sidebar-accent/50">
               <NodeIcon name="docs" />
               <Text numberOfLines={1} className="flex-1 text-[13px]">
-                {title === undefined ? 'Imported page' : title.trim() || 'Untitled'}
+                {title === undefined ? t('notionImport.importedPage') : title.trim() || t('common:untitled')}
               </Text>
             </Pressable>
           )
         })}
       </View>
-      {rootIds.length > 50 ? <Text className="text-[12px] text-muted-foreground">and {rootIds.length - 50} more</Text> : null}
+      {rootIds.length > 50 ? <Text className="text-[12px] text-muted-foreground">{t('notionImport.andMore', { count: rootIds.length - 50 })}</Text> : null}
     </View>
   )
 }
 
 /** The projects a task import created, each opening its tasks. */
 export function ImportedProjects({ ids, projects }: { ids: string[]; projects: readonly { id: string; name: string; color: string }[] | undefined }) {
+  const { t } = useTranslation('tasks')
   if (ids.length === 0) return null
   const byId = new Map((projects ?? []).map((project) => [project.id, project]))
   return (
-    <View accessibilityLabel="Imported projects" className="gap-2">
-      <SectionLabel>Imported projects</SectionLabel>
+    <View accessibilityLabel={t('import.common.importedProjects')} className="gap-2">
+      <SectionLabel>{t('import.common.importedProjects')}</SectionLabel>
       <View className="border-t border-border">
         {ids.map((id) => {
           const project = byId.get(id)
@@ -468,7 +480,7 @@ export function ImportedProjects({ ids, projects }: { ids: string[]; projects: r
               {/* the project's own color, from data */}
               <View className="mx-[3px] size-2 rounded-[2px]" style={project ? { backgroundColor: project.color } : undefined} />
               <Text numberOfLines={1} className="flex-1 text-[13px]">
-                {project?.name ?? 'Imported project'}
+                {project?.name ?? t('import.common.importedProject')}
               </Text>
             </Pressable>
           )

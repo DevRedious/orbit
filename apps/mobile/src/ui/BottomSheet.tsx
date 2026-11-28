@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Animated, Easing, Modal, Pressable, type StyleProp, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { useTranslation } from 'react-i18next'
 
 import { alpha, cssColors } from '../theme'
 import { KeyboardSpace } from './KeyboardSpace'
@@ -29,6 +30,7 @@ export function BottomSheet({
   statusBarTranslucent?: boolean
   children: ReactNode
 }) {
+  const { t } = useTranslation('common')
   const { height } = useWindowDimensions()
   const progress = useRef(new Animated.Value(0)).current
   const [mounted, setMounted] = useState(visible)
@@ -46,7 +48,7 @@ export function BottomSheet({
   const panel = (
     <>
       <Animated.View style={{ position: 'absolute', inset: 0, backgroundColor: alpha(cssColors.black, 0.4), opacity: progress }}>
-        <Pressable accessibilityLabel="Close" className="flex-1" onPress={onClose} />
+        <Pressable accessibilityLabel={t('close')} className="flex-1" onPress={onClose} />
       </Animated.View>
       <Animated.View
         accessibilityViewIsModal

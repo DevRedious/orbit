@@ -3,6 +3,7 @@ import type { TaskField, TaskFieldValue } from '@orbit/api/generated/types.gen'
 import { parseFieldInput, selectedOptions } from '@orbit/api/taskFields'
 import { router } from 'expo-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 import { keys } from '../../data/keys'
 import * as taskApi from '../../data/task-api'
@@ -48,6 +49,7 @@ export function useSetTaskFieldValue(taskId: string) {
  * date (`YYYY-MM-DD`) or URL value.
  */
 export function TaskFieldSheet({ field, value, onSave, onClose }: { field: TaskField; value: unknown; onSave: (value: unknown) => void; onClose: () => void }) {
+  const { t } = useTranslation('tasks')
   if (field.kind === 'select' || field.kind === 'multi_select') {
     const chosen = selectedOptions(field, value).map((option) => option.id)
     const multi = field.kind === 'multi_select'
@@ -66,9 +68,9 @@ export function TaskFieldSheet({ field, value, onSave, onClose }: { field: TaskF
             }}
           />
         ))}
-        {chosen.length > 0 ? <SheetRow label="Clear" icon="close" onPress={() => { onClose(); onSave(null) }} /> : null}
-        {field.options.length === 0 ? <SheetNote>This field has no options yet. Add them in Settings → Task fields.</SheetNote> : null}
-        {field.options.length === 0 ? <SheetRow label="Open Task fields" icon="settings" onPress={() => { onClose(); router.push('/settings/task-fields') }} /> : null}
+        {chosen.length > 0 ? <SheetRow label={t('fields.properties.clear')} icon="close" onPress={() => { onClose(); onSave(null) }} /> : null}
+        {field.options.length === 0 ? <SheetNote>{t('fields.properties.noOptionsHint')}</SheetNote> : null}
+        {field.options.length === 0 ? <SheetRow label={t('fields.properties.openGallery')} icon="settings" onPress={() => { onClose(); router.push('/settings/task-fields') }} /> : null}
       </SheetList>
     )
   }
@@ -76,6 +78,7 @@ export function TaskFieldSheet({ field, value, onSave, onClose }: { field: TaskF
 }
 
 function FieldInput({ field, value, onSave }: { field: TaskField; value: unknown; onSave: (value: unknown) => void }) {
+  const { t } = useTranslation('tasks')
   const [draft, setDraft] = useState(value === null || value === undefined ? '' : String(value))
   const [invalid, setInvalid] = useState(false)
   const date = field.kind === 'date'
@@ -90,18 +93,19 @@ function FieldInput({ field, value, onSave }: { field: TaskField; value: unknown
         label={field.name}
         value={draft}
         onChangeText={(text) => { setDraft(text); setInvalid(false) }}
-        placeholder={date ? 'YYYY-MM-DD' : field.kind === 'number' ? '0' : field.kind === 'url' ? 'https://...' : field.name}
+        placeholder={date ? t('fields.properties.datePlaceholder') : field.kind === 'number' ? '0' : field.kind === 'url' ? 'https://...' : field.name}
         keyboardType={field.kind === 'number' ? 'decimal-pad' : field.kind === 'url' ? 'url' : date ? 'numbers-and-punctuation' : 'default'}
         autoCapitalize={field.kind === 'text' ? 'sentences' : 'none'}
         autoCorrect={field.kind === 'text'}
         autoFocus
         returnKeyType="done"
         onSubmitEditing={save}
-        error={invalid ? (field.kind === 'number' ? 'Enter a number.' : date ? 'Enter a date as YYYY-MM-DD.' : 'Enter an http or https link.') : undefined}
+        error={invalid ? (field.kind === 'number' ? t('fields.properties.enterNumber') : date ? t('fields.properties.enterDate') : t('fields.properties.enterUrl')) : undefined}
       />
       <View className="flex-row justify-end gap-2">
-        {value !== null && value !== undefined ? <Button label="Clear" variant="ghost" onPress={() => onSave(null)} /> : null}
-        <Button label="Save" onPress={save} />
+        {value !== null && value !== undefined ? <Button label={t('fields.properties.clear')} variant="ghost" onPress={() => onSave(null)} /> : null}
+        <Button label={t('save')} onPress={save} />
+
       </View>
     </View>
   )

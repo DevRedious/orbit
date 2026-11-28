@@ -22,6 +22,9 @@ export default {
     revoking_other: 'Révocation de {{count}} sessions…',
   },
   blocked: {
+    mobileDescription: 'Les messages de ces personnes vous sont masqués dans le Chat, et elles ne peuvent pas vous envoyer de messages privés.',
+    emptyMobile: 'Vous n’avez bloqué personne.',
+    sinceRelative: 'bloqué {{time}}',
     title: 'Personnes bloquées',
     description: 'Le Chat masque les messages de ces personnes. Elles ne peuvent pas vous envoyer de messages privés.',
     loading: 'Chargement des personnes bloquées…',
@@ -53,6 +56,10 @@ export default {
       passwordOnly: 'Seul votre mot de passe est demandé pour vous connecter.',
     },
     setup: {
+      mayReauthenticate: 'Orbit peut vous demander de vous reconnecter pour commencer.',
+      addTitle: 'Ajoutez Orbit à votre application d’authentification',
+      addDescription: 'Ouvrez le lien de configuration dans une application d’authentification de ce téléphone, scannez le QR code depuis un autre appareil, ou saisissez la clé à la main. Saisissez ensuite le code affiché par l’application.',
+      openInApp: 'Ouvrir dans l’application d’authentification',
       enabledTitle: 'La double authentification est activée',
       scanTitle: 'Scannez le QR code',
       scanDescription: 'Scannez-le avec votre application d’authentification, ou saisissez la clé à la main. Saisissez ensuite le code affiché par l’application.',
@@ -75,6 +82,7 @@ export default {
       submit: 'Créer de nouveaux codes',
     },
     disable: {
+      descriptionMobile: 'La connexion ne demande plus que votre mot de passe, et vos codes de récupération cessent de fonctionner.',
       done: 'La double authentification est désactivée',
       title: 'Désactiver la double authentification ?',
       description: 'La connexion ne demande plus de code, et vos codes de récupération cessent de fonctionner.',
@@ -85,6 +93,7 @@ export default {
     copied: 'Copié',
     copyFailed: 'Impossible de copier. Sélectionnez le texte et copiez-le manuellement.',
     codes: {
+      share: 'Partager',
       description: 'Conservez ces codes de récupération en lieu sûr. Chacun vous connecte une fois si vous perdez votre application d’authentification. Ils ne sont affichés que maintenant.',
       aria: 'Codes de récupération',
       copy: 'Copier',
@@ -94,6 +103,7 @@ export default {
       fileHint: 'Chaque code permet une connexion, à la place d’un code de l’application d’authentification.',
     },
     passkeys: {
+      addOnWeb: 'L’ajout d’une clé d’accès passe par l’invite de clé d’accès d’un navigateur : ajoutez-en une dans Orbit sur le web.',
       title: 'Clés d’accès',
       description: 'Connectez-vous avec votre empreinte, votre visage ou le verrouillage de l’écran de votre appareil plutôt qu’avec un mot de passe.',
       add: 'Ajouter une clé d’accès',
@@ -125,6 +135,8 @@ export default {
       failed: 'Impossible de lancer la connexion.',
     },
     accounts: {
+      disconnectDescriptionMobile: 'Vous ne pourrez plus vous connecter à Orbit avec {{name}}.',
+      descriptionMobile: 'Connectez-vous à Orbit avec ces comptes plutôt qu’avec un mot de passe.',
       title: 'Comptes connectés',
       description: 'Connectez-vous à Orbit avec un compte que vous avez déjà.',
       disconnectTitle: 'Déconnecter {{name}} ?',
@@ -141,6 +153,23 @@ export default {
     },
   },
   notifications: {
+    mobile: {
+      saveFailed: 'Impossible d’enregistrer votre choix.',
+      deniedAndroid: 'Les notifications d’Orbit sont désactivées dans les paramètres Android. Activez-les là, puis revenez.',
+      deniedIos: 'Les notifications d’Orbit sont désactivées dans les Réglages d’iOS. Activez Autoriser les notifications là, puis revenez.',
+      notConfiguredAndroid: 'Ce serveur ne peut pas envoyer de notifications à l’application Android. Pour en recevoir sur ce téléphone, ouvrez Orbit dans Chrome et activez-y les notifications.',
+      notConfiguredIos: 'Pour l’instant, l’application ne reçoit de notifications que d’Orbit Cloud. Pour en recevoir sur cet iPhone depuis ce serveur, ouvrez Orbit dans Safari, ajoutez-le à l’écran d’accueil, et activez-y les notifications.',
+      checkFailed: 'Impossible de vérifier cet appareil.',
+      expoGoAndroid: 'Expo Go ne peut pas recevoir les notifications d’Orbit. Installez une version de l’application Orbit pour les recevoir ici.',
+      expoGoIos: 'Expo Go ne peut pas recevoir les notifications d’Orbit. Installez Orbit depuis TestFlight ou l’App Store pour les recevoir ici.',
+      unsupportedPlatform: 'Cette application reçoit des notifications sur iPhone, iPad et Android seulement. Activez-les dans Orbit dans un navigateur pour être notifié là.',
+      testSent_one: 'Envoyée à {{count}} appareil.',
+      testSent_other: 'Envoyée à {{count}} appareils.',
+      testFailed: 'Impossible d’envoyer la notification de test.',
+      openSettings: 'Ouvrir les Réglages',
+      enableFailed: 'Impossible d’activer les notifications.',
+      removeFailed: 'Impossible de retirer l’appareil.',
+    },
     preferences: {
       direct_messages: 'Messages privés',
       chat_mentions: 'Mentions dans le Chat',
@@ -203,6 +232,7 @@ export default {
     },
   },
   githubAccount: {
+    loadingMobile: 'Chargement de votre connexion GitHub…',
     /** `name`: the workspace. */
     description: 'Relisez, commentez et fusionnez les pull requests de {{name}} en votre nom. GitHub affiche votre nom, et vos propres autorisations GitHub s’appliquent.',
     loadFailed: 'Impossible de charger votre connexion GitHub.',

@@ -35,6 +35,9 @@ export default {
     saveFailed: 'La photo n’a pas pu être enregistrée.',
   },
   password: {
+    changing: 'Modification…',
+    changed: 'Votre mot de passe est modifié. Vos autres appareils sont déconnectés.',
+    fillAll: 'Remplissez les trois champs.',
     title: 'Mot de passe',
     setTitle: 'Définir un mot de passe',
     description: 'Vos autres appareils seront déconnectés.',
@@ -71,6 +74,9 @@ export default {
     send: 'Envoyer le lien',
   },
   deleteAccount: {
+    typeToConfirmPlain: 'Saisissez {{email}} pour confirmer.',
+    ownedCloudWeb: 'Supprimez-les d’abord sur le web, dans Paramètres de l’espace de travail → Zone de danger. Le transfert de propriété n’est pas disponible sur Orbit Cloud.',
+    ownedSelfHostedWeb: 'Transférez-les d’abord à un autre membre (Paramètres de l’espace de travail → Membres) ou supprimez-les (Paramètres de l’espace de travail → Zone de danger, sur le web).',
     title: 'Supprimer le compte',
     rootDescription: 'Le compte root ne peut pas être supprimé.',
     description: 'Supprimez définitivement votre compte. Ce que vous avez écrit reste, sans votre nom.',
@@ -94,10 +100,12 @@ export default {
     language: {
       title: 'Langue',
       description: 'Choisissez la langue d’Orbit dans ce navigateur.',
+      deviceDescription: 'Choisissez la langue d’Orbit sur cet appareil.',
     },
     colorTheme: {
       title: 'Thème de couleurs',
       description: 'Choisissez les couleurs utilisées dans ce navigateur.',
+      deviceDescription: 'Choisissez les couleurs utilisées sur cet appareil.',
       light: { label: 'Clair', description: 'Surfaces claires et texte foncé.' },
       system: { label: 'Système', description: 'Suit votre système d’exploitation.' },
       dark: { label: 'Sombre', description: 'Surfaces sombres et contraste doux.' },
@@ -124,6 +132,7 @@ export default {
       description: 'Choisissez les couleurs de chaque partie d’Orbit. Orbit utilise votre thème Clair, Système ou Sombre, tel que défini ci-dessus.',
       dialogTitle: 'Couleurs · {{section}}',
       dialogDescription: 'Couleurs des pages de la partie {{section}}. Orbit utilise votre thème Clair, Système ou Sombre. Vous seul les voyez.',
+      screensDialogDescription: 'Couleurs des écrans de la partie {{section}}. Orbit utilise votre thème Clair, Système ou Sombre. Vous seul les voyez.',
     },
     style: {
       title: 'Style',
@@ -147,6 +156,10 @@ export default {
     },
   },
   customTheme: {
+    codeHintShare: 'Collez un code que quelqu’un a partagé, ou partagez le vôtre.',
+    copy: 'Copier',
+    share: 'Partager',
+    colourField: 'Couleur : {{label}}',
     title: 'Thème personnalisé',
     description: 'Les couleurs de toute l’application, à la place de Clair, Système ou Sombre. Vous seul les voyez, et le texte reste lisible sur chaque couleur.',
     presets: 'Préréglages',

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import {
@@ -83,6 +84,7 @@ export function FilterBar({
   onAddingChange: (adding: boolean) => void
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['views', 'tasks'])
   const [editor, setEditor] = useState<Editor | null>(null)
   // the header's Filter button opens the field list
   if (adding && editor === null) setEditor({ kind: 'fields' })
@@ -145,7 +147,7 @@ export function FilterBar({
   let sheet: { title: string; options: PickerOption[]; onSelect: (key: string) => void } | null = null
   if (editor?.kind === 'fields') {
     sheet = {
-      title: 'Filter by',
+      title: t('views:filterBar.filterBy'),
       options: filterTargets(options).map((target) => {
         const meta = conditionMeta(target, options)
         return { key: targetKey(target), label: meta.label, leading: <Icon name={meta.icon} size={14} color={colors.mutedForeground} /> }
@@ -186,9 +188,9 @@ export function FilterBar({
         options: [
           ...presets.map((preset) => ({ key: preset.label, label: preset.label, selected: sameValue(preset.value, draft.value) })),
           ...(draft.field === 'due_date'
-            ? [{ key: 'is_empty', label: 'No due date' }, { key: 'is_not_empty', label: 'Has a due date' }]
+            ? [{ key: 'is_empty', label: t('views:valuePicker.noDueDate') }, { key: 'is_not_empty', label: t('views:valuePicker.hasDueDate') }]
             : meta.operators.includes('is_empty')
-              ? [{ key: 'is_empty', label: 'No date' }, { key: 'is_not_empty', label: 'Has a date' }]
+              ? [{ key: 'is_empty', label: t('views:valuePicker.noDate') }, { key: 'is_not_empty', label: t('views:valuePicker.hasDate') }]
               : []),
         ],
         onSelect: (key) => {
@@ -220,7 +222,7 @@ export function FilterBar({
   return (
     <>
       {visible ? (
-        <View accessibilityRole="toolbar" accessibilityLabel="Filters" className="min-h-10 flex-row flex-wrap items-center gap-1.5 border-b border-border bg-background px-2 py-1.5">
+        <View accessibilityRole="toolbar" accessibilityLabel={t('views:filterBar.filters')} className="min-h-10 flex-row flex-wrap items-center gap-1.5 border-b border-border bg-background px-2 py-1.5">
           {presetLabel ? (
             <View className="h-7 flex-row items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2">
               <Icon name="lock" size={12} color={colors.primary} />
@@ -241,12 +243,12 @@ export function FilterBar({
           ) : (
             <View className="h-7 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-2.5 dark:border-input dark:bg-input/30">
               <Icon name="subIssue" size={14} color={colors.mutedForeground} />
-              <Text className="text-[12px] leading-[16px]">{`Advanced filter · ${count} ${count === 1 ? 'condition' : 'conditions'}`}</Text>
+              <Text className="text-[12px] leading-[16px]">{t('views:filterBar.advancedChip', { count })}</Text>
             </View>
           )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add filter"
+            accessibilityLabel={t('views:filterBar.addFilter')}
             disabled={full}
             onPress={() => setEditor({ kind: 'fields' })}
             hitSlop={8}
@@ -257,7 +259,7 @@ export function FilterBar({
           {count > 0 ? (
             <View className="ml-auto flex-row items-center">
               <Pressable accessibilityRole="button" onPress={() => onChange({ op: 'and', children: [] })} className="h-7 justify-center rounded-md px-2.5 active:bg-muted">
-                <Text className="font-noto-medium text-[12.8px] leading-[18px] text-muted-foreground">Clear all</Text>
+                <Text className="font-noto-medium text-[12.8px] leading-[18px] text-muted-foreground">{t('tasks:page.clearAll')}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -271,7 +273,9 @@ export function FilterBar({
 /** `Field · operator · values ×` as one bordered pill, its parts split by a hairline. */
 function ConditionChip({ condition, options, onOperator, onValues, onRemove }: { condition: Condition; options: FilterOptions; onOperator: () => void; onValues: () => void; onRemove: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('views')
   const meta = conditionMeta(condition, options)
+  const fieldName = condition.field === 'custom_field' ? meta.label.toLowerCase() : t(`filter.fieldNames.${condition.field}`)
   const count = meta.kind === 'list' || meta.kind === 'task' ? listValue(condition).length : 1
   const glyphs = selectedOptions(condition, options, colors.mutedForeground).slice(0, 3)
   const summary = valueSummary(condition, options, colors.mutedForeground)
@@ -286,11 +290,11 @@ function ConditionChip({ condition, options, onOperator, onValues, onRemove }: {
         <Icon name={meta.icon} size={14} color={colors.mutedForeground} />
         <Text className="text-[12px] leading-[16px] text-muted-foreground">{meta.label}</Text>
       </Segment>
-      <Segment onPress={editable && meta.operators.length > 1 ? onOperator : undefined} label={`${meta.label} operator: ${operatorText}`}>
+      <Segment onPress={editable && meta.operators.length > 1 ? onOperator : undefined} label={t('filterBar.operatorAria', { field: meta.label, operator: operatorText })}>
         <Text className="text-[12px] leading-[16px] text-muted-foreground">{operatorText}</Text>
       </Segment>
       {operatorNeedsValue(condition.operator) ? (
-        <Segment onPress={valuesEditable ? onValues : undefined} label={`${meta.label} values: ${summary || 'none'}`} shrink>
+        <Segment onPress={valuesEditable ? onValues : undefined} label={t('filterBar.valuesAria', { field: meta.label, summary: summary || t('filterBar.noValues') })} shrink>
           {glyphs.length > 0 ? (
             <View className="flex-row items-center gap-0.5">
               {glyphs.map((option) => (
@@ -300,11 +304,12 @@ function ConditionChip({ condition, options, onOperator, onValues, onRemove }: {
             </View>
           ) : null}
           <Text numberOfLines={1} className="shrink font-noto-medium text-[12px] leading-[16px]">
-            {summary || 'Choose…'}
+            {summary || t('filterBar.choose')}
           </Text>
         </Segment>
       ) : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${meta.label.toLowerCase()} filter`} onPress={onRemove} className="w-6 items-center justify-center border-l border-border active:bg-muted">
+      <Pressable accessibilityRole="button" accessibilityLabel={t('filterBar.removeFilter', { field: fieldName })} onPress={onRemove}
+ className="w-6 items-center justify-center border-l border-border active:bg-muted">
         <Icon name="x" size={12} color={colors.mutedForeground} />
       </Pressable>
     </View>

@@ -1,10 +1,12 @@
 /** The web's `MailDomainRecords.tsx`: a domain's setup steps, each with its DNS records to copy. */
 import * as Clipboard from 'expo-clipboard'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import type { MailDnsRecord } from '@orbit/api/generated/types.gen'
 import { relativeHost, type SetupStep, type StepState } from '../../../data/mail-domain-setup'
+import { i18n } from '../../../i18n'
 import { presenceColors, useTheme } from '../../../theme'
 import { Icon, LabelTip, Text } from '../../../ui'
 
@@ -32,10 +34,11 @@ export function useCopy() {
 
 /** An icon button that copies `text`; its icon turns into a check for a moment. */
 export function CopyButton({ text, label }: { text: string; label: string }) {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   const { copied, failed, copy } = useCopy()
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : `Copy ${label.toLowerCase()}`} hitSlop={8} onPress={() => copy(text)} className="size-7 items-center justify-center rounded-md active:bg-muted">
+    <Pressable accessibilityRole="button" accessibilityLabel={copied ? t('copied') : t('mail.copyWhat', { what: label.toLowerCase() })} hitSlop={8} onPress={() => copy(text)} className="size-7 items-center justify-center rounded-md active:bg-muted">
       <Icon name={copied ? 'copySuccess' : 'copy'} size={15} color={copied ? presenceColors.online : failed ? colors.destructive : colors.mutedForeground} />
     </Pressable>
   )
@@ -43,6 +46,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 /** A value to copy: the whole field is the button. A long value shows two lines until **Show all**. */
 function CopyField({ label, text, long = false }: { label: string; text: string; long?: boolean }) {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   const okText = useOkText()
   const { copied, failed, copy } = useCopy()
@@ -51,7 +55,7 @@ function CopyField({ label, text, long = false }: { label: string; text: string;
     <View className="min-w-0 items-start gap-1">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Copy ${label.toLowerCase()}: ${text}`}
+        accessibilityLabel={t('mail.records.copyValueAria', { what: label.toLowerCase(), text })}
         onPress={() => copy(text)}
         className={`w-full min-w-0 flex-row items-start gap-2 rounded-md border bg-muted/30 px-2 py-1 active:bg-muted ${copied ? 'border-emerald-600/40' : 'border-border'}`}
       >
@@ -60,12 +64,12 @@ function CopyField({ label, text, long = false }: { label: string; text: string;
         </Text>
         <View className="flex-row items-center gap-1 pt-px">
           <Icon name={copied ? 'copySuccess' : 'copy'} size={14} color={copied ? presenceColors.online : failed ? colors.destructive : colors.mutedForeground} />
-          {copied ? <Text className={`text-[11px] ${okText}`}>Copied</Text> : failed ? <Text className="text-[11px] text-destructive">Not copied</Text> : null}
+          {copied ? <Text className={`text-[11px] ${okText}`}>{t('copied')}</Text> : failed ? <Text className="text-[11px] text-destructive">{t('mail.records.notCopied')}</Text> : null}
         </View>
       </Pressable>
       {long ? (
         <Text accessibilityRole="button" onPress={() => setExpanded((value) => !value)} className="text-[11px] text-muted-foreground underline">
-          {expanded ? 'Show less' : 'Show all'}
+          {expanded ? t('mail.records.showLess') : t('mail.records.showAll')}
         </Text>
       ) : null}
     </View>
@@ -79,13 +83,13 @@ const LONG_VALUE = 120
 function recordResult(record: MailDnsRecord, checked: boolean): { text: string; tone: 'ok' | 'todo' | 'problem' } {
   switch (record.status.status) {
     case 'ok':
-      return { text: 'Found', tone: 'ok' }
+      return { text: i18n.t('settings:mail.setupSteps.summary.found'), tone: 'ok' }
     case 'missing':
-      return { text: 'Not found yet', tone: 'todo' }
+      return { text: i18n.t('settings:mail.setupSteps.summary.notFound'), tone: 'todo' }
     case 'wrong':
-      return { text: `Found another value: ${record.status.found || '(empty)'}`, tone: 'problem' }
+      return { text: i18n.t('settings:mail.records.foundOther', { found: record.status.found || i18n.t('settings:mail.records.empty') }), tone: 'problem' }
     case 'unknown':
-      return { text: checked ? 'The DNS did not answer' : 'Not checked yet', tone: 'todo' }
+      return { text: checked ? i18n.t('settings:mail.setupSteps.summary.dnsNoAnswer') : i18n.t('settings:mail.setupSteps.summary.notChecked'), tone: 'todo' }
   }
 }
 
@@ -94,6 +98,7 @@ function recordResult(record: MailDnsRecord, checked: boolean): { text: string; 
  * result is shown, found or not (the step has several records; with one, the step's summary says it).
  */
 function RecordCard({ record, zone, checked, own }: { record: MailDnsRecord; zone: string; checked: boolean; own: boolean }) {
+  const { t } = useTranslation('settings')
   const okText = useOkText()
   const host = relativeHost(record.name, zone)
   const suffix = host === '@' ? null : record.name.slice(host.length)
@@ -101,31 +106,31 @@ function RecordCard({ record, zone, checked, own }: { record: MailDnsRecord; zon
   return (
     <View className="gap-2 rounded-lg border border-border bg-background p-3">
       <View className="flex-row items-center gap-3">
-        <Text className="w-[72px] text-[12px] text-muted-foreground">Type</Text>
+        <Text className="w-[72px] text-[12px] text-muted-foreground">{t('mail.records.type')}</Text>
         <Text className="font-mono text-[12px] text-foreground">{record.type}</Text>
         {record.priority != null ? (
           <Text className="text-[12px] text-muted-foreground">
-            Priority <Text className="font-mono text-[12px] text-foreground">{record.priority}</Text>
+            {t('mail.records.priorityLabel')} <Text className="font-mono text-[12px] text-foreground">{record.priority}</Text>
           </Text>
         ) : null}
       </View>
       <View className="flex-row items-start gap-3">
         <View className="w-[72px] pt-1">
           <LabelTip
-            label="Host"
+            label={t('mail.records.host')}
             className="text-[12px] text-muted-foreground"
-            text={`Most DNS panels add ${zone} themselves: enter only this part.${host === '@' ? ' @ means the domain itself; some panels want it empty.' : ''} If your panel wants the full name, enter ${record.name}.`}
+            text={t('mail.records.hostHint', { zone, apex: host === '@' ? t('mail.records.hostApex') : '', name: record.name })}
           />
         </View>
         <View className="min-w-0 flex-1 gap-1">
-          <CopyField label="Host" text={host} />
+          <CopyField label={t('mail.records.host')} text={host} />
           {suffix ? <Text className="font-mono text-[11px] text-muted-foreground/70">{suffix}</Text> : null}
         </View>
       </View>
       <View className="flex-row items-start gap-3">
-        <Text className="w-[72px] pt-1 text-[12px] text-muted-foreground">Value</Text>
+        <Text className="w-[72px] pt-1 text-[12px] text-muted-foreground">{t('mail.records.value')}</Text>
         <View className="min-w-0 flex-1">
-          <CopyField label="Value" text={record.value} long={record.value.length > LONG_VALUE} />
+          <CopyField label={t('mail.records.value')} text={record.value} long={record.value.length > LONG_VALUE} />
         </View>
       </View>
       {record.status.status === 'wrong' || own ? (
@@ -135,16 +140,15 @@ function RecordCard({ record, zone, checked, own }: { record: MailDnsRecord; zon
   )
 }
 
-const STATE_LABEL: Record<StepState, string> = { done: 'Done', todo: 'To do', problem: 'Problem', unknown: 'Not known yet', blocked: 'Blocked' }
-
 /** The step's state as a circle: a check when done, a cross for a wrong value, else its number. */
 function StepIcon({ state, index }: { state: StepState; index: number }) {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   if (state === 'done') return <Icon name="checkCircle" size={20} color={presenceColors.online} />
   if (state === 'problem') return <Icon name="closeCircle" size={20} color={colors.destructive} />
   if (state === 'blocked') return <Icon name="danger" size={20} color={presenceColors.idle} />
   return (
-    <View accessibilityLabel={STATE_LABEL[state]} className="size-5 items-center justify-center rounded-full border border-muted-foreground/50">
+    <View accessibilityLabel={t(`mail.records.states.${state}`)} className="size-5 items-center justify-center rounded-full border border-muted-foreground/50">
       <Text className="font-noto-semibold text-[10px] text-muted-foreground">{index + 1}</Text>
     </View>
   )
@@ -155,6 +159,7 @@ function StepIcon({ state, index }: { state: StepState; index: number }) {
  * select, a note); `blocked` replaces them when Orbit cannot say what to publish.
  */
 export function SetupStepRow({ step, index, open, onToggle, zone, checked, extra, blocked, first }: { step: SetupStep; index: number; open: boolean; onToggle: () => void; zone: string; checked: boolean; extra?: ReactNode; blocked?: ReactNode; first: boolean }) {
+  const { t } = useTranslation('settings')
   const { colors, scheme } = useTheme()
   const okText = useOkText()
   const tone = step.state === 'done' ? okText : step.state === 'problem' ? 'text-destructive' : step.state === 'blocked' ? (scheme === 'dark' ? 'text-amber-400' : 'text-amber-600') : 'text-muted-foreground'
@@ -163,7 +168,7 @@ export function SetupStepRow({ step, index, open, onToggle, zone, checked, extra
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${step.title}: ${step.summary}`}
+        accessibilityLabel={t('mail.records.stepAria', { title: step.title, summary: step.summary })}
         onPress={onToggle}
         className="min-h-11 flex-row flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2 active:bg-muted/40"
       >
@@ -173,7 +178,8 @@ export function SetupStepRow({ step, index, open, onToggle, zone, checked, extra
         </View>
         {step.optional ? (
           <View className="rounded-sm bg-muted px-1.5 py-px">
-            <Text className="font-noto-medium text-[10px] text-muted-foreground">Recommended</Text>
+            <Text className="font-noto-medium text-[10px] text-muted-foreground">{t('mail.records.badges.recommended')}</Text>
+
           </View>
         ) : null}
         <View className="ml-auto flex-row items-center gap-1.5">

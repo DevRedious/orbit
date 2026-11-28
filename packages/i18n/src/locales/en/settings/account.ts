@@ -20,6 +20,9 @@ export default {
     revoking_other: 'Revoking {{count}} sessions…',
   },
   blocked: {
+    mobileDescription: 'Messages from these people are hidden from you in chat, and they cannot send you direct messages.',
+    emptyMobile: 'You did not block anyone.',
+    sinceRelative: 'blocked {{time}}',
     title: 'Blocked people',
     description: 'Chat hides messages from these people. They cannot send you direct messages.',
     loading: 'Loading blocked people…',
@@ -51,6 +54,10 @@ export default {
       passwordOnly: 'Only your password is needed to sign in.',
     },
     setup: {
+      mayReauthenticate: 'Orbit may ask you to sign in again to start.',
+      addTitle: 'Add Orbit to your authenticator app',
+      addDescription: 'Open the setup link in an authenticator app on this phone, or scan the QR code from another device, or enter the key by hand. Then enter the code the app shows.',
+      openInApp: 'Open in authenticator app',
       enabledTitle: 'Two-factor sign-in is on',
       scanTitle: 'Scan the QR code',
       scanDescription: 'Scan it with your authenticator app, or enter the key by hand. Then enter the code the app shows.',
@@ -73,6 +80,7 @@ export default {
       submit: 'Make new codes',
     },
     disable: {
+      descriptionMobile: 'Sign-in asks only for your password again, and your recovery codes stop working.',
       done: 'Two-factor sign-in is off',
       title: 'Turn off two-factor sign-in?',
       description: 'Sign-in no longer asks for a code, and your recovery codes stop working.',
@@ -83,6 +91,7 @@ export default {
     copied: 'Copied',
     copyFailed: 'Could not copy. Select and copy it manually.',
     codes: {
+      share: 'Share',
       description: 'Save these recovery codes somewhere safe. Each one signs you in once if you lose your authenticator app. They are shown only now.',
       aria: 'Recovery codes',
       copy: 'Copy',
@@ -92,6 +101,7 @@ export default {
       fileHint: 'Each code signs in once in place of an authenticator app code.',
     },
     passkeys: {
+      addOnWeb: "Adding a passkey needs a browser's passkey prompt: add one in Orbit on the web.",
       title: 'Passkeys',
       description: 'Sign in with your fingerprint, face or device screen lock instead of a password.',
       add: 'Add passkey',
@@ -123,6 +133,8 @@ export default {
       failed: 'The connection could not start.',
     },
     accounts: {
+      disconnectDescriptionMobile: 'You can no longer sign in to Orbit with {{name}}.',
+      descriptionMobile: 'Sign in to Orbit with these accounts instead of a password.',
       title: 'Connected accounts',
       description: 'Sign in to Orbit with an account you already have.',
       disconnectTitle: 'Disconnect {{name}}?',
@@ -139,6 +151,23 @@ export default {
     },
   },
   notifications: {
+    mobile: {
+      saveFailed: 'Could not save your choice.',
+      deniedAndroid: 'Notifications are off for Orbit in the Android settings. Turn them on there, then come back.',
+      deniedIos: 'Notifications are off for Orbit in iOS Settings. Turn on Allow Notifications there, then come back.',
+      notConfiguredAndroid: 'This server cannot send notifications to the Android app. To get them on this phone, open Orbit in Chrome and turn on notifications there.',
+      notConfiguredIos: 'For now, the app gets notifications only from Orbit Cloud. To get them on this iPhone from this server, open Orbit in Safari, add it to the Home Screen, and turn on notifications there.',
+      checkFailed: 'Could not check this device.',
+      expoGoAndroid: 'Expo Go cannot get Orbit notifications. Install a build of the Orbit app to get them here.',
+      expoGoIos: 'Expo Go cannot get Orbit notifications. Install Orbit from TestFlight or the App Store to get them here.',
+      unsupportedPlatform: 'This app gets notifications on iPhone, iPad and Android only. Turn them on in Orbit in a browser to be notified there.',
+      testSent_one: 'Sent to {{count}} device.',
+      testSent_other: 'Sent to {{count}} devices.',
+      testFailed: 'Could not send the test notification.',
+      openSettings: 'Open Settings',
+      enableFailed: 'Could not turn on notifications.',
+      removeFailed: 'The device could not be removed.',
+    },
     preferences: {
       direct_messages: 'Direct messages',
       chat_mentions: 'Mentions in chat',
@@ -201,6 +230,7 @@ export default {
     },
   },
   githubAccount: {
+    loadingMobile: 'Loading your GitHub connection…',
     /** `name`: the workspace. */
     description: 'Review, comment on and merge pull requests in {{name}} as yourself. GitHub shows your name, and your own GitHub permissions apply.',
     loadFailed: 'Your GitHub connection could not be loaded.',

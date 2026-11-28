@@ -3,6 +3,10 @@ import type source from '../../en/settings/mail'
 
 export default {
   mail: {
+    mailOffNote: 'Mail est désactivé sur ce serveur Orbit.',
+    mailOffAdmin: 'Mail est désactivé sur ce serveur Orbit. Un administrateur de l’instance peut l’activer dans Administration → Mail.',
+    copyButton: 'Copier',
+    copyButtonFailed: 'Échec',
     managersOnly: 'Seuls les propriétaires et administrateurs de l’espace de travail peuvent gérer Mail.',
     copiedWhat: 'Copié : {{what}}',
     copyFailed: 'Impossible de copier dans le presse-papiers.',
@@ -75,6 +79,7 @@ export default {
       badges: {
         recommended: 'Recommandé',
       },
+      notCopied: 'Non copié',
     },
     domains: {
       title: 'Domaines de messagerie',
@@ -157,6 +162,12 @@ export default {
       checkSchedule: 'Orbit vérifie le DNS toutes les 10 minutes pendant les 72 heures qui suivent l’ajout d’un domaine, puis moins souvent. Tant que cette page est ouverte, il vérifie aussi quand vous y revenez. Les modifications DNS peuvent mettre quelques minutes à apparaître.',
       stepsDone_one: '{{count}} étape sur {{total}}',
       stepsDone_other: '{{count}} étapes sur {{total}}',
+      more: 'Plus',
+      shareZone: 'Partager le fichier de zone',
+      healthAria: '{{label}} : {{hint}}',
+      noDkimTap: 'Ce domaine n’a pas encore de clé DKIM. Touchez Vérifier le DNS ; Orbit crée la clé lors de la prochaine vérification.',
+      publishAgainTap: 'Publiez à nouveau l’enregistrement sous Vérifier le domaine, puis touchez Vérifier le DNS.',
+      checkScheduleApp: 'Orbit vérifie le DNS toutes les 10 minutes pendant les 72 heures qui suivent l’ajout d’un domaine, puis moins souvent. Tant que cette page est ouverte, il vérifie aussi quand vous revenez dans l’application. Les modifications DNS peuvent mettre quelques minutes à apparaître.',
     },
     providers: {
       title: 'Fournisseurs',
@@ -234,6 +245,7 @@ export default {
         mailgunSigningKeyHint: 'Mailgun → Settings → API Security → HTTP webhook signing key. Une seule clé pour tout le compte ; ce n’est pas la clé d’API.',
         resendWebhookSecretHint: 'Resend → Webhooks → ajoutez un webhook pour l’événement email.received avec l’URL qu’Orbit affiche après l’ajout du fournisseur. Son secret de signature commence par whsec_.',
       },
+      mxHintCommas: 'Les noms d’hôte des serveurs de messagerie du fournisseur, pas vos domaines. Les domaines acheminés vers ce fournisseur doivent faire pointer leur enregistrement MX vers ces hôtes. Laissez vide pour utiliser les hôtes habituels du fournisseur. Séparez les hôtes par des virgules.',
     },
     setup: {
       copyNow: 'Copiez ces informations maintenant. Orbit ne les affichera plus.',
@@ -420,6 +432,9 @@ export default {
       retried: 'Orbit traite à nouveau le message',
       retryFailed: 'Impossible de réessayer le message.',
       retrying: 'Nouvelle tentative…',
+      phoneDescription_one: '{{count}} message n’a pas atteint ses boîtes mail. Orbit conserve chacun d’eux ; corrigez la cause, puis réessayez.{{shown}}',
+      phoneDescription_other: '{{count}} messages n’ont pas atteint leurs boîtes mail. Orbit conserve chacun d’eux ; corrigez la cause, puis réessayez.{{shown}}',
+      fromLine: 'De {{sender}} · {{date}}',
     },
     sendRoute: {
       serverDefault: 'Route par défaut du serveur ({{name}})',
@@ -634,6 +649,9 @@ export default {
       contactsOnly: 'Seulement les personnes à qui nous avons écrit',
       contactsOnlyHint: 'Ne répondre qu’aux expéditeurs à qui les membres de {{name}} ont déjà envoyé un e-mail.',
       contactsOnlyAria: 'Ne répondre qu’aux personnes à qui nous avons écrit',
+      emptyNow: 'Maintenant',
+      emptyUntilOff: 'Jusqu’à ce que vous la désactiviez',
+      timeAria: '{{label}} : {{value}}',
     },
     suppressions: {
       title: 'Exclusions',
@@ -758,6 +776,10 @@ export default {
       snippetSaveFailed: 'Le modèle n’a pas été enregistré.',
       vacationDescription: 'Une réponse automatique pendant votre absence, pour votre boîte mail personnelle. La réponse d’une boîte mail partagée se règle dans Boîtes mail.',
       noPersonal: 'Vous n’avez pas de boîte mail personnelle.',
+      settingLoadFailed: 'Impossible de charger le réglage.',
+      swipeDescriptionDevice: 'Ce que fait un balayage de chaque côté sur une conversation de la liste des e-mails. Enregistré sur cet appareil.',
+      snippetName: 'Nom',
+      mailboxesLoadFailed: 'Impossible de charger vos boîtes mail.',
     },
     sendRouteForm: {
       and: ' et ',

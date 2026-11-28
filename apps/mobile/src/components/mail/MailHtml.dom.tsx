@@ -11,6 +11,8 @@ import { FRAME_MIN_HEIGHT, frameEvent } from '../../data/mail-frame'
 
 export interface MailHtmlProps {
   document: string
+  /** The frame's accessible name, in the app's language (the web view has no catalogs). */
+  title: string
   theme: 'light' | 'dark'
   /** The pane colour behind a plain mail, which the frame paints itself. */
   background: string
@@ -24,7 +26,7 @@ export interface MailHtmlProps {
 const postFrameTheme = (element: HTMLIFrameElement | null, theme: 'light' | 'dark', background: string) =>
   element?.contentWindow?.postMessage({ orbitMailTheme: theme, orbitMailBackground: background }, '*')
 
-export default function MailHtml({ document: html, theme, background, paper, onSize, onOpenLink }: MailHtmlProps) {
+export default function MailHtml({ document: html, title, theme, background, paper, onSize, onOpenLink }: MailHtmlProps) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [plain, setPlain] = useState(false)
   // a plain mail shows once it has the app theme, so its first paint (white) never shows; any other mail at once
@@ -65,7 +67,7 @@ export default function MailHtml({ document: html, theme, background, paper, onS
     <div style={{ flex: 1, margin: 0, background: plain ? background : paper }}>
       <iframe
         ref={frame}
-        title="Message"
+        title={title}
         srcDoc={html}
         sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"

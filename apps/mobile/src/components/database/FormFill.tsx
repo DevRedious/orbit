@@ -6,6 +6,7 @@ import { answerState, answersBody, blockingAnswers, formConfig, formQuestions, t
 import type { CellValue, Database, DatabaseView, Property, Row, ViewConfig, ViewContext } from '@orbit/database/types'
 import { apiValue, numberFromEditText, parseValue } from '@orbit/database/values'
 import { type ReactElement, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { PROPERTY_ICONS, VIEW_ICONS } from '../../data/database'
@@ -33,6 +34,7 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
   editOnWeb?: boolean
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   const submit = useSubmitForm(database.database.id)
   const [answers, setAnswers] = useState<FormAnswers>({})
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({})
@@ -44,7 +46,7 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
   const questions = formQuestions(form, database.properties)
   const blocking = new Set(blockingAnswers(questions, answers))
   const closed = form.access === 'closed'
-  const title = form.title || database.database.title || 'Untitled form'
+  const title = form.title || database.database.title || t('form.untitled')
   const draft = draftRow(questions, answers)
   const answer = (propertyId: string, value: unknown) => setAnswers((current) => ({ ...current, [propertyId]: value }))
   const edited = questions.find((question) => question.property.id === editing)
@@ -67,27 +69,27 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
       {sent ? (
         <View className="mx-4 mt-4 items-center gap-3 rounded-lg border border-border px-5 py-8">
           <Icon name="checkCircle" size={32} color={colors.primary} />
-          <Text className="font-noto-semibold text-[17px]">Thanks for your answer</Text>
-          <Text className="text-center text-[14px] text-muted-foreground">{form.confirmation || 'Your answer was added to the database.'}</Text>
-          <Button label="Submit another answer" variant="outline" onPress={restart} />
+          <Text className="font-noto-semibold text-[17px]">{t('form.sent')}</Text>
+          <Text className="text-center text-[14px] text-muted-foreground">{form.confirmation || t('form.confirmationDefault')}</Text>
+          <Button label={t('form.submitAnother')} variant="outline" onPress={restart} />
         </View>
       ) : (
         <View className="gap-5 px-4 pt-3">
           <View className="gap-1.5">
             <Text className="font-noto-semibold text-[22px] leading-[28px]">{title}</Text>
             {form.description ? <Text className="text-[14px] text-muted-foreground">{form.description}</Text> : null}
-            {editOnWeb ? <Text className="text-[12px] text-muted-foreground/70">Edit the questions on the web.</Text> : null}
+            {editOnWeb ? <Text className="text-[12px] text-muted-foreground/70">{t('mobile.form.editOnWeb')}</Text> : null}
           </View>
           {closed ? (
             <Text accessibilityRole="alert" className="rounded-md border border-border px-3 py-2 text-[14px] text-muted-foreground">
-              This form does not take answers right now.
+              {t('form.closed')}
             </Text>
           ) : null}
           {questions.map((question) => {
             const { property } = question
             const raw = answers[property.id]
             const state = answerState(property, raw)
-            const error = tried && blocking.has(property.id) ? (state === 'invalid' ? 'Enter a valid answer.' : 'Answer this question.') : undefined
+            const error = tried && blocking.has(property.id) ? (state === 'invalid' ? t('mobile.form.invalid') : t('form.answerRequired')) : undefined
             if (TYPED.has(property.type)) {
               return (
                 <Input
@@ -119,7 +121,7 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
                 {question.description ? <Text className="text-[12px] text-muted-foreground">{question.description}</Text> : null}
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Answer ${question.label}`}
+                  accessibilityLabel={t('mobile.form.answer', { name: question.label })}
                   disabled={closed}
                   onPress={() => {
                     if (property.type === 'checkbox') return answer(property.id, raw !== true)
@@ -130,13 +132,13 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
                 >
                   <Icon name={PROPERTY_ICONS[property.type]} size={15} color={colors.mutedForeground} />
                   {property.type === 'checkbox' ? (
-                    <Text className="text-[14px]">{raw === true ? 'Yes' : 'No'}</Text>
+                    <Text className="text-[14px]">{raw === true ? t('form.yes') : t('form.no')}</Text>
                   ) : value ? (
                     <View className="flex-1 min-w-0">
                       <ValueView property={property} row={draft} ctx={ctx} />
                     </View>
                   ) : (
-                    <Text className="text-[14px] text-muted-foreground/70">Choose…</Text>
+                    <Text className="text-[14px] text-muted-foreground/70">{t('relationConfig.choose')}</Text>
                   )}
                 </Pressable>
                 {error ? <Text className="text-[12px] text-destructive">{error}</Text> : null}
@@ -148,7 +150,7 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
               {formErrorMessage(submit.error)}
             </Text>
           ) : null}
-          <Button label={form.submit_label || 'Submit'} block loading={submit.isPending} disabled={closed || !canSubmit} onPress={send} />
+          <Button label={form.submit_label || t('form.submit')} block loading={submit.isPending} disabled={closed || !canSubmit} onPress={send} />
         </View>
       )}
       <Sheet visible={sheetVisible} title={edited?.label ?? ''} onClose={() => setSheetVisible(false)}>
@@ -169,10 +171,11 @@ export function FormFill({ database, viewId, config, ctx, header, canSubmit, edi
 /** The view picker of a form view (a form has no filter, sort or search). */
 export function FormViewPicker({ view, onPress }: { view: DatabaseView; onPress: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   return (
     <View className="px-3 pb-1">
       <View className="flex-row items-center border-b border-border pb-1.5">
-        <Pressable accessibilityRole="button" accessibilityLabel={`View: ${view.name}`} onPress={onPress} className="h-8 flex-row items-center gap-1.5 px-2 rounded-md active:bg-muted shrink">
+        <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.viewLabel', { name: view.name })} onPress={onPress} className="h-8 flex-row items-center gap-1.5 px-2 rounded-md active:bg-muted shrink">
           <Icon name={VIEW_ICONS[view.type]} size={15} color={colors.foreground} />
           <Text numberOfLines={1} className="font-noto-medium text-[14px] shrink">
             {view.name}

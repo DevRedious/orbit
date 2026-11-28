@@ -1,5 +1,6 @@
 /** The cards of the web's `MyMailPage.tsx` (Settings → Mail → Mail preferences): signatures, undo send, snippets and the vacation reply. */
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { htmlToText } from '../../../data/mail-compose'
@@ -16,6 +17,7 @@ import { Note, OptionText, Select, SettingsCard, SettingsRow } from '../Shell'
 import { MailBodyField, VacationForm } from './VacationForm'
 
 export function SignaturesCard() {
+  const { t } = useTranslation('settings')
   const addresses = useFromAddresses()
   const list = addresses.data ?? []
   const signatures = useSignatures(list.map((address) => address.address_id))
@@ -24,20 +26,20 @@ export function SignaturesCard() {
   const savedFor = (address: MailFromAddress) => signatures.data?.find((signature) => signature.address_id === address.address_id)?.body_html ?? ''
   return (
     <>
-      <SettingsCard title="Signatures" description="Added at the end of each new message you write from the address. Each address has its own." flush>
+      <SettingsCard title={t('mail.myMail.signaturesTitle')} description={t('mail.myMail.signaturesDescription')} flush>
         {addresses.isPending || (list.length > 0 && signatures.isPending) ? (
           <SettingsRow first>
-            <Note loading>Loading signatures…</Note>
+            <Note loading>{t('mail.myMail.signaturesLoading')}</Note>
           </SettingsRow>
         ) : null}
         {addresses.isError || signatures.isError ? (
           <SettingsRow first>
-            <Note error>{mailProblem(addresses.error ?? signatures.error, 'The signatures could not be loaded.')}</Note>
+            <Note error>{mailProblem(addresses.error ?? signatures.error, t('mail.myMail.signaturesLoadFailed'))}</Note>
           </SettingsRow>
         ) : null}
         {addresses.isSuccess && list.length === 0 ? (
           <SettingsRow first>
-            <Note>You have no address to send from yet.</Note>
+            <Note>{t('mail.myMail.noFromAddress')}</Note>
           </SettingsRow>
         ) : null}
         {signatures.data
@@ -50,11 +52,11 @@ export function SignaturesCard() {
                       {address.display_name} <Text className="font-mono text-[12px] text-muted-foreground">&lt;{address.address}&gt;</Text>
                     </Text>
                     <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
-                      {htmlToText(saved) || 'No signature'}
+                      {htmlToText(saved) || t('mail.myMail.noSignature')}
                     </Text>
                   </View>
                   <Button
-                    label={saved.trim() ? 'Change' : 'Set signature'}
+                    label={saved.trim() ? t('mail.providers.change') : t('mail.myMail.setSignature')}
                     size="sm"
                     variant="outline"
                     onPress={() => {
@@ -78,7 +80,7 @@ export function SignaturesCard() {
           saved={editing.saved}
           onClose={(saved) => {
             setEditing(null)
-            if (saved !== undefined) setNotice(saved ? 'Signature saved' : 'Signature removed')
+            if (saved !== undefined) setNotice(saved ? t('mail.myMail.signatureSaved') : t('mail.myMail.signatureRemoved'))
           }}
         />
       ) : null}
@@ -88,6 +90,7 @@ export function SignaturesCard() {
 
 /** `onClose` gets whether a signature was saved (`false` when it was removed), or `undefined` on cancel. */
 function SignatureDialog({ address, saved, onClose }: { address: MailFromAddress; saved: string; onClose: (saved?: boolean) => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const save = useSaveSignature()
   const html = useRef(saved)
 
@@ -99,54 +102,54 @@ function SignatureDialog({ address, saved, onClose }: { address: MailFromAddress
   return (
     <Dialog
       visible
-      title={`Signature for ${address.address}`}
+      title={t('mail.myMail.signatureFor', { address: address.address })}
       onClose={() => (save.isPending ? undefined : onClose())}
       footer={
         <>
-          <Button label="Cancel" variant="outline" disabled={save.isPending} onPress={() => onClose()} />
-          <Button label={save.isPending ? 'Saving…' : 'Save'} disabled={save.isPending} onPress={submit} />
+          <Button label={t('common:cancel')} variant="outline" disabled={save.isPending} onPress={() => onClose()} />
+          <Button label={save.isPending ? t('mail.saving') : t('mail.save')} disabled={save.isPending} onPress={submit} />
         </>
       }
     >
       <View className="gap-4">
         <MailBodyField
-          accessibilityLabel={`Signature for ${address.address}`}
-          placeholder="Write your signature…"
+          accessibilityLabel={t('mail.myMail.signatureFor', { address: address.address })}
+          placeholder={t('mail.myMail.signaturePlaceholder')}
           initialHtml={saved}
           onChange={(next) => {
             html.current = next
           }}
         />
-        {save.error ? <Note error>{mailProblem(save.error, 'The signature could not be saved.')}</Note> : null}
+        {save.error ? <Note error>{mailProblem(save.error, t('mail.myMail.signatureSaveFailed'))}</Note> : null}
       </View>
     </Dialog>
   )
 }
 
-const UNDO_OPTIONS = UNDO_SECONDS.map((seconds) => ({ value: String(seconds), label: seconds === 0 ? 'Off' : `${seconds} seconds` }))
-
 export function UndoSendCard() {
+  const { t } = useTranslation('settings')
   const settings = useMailSettingsMe()
   const save = useSaveMailSettings()
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
+  const undoOptions = UNDO_SECONDS.map((seconds) => ({ value: String(seconds), label: seconds === 0 ? t('mail.myMail.undoOff') : t('mail.myMail.undoSeconds', { count: seconds }) }))
   return (
-    <SettingsCard title="Undo send" flush>
+    <SettingsCard title={t('mail.myMail.undoTitle')} flush>
       <SettingsRow first>
-        <OptionText title="Time to undo" help="How long Orbit waits before a message leaves, so you can take it back with Undo.">
+        <OptionText title={t('mail.myMail.timeToUndo')} help={t('mail.myMail.timeToUndoHint')}>
           {notice ? <Note error={notice.error}>{notice.text}</Note> : null}
-          {settings.isError ? <Note error>{mailProblem(settings.error, 'The setting could not be loaded.')}</Note> : null}
+          {settings.isError ? <Note error>{mailProblem(settings.error, t('mail.myMail.settingLoadFailed'))}</Note> : null}
         </OptionText>
         <View className="w-36">
           <Select
-            label="Time to undo"
+            label={t('mail.myMail.timeToUndo')}
             value={settings.data ? String(settings.data.undo_send_seconds) : ''}
-            options={UNDO_OPTIONS}
+            options={undoOptions}
             disabled={!settings.data || save.isPending}
             onChange={(value) => {
               setNotice(null)
               save.mutate(Number(value), {
-                onSuccess: () => setNotice({ text: 'Undo send saved', error: false }),
-                onError: (error) => setNotice({ text: mailProblem(error, 'The setting could not be saved.'), error: true }),
+                onSuccess: () => setNotice({ text: t('mail.myMail.undoSaved'), error: false }),
+                onError: (error) => setNotice({ text: mailProblem(error, t('mail.myMail.settingSaveFailed')), error: true }),
               })
             }}
           />
@@ -156,30 +159,37 @@ export function UndoSendCard() {
   )
 }
 
-const SWIPE_OPTIONS = SWIPE_ACTIONS.map((value) => ({ value, label: SWIPE_LABELS[value] }))
-const SWIPE_SIDES: readonly { side: keyof SwipeSettings; title: string }[] = [
-  { side: 'left', title: 'Swipe left' },
-  { side: 'right', title: 'Swipe right' },
-]
+/** The sides, with their `settings:mail.myMail` title keys. */
+const SWIPE_SIDES = [
+  { side: 'left', title: 'swipeLeft' },
+  { side: 'right', title: 'swipeRight' },
+] as const satisfies readonly { side: keyof SwipeSettings; title: string }[]
 
 /** The mail list's swipe actions: kept on this device, as only a touch screen swipes. */
 export function SwipeActionsCard() {
+  const { t } = useTranslation('settings')
   const swipes = useMailSwipes()
+  // read at render, so the labels follow the language
+  const swipeOptions = SWIPE_ACTIONS.map((value) => ({ value, label: SWIPE_LABELS[value] }))
   return (
-    <SettingsCard title="Swipe actions" description="What a swipe to each side does to a conversation in the mail list. Saved on this device." flush>
-      {SWIPE_SIDES.map(({ side, title }, index) => (
-        <SettingsRow key={side} first={index === 0}>
-          <OptionText title={title} />
-          <View className="w-44">
-            <Select label={title} value={swipes[side]} options={SWIPE_OPTIONS} onChange={(value) => setMailSwipes({ ...swipes, [side]: value })} />
-          </View>
-        </SettingsRow>
-      ))}
+    <SettingsCard title={t('mail.myMail.swipeTitle')} description={t('mail.myMail.swipeDescriptionDevice')} flush>
+      {SWIPE_SIDES.map(({ side, title: key }, index) => {
+        const title = t(`mail.myMail.${key}`)
+        return (
+          <SettingsRow key={side} first={index === 0}>
+            <OptionText title={title} />
+            <View className="w-44">
+              <Select label={title} value={swipes[side]} options={swipeOptions} onChange={(value) => setMailSwipes({ ...swipes, [side]: value })} />
+            </View>
+          </SettingsRow>
+        )
+      })}
     </SettingsCard>
   )
 }
 
 export function SnippetsCard() {
+  const { t } = useTranslation(['settings', 'common'])
   const snippets = useSnippets()
   const { remove } = useSnippetWrites()
   const [editing, setEditing] = useState<MailSnippet | 'new' | null>(null)
@@ -188,40 +198,40 @@ export function SnippetsCard() {
 
   const removeSnippet = (snippet: MailSnippet) =>
     setConfirm({
-      title: `Delete ${snippet.name}?`,
-      description: 'Messages that use it keep their text.',
-      confirmLabel: 'Delete',
+      title: t('mail.myMail.deleteSnippetTitle', { name: snippet.name }),
+      description: t('mail.myMail.deleteSnippetDescription'),
+      confirmLabel: t('common:delete'),
       danger: true,
       onConfirm: () => {
         setProblem(null)
-        remove.mutate(snippet.id, { onError: (error) => setProblem(mailProblem(error, 'The snippet could not be deleted.')) })
+        remove.mutate(snippet.id, { onError: (error) => setProblem(mailProblem(error, t('mail.myMail.snippetDeleteFailed'))) })
       },
     })
 
   return (
     <>
-      <SettingsCard title="Snippets" description="Text you use often. Type ; in a message to insert one." actions={<Button label="Add snippet" icon="plus" onPress={() => setEditing('new')} />} flush>
+      <SettingsCard title={t('mail.myMail.snippetsTitle')} description={t('mail.myMail.snippetsDescription')} actions={<Button label={t('mail.myMail.addSnippet')} icon="plus" onPress={() => setEditing('new')} />} flush>
         {snippets.isPending ? (
           <SettingsRow first>
-            <Note loading>Loading snippets…</Note>
+            <Note loading>{t('mail.myMail.snippetsLoading')}</Note>
           </SettingsRow>
         ) : null}
         {snippets.isError ? (
           <SettingsRow first>
-            <Note error>{mailProblem(snippets.error, 'The snippets could not be loaded.')}</Note>
+            <Note error>{mailProblem(snippets.error, t('mail.myMail.snippetsLoadFailed'))}</Note>
           </SettingsRow>
         ) : null}
-        {snippets.data?.length === 0 ? <EmptyState icon="noteText" title="No snippets yet" /> : null}
+        {snippets.data?.length === 0 ? <EmptyState icon="noteText" title={t('mail.myMail.noSnippets')} /> : null}
         {snippets.data?.map((snippet, index) => (
           <SettingsRow key={snippet.id} first={index === 0}>
             <View className="min-w-0 flex-1 gap-0.5">
               <Text className="font-noto-medium text-[13px] text-foreground">{snippet.name}</Text>
               <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
-                {htmlToText(snippet.body_html) || 'Empty'}
+                {htmlToText(snippet.body_html) || t('mail.myMail.empty')}
               </Text>
             </View>
-            <Button label="Change" size="sm" variant="ghost" onPress={() => setEditing(snippet)} />
-            <Button label="Delete" size="sm" variant="destructive" disabled={remove.isPending} onPress={() => removeSnippet(snippet)} />
+            <Button label={t('mail.providers.change')} size="sm" variant="ghost" onPress={() => setEditing(snippet)} />
+            <Button label={t('common:delete')} size="sm" variant="destructive" disabled={remove.isPending} onPress={() => removeSnippet(snippet)} />
           </SettingsRow>
         ))}
         {problem ? (
@@ -237,6 +247,7 @@ export function SnippetsCard() {
 }
 
 function SnippetDialog({ snippet, onClose }: { snippet?: MailSnippet; onClose: () => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const { create, update } = useSnippetWrites()
   const [name, setName] = useState(snippet?.name ?? '')
   const body = useRef(snippet?.body_html ?? '')
@@ -254,40 +265,42 @@ function SnippetDialog({ snippet, onClose }: { snippet?: MailSnippet; onClose: (
   return (
     <Dialog
       visible
-      title={snippet ? `Change ${snippet.name}` : 'Add a snippet'}
+      title={snippet ? t('mail.myMail.changeSnippetTitle', { name: snippet.name }) : t('mail.myMail.addSnippetTitle')}
       onClose={() => (saving ? undefined : onClose())}
       footer={
         <>
-          <Button label="Cancel" variant="outline" disabled={saving} onPress={onClose} />
-          <Button label={saving ? 'Saving…' : snippet ? 'Save' : 'Add snippet'} disabled={!name.trim() || saving} onPress={submit} />
+          <Button label={t('common:cancel')} variant="outline" disabled={saving} onPress={onClose} />
+          <Button label={saving ? t('mail.saving') : snippet ? t('mail.save') : t('mail.myMail.addSnippet')} disabled={!name.trim() || saving} onPress={submit} />
         </>
       }
     >
       <View className="gap-4">
-        <Input label="Name" maxLength={80} autoComplete="off" value={name} onChangeText={setName} />
+        <Input label={t('mail.myMail.snippetName')} maxLength={80} autoComplete="off" value={name} onChangeText={setName} />
         <MailBodyField
-          label="Text"
-          accessibilityLabel="Snippet text"
-          placeholder="Write the snippet…"
+          label={t('mail.myMail.text')}
+          accessibilityLabel={t('mail.myMail.snippetTextAria')}
+          placeholder={t('mail.myMail.snippetPlaceholder')}
           initialHtml={snippet?.body_html ?? ''}
           onChange={(html) => {
             body.current = html
           }}
         />
-        {error ? <Note error>{mailProblem(error, 'The snippet was not saved.')}</Note> : null}
+        {error ? <Note error>{mailProblem(error, t('mail.myMail.snippetSaveFailed'))}</Note> : null}
       </View>
     </Dialog>
   )
 }
 
 export function VacationCard() {
+  const { t } = useTranslation(['settings', 'common'])
   const me = useMailMe()
   const personal = me.data?.mailboxes.find((mailbox) => mailbox.kind === 'personal')
   return (
-    <SettingsCard title="Vacation reply" description="An automatic answer while you are away, for your personal mailbox. A shared mailbox’s reply is set in Mailboxes.">
-      {me.isPending ? <Note loading>Loading…</Note> : null}
-      {me.isError ? <Note error>{mailProblem(me.error, 'Your mailboxes could not be loaded.')}</Note> : null}
-      {me.isSuccess && !personal ? <Note>You have no personal mailbox.</Note> : null}
+    <SettingsCard title={t('mail.vacation.title')} description={t('mail.myMail.vacationDescription')}>
+      {me.isPending ? <Note loading>{t('common:loadingText')}</Note> : null}
+      {me.isError ? <Note error>{mailProblem(me.error, t('mail.myMail.mailboxesLoadFailed'))}</Note> : null}
+      {me.isSuccess && !personal ? <Note>{t('mail.myMail.noPersonal')}</Note> : null}
+
       {personal ? <VacationForm mailboxId={personal.id} mailboxName={personal.primary_address ?? personal.name} /> : null}
     </SettingsCard>
   )

@@ -4,6 +4,7 @@ import activity from './pulls/activity'
 import connect from './pulls/connect'
 import diff from './pulls/diff'
 import list from './pulls/list'
+import mobile from './pulls/mobile'
 import overlay from './pulls/overlay'
 import review from './pulls/review'
 
@@ -37,6 +38,7 @@ export default {
   connect,
   diff,
   list,
+  mobile,
   overlay,
   review,
 } satisfies Translation<typeof source>

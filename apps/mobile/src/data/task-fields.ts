@@ -1,5 +1,6 @@
 /** The gallery and project Fields screens' rules (custom task fields, issue #87), as the web's `TaskFieldForm`. */
 import { hasOptions } from '@orbit/api/taskFields'
+import i18n from 'i18next'
 
 import type { TaskFieldBody, TaskFieldKind, TaskFieldOptionInput } from './task-api'
 import { LABEL_PALETTE } from './tasks'
@@ -11,7 +12,7 @@ export const OPTION_LIMIT = 100
 export function optionsProblem(options: readonly Pick<TaskFieldOptionInput, 'name'>[]): string | null {
   const names = options.map((option) => option.name.trim().toLowerCase())
   const valid = names.every((name, index) => name && names.indexOf(name) === index)
-  return valid ? null : 'Each option needs a name, and no two options can have the same name.'
+  return valid ? null : i18n.t('tasks:fields.form.optionsInvalid')
 }
 
 /** The next option's colour: the label palette in turn. */
@@ -34,5 +35,6 @@ export function moveId(ids: readonly string[], index: number, by: -1 | 1): strin
 }
 
 export function projectsText(count: number): string {
-  return count === 0 ? 'Not in a project' : count === 1 ? 'In 1 project' : `In ${count} projects`
+  return count === 0 ? i18n.t('settings:taskFields.notInProject') : i18n.t('settings:taskFields.inProjects', { count })
+
 }

@@ -5,7 +5,9 @@
  */
 import type { MailFolder, MailPerson, MailThreadSummary, UpdateMailThreadBody } from '@orbit/api/generated/types.gen'
 
+import type enMail from '@orbit/i18n/locales/en/mail'
 import type { QueryKey } from '@tanstack/react-query'
+import i18n from 'i18next'
 
 import type { IconName } from '../ui/Icon'
 import { mailKeys, type ThreadFilter } from './keys'
@@ -26,16 +28,32 @@ interface TabInfo {
   empty: { title: string; description: string }
 }
 
+/** A tab: its label and empty state are read in the UI language each time (getters), never at module load. */
+const tab = (labelKey: TabKey, icon: IconName, source: TabSource, empty: () => TabInfo['empty']): TabInfo => ({
+  get label() {
+    return i18n.t(labelKey)
+  },
+  icon,
+  source,
+  get empty() {
+    return empty()
+  },
+})
+
+type TabKey = `mail:folders.${keyof typeof enMail.folders}` | 'mail:views.starred'
+
+const emptyOf = (key: 'inbox' | 'drafts' | 'sent' | 'scheduled' | 'outbox' | 'spam' | 'trash') => () => ({ title: i18n.t(`mail:empty.${key}.title`), description: i18n.t(`mail:empty.${key}.description`) })
+
 export const TAB_INFO: Record<MailTab, TabInfo> = {
-  inbox: { label: 'Inbox', icon: 'directInbox', source: { kind: 'threads', filter: { folder: 'inbox' } }, empty: { title: 'You are all caught up', description: 'New mail shows up here.' } },
-  starred: { label: 'Starred', icon: 'star', source: { kind: 'threads', filter: { starred: true } }, empty: { title: 'No starred conversations', description: 'Star a conversation to find it here.' } },
-  drafts: { label: 'Drafts', icon: 'edit', source: { kind: 'drafts' }, empty: { title: 'No drafts', description: 'Drafts you start show up here.' } },
-  sent: { label: 'Sent', icon: 'send', source: { kind: 'threads', filter: { sent: true } }, empty: { title: 'Nothing sent', description: 'Mail you send shows up here.' } },
-  scheduled: { label: 'Scheduled', icon: 'clock', source: { kind: 'outbound', view: 'scheduled' }, empty: { title: 'Nothing scheduled', description: 'Mail you schedule shows up here until it goes.' } },
-  outbox: { label: 'Outbox', icon: 'directboxSend', source: { kind: 'outbound', view: 'outbox' }, empty: { title: 'Outbox is empty', description: 'Mail that is waiting to go shows up here.' } },
-  archive: { label: 'Archive', icon: 'archive', source: { kind: 'threads', filter: { folder: 'archive' } }, empty: { title: 'Nothing archived', description: 'Archived conversations show up here.' } },
-  spam: { label: 'Spam', icon: 'shieldCross', source: { kind: 'threads', filter: { folder: 'spam' } }, empty: { title: 'No spam', description: 'Mail that fails authentication lands here.' } },
-  trash: { label: 'Trash', icon: 'trash', source: { kind: 'threads', filter: { folder: 'trash' } }, empty: { title: 'Trash is empty', description: 'Conversations in the trash are deleted for good after 30 days.' } },
+  inbox: tab('mail:folders.inbox', 'directInbox', { kind: 'threads', filter: { folder: 'inbox' } }, emptyOf('inbox')),
+  starred: tab('mail:views.starred', 'star', { kind: 'threads', filter: { starred: true } }, () => ({ title: i18n.t('mail:empty.starred.title'), description: i18n.t('mail:mobile.empty.starred') })),
+  drafts: tab('mail:folders.drafts', 'edit', { kind: 'drafts' }, emptyOf('drafts')),
+  sent: tab('mail:folders.sent', 'send', { kind: 'threads', filter: { sent: true } }, emptyOf('sent')),
+  scheduled: tab('mail:folders.scheduled', 'clock', { kind: 'outbound', view: 'scheduled' }, emptyOf('scheduled')),
+  outbox: tab('mail:folders.outbox', 'directboxSend', { kind: 'outbound', view: 'outbox' }, emptyOf('outbox')),
+  archive: tab('mail:folders.archive', 'archive', { kind: 'threads', filter: { folder: 'archive' } }, () => ({ title: i18n.t('mail:empty.archive.title'), description: i18n.t('mail:mobile.empty.archive') })),
+  spam: tab('mail:folders.spam', 'shieldCross', { kind: 'threads', filter: { folder: 'spam' } }, emptyOf('spam')),
+  trash: tab('mail:folders.trash', 'trash', { kind: 'threads', filter: { folder: 'trash' } }, emptyOf('trash')),
 }
 
 /** The tabs shown: the Outbox only while something waits in it or failed, or while it is open (web §9.1 U11). */
@@ -116,7 +134,7 @@ export function senderColor(address: string | null | undefined): string {
   return `oklch(0.68 0.13 ${hash % 360})`
 }
 
-export const personName = (person: MailPerson | null | undefined) => person?.name?.trim() || person?.address || 'Unknown sender'
+export const personName = (person: MailPerson | null | undefined) => person?.name?.trim() || person?.address || i18n.t('mail:unknownSender')
 
 /** The senders of a list row: first names when there are several. */
 export function threadSenders(thread: Pick<MailThreadSummary, 'from'>): string {
@@ -127,7 +145,7 @@ export function threadSenders(thread: Pick<MailThreadSummary, 'from'>): string {
 /** The Sent list's row: the recipients of the newest message sent, else the senders. */
 export function sentRecipients(thread: Pick<MailThreadSummary, 'sent_to' | 'sent_to_more' | 'from'>): string {
   if (thread.sent_to.length === 0) return threadSenders(thread)
-  return `To: ${thread.sent_to.join(', ')}${thread.sent_to_more > 0 ? ` +${thread.sent_to_more}` : ''}`
+  return i18n.t('mail:message.to', { people: `${thread.sent_to.join(', ')}${thread.sent_to_more > 0 ? ` +${thread.sent_to_more}` : ''}` })
 }
 
 /** `Name <address>, address` for the To and Cc lines. */
@@ -211,10 +229,10 @@ export function dateGroup(iso: string, now: Date = new Date()): string {
   const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const date = new Date(iso)
   const days = Math.round((day(now) - day(date)) / 86_400_000)
-  if (days <= 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  if (days < 7) return 'This week'
-  return date.toLocaleDateString('en-US', date.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
+  if (days <= 0) return i18n.t('mail:list.today')
+  if (days === 1) return i18n.t('mail:list.yesterday')
+  if (days < 7) return i18n.t('mail:list.thisWeek')
+  return date.toLocaleDateString(i18n.language, date.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
 }
 
 export type ListEntry = { kind: 'group'; key: string; label: string } | { kind: 'thread'; key: string; thread: MailThreadSummary }

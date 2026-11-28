@@ -7,6 +7,7 @@ import '@blocknote/react/style.css'
 import 'katex/dist/katex.min.css'
 import './PageEditor.css'
 
+import { en as blockNoteEn, fr as blockNoteFr, type Dictionary } from '@blocknote/core/locales'
 import { withCollaboration } from '@blocknote/core/yjs'
 import { BlockNoteViewRaw, useCreateBlockNote } from '@blocknote/react'
 import { setEditableInPlace } from '@orbit/editor/editable'
@@ -26,7 +27,10 @@ import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 
 import { type DatabaseBlockRef, databaseBlocks, databaseCardKey, type DatabaseCardInfo } from '../../data/database-card'
-import { BLOCK_KINDS, blockKindOf, docsLinkPageId, type EditorCommand, type FormatState, INLINE_STYLES, parseCommand } from '../../data/page-editor'
+import { BLOCK_KINDS, blockKindOf, docsLinkPageId, type EditorCommand, type FormatState, INLINE_STYLES, type PageEditorStrings, parseCommand, rowCountText } from '../../data/page-editor'
+
+/** BlockNote's own strings (placeholders, menus) by UI language. */
+const BLOCKNOTE_DICTIONARIES: Record<string, Dictionary> = { en: blockNoteEn, fr: blockNoteFr }
 
 /** What a page card shows about the page it links to. */
 export interface PageCardInfo {
@@ -76,6 +80,8 @@ export interface PageEditorProps {
   databases: Record<string, DatabaseCardInfo>
   /** Member names for @mention chips, by user id. */
   members: Record<string, string>
+  /** The editor's own words in the UI language (the web view has no i18next of its own). */
+  strings: PageEditorStrings
   getTicket: () => Promise<TicketResult>
   /** The data URL of an Orbit file (`/api/…`, which needs the session); `null` when it cannot be loaded. */
   loadFile: (url: string) => Promise<string | null>
@@ -101,15 +107,22 @@ interface Lookups {
   pages: Record<string, PageCardInfo>
   databases: Record<string, DatabaseCardInfo>
   members: Record<string, string>
+  strings: PageEditorStrings
   openPage: (pageId: string) => void
   openDatabase: (block: DatabaseBlockRef, viewId: string | null) => void
 }
 
 // Node views render through portals inside the editor view, so they see this provider.
-const LookupsContext = createContext<Lookups>({ pages: {}, databases: {}, members: {}, openPage: () => {}, openDatabase: () => {} })
+const LookupsContext = createContext<Lookups | null>(null)
+
+function useLookups(): Lookups {
+  const lookups = use(LookupsContext)
+  if (!lookups) throw new Error('A node view rendered outside the page editor')
+  return lookups
+}
 
 function PageCard({ block }: { block: { props: { pageId: string } } }) {
-  const { pages, openPage } = use(LookupsContext)
+  const { pages, strings, openPage } = useLookups()
   const page = pages[block.props.pageId]
   return (
     <button
@@ -124,19 +137,10 @@ function PageCard({ block }: { block: { props: { pageId: string } } }) {
       }}
     >
       <span className="orbit-page-card-icon">{page?.icon ?? (page?.database ? '🗃️' : '📄')}</span>
-      <span className="orbit-page-card-title">{page ? page.title.trim() || 'Untitled' : 'Missing page'}</span>
-      {page?.trashed ? <span className="orbit-page-card-note">Page in trash</span> : null}
+      <span className="orbit-page-card-title">{page ? page.title.trim() || strings.untitled : strings.missingPage}</span>
+      {page?.trashed ? <span className="orbit-page-card-note">{strings.pageInTrash}</span> : null}
     </button>
   )
-}
-
-const DATABASE_NOTES: Record<Exclude<DatabaseCardInfo['state'], 'ready'>, string> = {
-  loading: 'Loading…',
-  trashed: 'Database in trash',
-  missing: 'Database not found',
-  'no-access': 'No access to this database',
-  'link-gone': 'View not found',
-  failed: 'Could not load the database',
 }
 
 /**
@@ -144,7 +148,7 @@ const DATABASE_NOTES: Record<Exclude<DatabaseCardInfo['state'], 'ready'>, string
  * database screen. The table itself is only on the database screen. A linked view has a "↗" after its title.
  */
 function DatabaseCard({ block }: { block: { props: { databaseId: string; linkId: string } } }) {
-  const { databases, openDatabase } = use(LookupsContext)
+  const { databases, strings, openDatabase } = useLookups()
   const ref = { databaseId: block.props.databaseId, linkId: block.props.linkId }
   const card = databases[databaseCardKey(ref)] ?? { state: 'loading' }
   const named = card.state === 'ready' || card.state === 'trashed'
@@ -161,15 +165,15 @@ function DatabaseCard({ block }: { block: { props: { databaseId: string; linkId:
       }}
     >
       <span className="orbit-page-card-icon">{named && card.icon ? card.icon : <DatabaseIcon />}</span>
-      {named ? <span className="orbit-page-card-title">{card.title.trim() || 'Untitled'}</span> : null}
-      {named && ref.linkId ? <span className="orbit-database-card-linked" aria-label="Linked view">↗</span> : null}
-      <span className="orbit-page-card-note">{card.state === 'ready' ? readyNote(card) : DATABASE_NOTES[card.state]}</span>
+      {named ? <span className="orbit-page-card-title">{card.title.trim() || strings.untitled}</span> : null}
+      {named && ref.linkId ? <span className="orbit-database-card-linked" aria-label={strings.linkedView}>↗</span> : null}
+      <span className="orbit-page-card-note">{card.state === 'ready' ? readyNote(card, strings) : strings.database[card.state]}</span>
     </button>
   )
 }
 
-function readyNote(card: Extract<DatabaseCardInfo, { state: 'ready' }>): string {
-  const rows = card.rowCount === 1 ? '1 row' : `${card.rowCount.toLocaleString('en-US')} rows`
+function readyNote(card: Extract<DatabaseCardInfo, { state: 'ready' }>, strings: PageEditorStrings): string {
+  const rows = rowCountText(strings, card.rowCount)
   return card.view ? `${rows} · ${card.view.name}` : rows
 }
 
@@ -195,8 +199,9 @@ function Callout({ block, contentRef }: { block: { props: { emoji: string } }; c
 }
 
 function InlineMath({ inlineContent }: { inlineContent: { props: { latex: string } } }) {
+  const { strings } = useLookups()
   const latex = inlineContent.props.latex.trim()
-  if (!latex.trim()) return <span className="orbit-math">formula</span>
+  if (!latex.trim()) return <span className="orbit-math">{strings.formula}</span>
   try {
     const html = katex.renderToString(latex, { displayMode: false, throwOnError: true, trust: false, strict: 'ignore' })
     return <span className="orbit-math" dangerouslySetInnerHTML={{ __html: html }} />
@@ -206,8 +211,8 @@ function InlineMath({ inlineContent }: { inlineContent: { props: { latex: string
 }
 
 function Mention({ inlineContent }: { inlineContent: { props: { userId: string; name: string } } }) {
-  const { members } = use(LookupsContext)
-  const name = members[inlineContent.props.userId] ?? (inlineContent.props.name || 'Unknown user')
+  const { members, strings } = useLookups()
+  const name = members[inlineContent.props.userId] ?? (inlineContent.props.name || strings.unknownUser)
   return (
     <span className="orbit-mention" contentEditable={false}>
       @{name}
@@ -235,7 +240,7 @@ interface Connection {
 const CONNECTING: CollabState = { status: 'connecting', problem: null, ready: false }
 
 export default function PageEditor(props: PageEditorProps) {
-  const { server, workspaceId, pageId, epoch, generation, editable, content, theme, colors, pages, databases, members } = props
+  const { server, workspaceId, pageId, epoch, generation, editable, content, theme, colors, pages, databases, members, strings } = props
   const live = content === undefined
   // Native actions arrive as new functions with every prop update; the socket and the editor read the latest.
   const actions = useRef(props)
@@ -302,6 +307,10 @@ export default function PageEditor(props: PageEditorProps) {
     '--orbit-muted': colors.muted,
     '--orbit-border': colors.border,
     '--orbit-primary': colors.primary,
+    // CSS strings for the empty-block placeholders (PageEditor.css)
+    '--orbit-placeholder-text': JSON.stringify(strings.placeholders.text),
+    '--orbit-placeholder-heading': JSON.stringify(strings.placeholders.heading),
+    '--orbit-placeholder-list': JSON.stringify(strings.placeholders.list),
   } as CSSProperties
 
   const state = session?.state ?? CONNECTING
@@ -314,22 +323,24 @@ export default function PageEditor(props: PageEditorProps) {
             pages,
             databases,
             members,
+            strings,
             openPage: (id) => void actions.current.openPage(id),
             openDatabase: (block, viewId) => void actions.current.openDatabase(block, viewId),
           }}
         >
           <Editor
-            key={`${pageId}:${epoch}:${generation}`}
+            key={`${pageId}:${epoch}:${generation}:${strings.language}`}
             source={source}
             editable={live && editable && state.problem !== 'read-only'}
             theme={theme}
             server={server}
+            language={strings.language}
             actions={actions}
             editorRef={editorRef}
           />
         </LookupsContext>
       ) : (
-        <div className="orbit-page-editor-loading" aria-label="Loading the page">
+        <div className="orbit-page-editor-loading" aria-label={strings.loadingPage}>
           <span />
           <span />
           <span />
@@ -345,15 +356,18 @@ interface EditorProps {
   editable: boolean
   theme: 'light' | 'dark'
   server: string
+  /** The UI language: BlockNote's own strings follow it (the editor remounts on a change). */
+  language: string
   actions: { current: PageEditorProps }
   editorRef: { current: PageEditorInstance | null }
 }
 
-function Editor({ source, editable, theme, server, actions, editorRef }: EditorProps) {
+function Editor({ source, editable, theme, server, language, actions, editorRef }: EditorProps) {
   const [files] = useState(() => new Map<string, Promise<string>>())
   const rootRef = useRef<HTMLDivElement>(null)
   const options = {
     schema: pageEditorSchema,
+    dictionary: BLOCKNOTE_DICTIONARIES[language] ?? blockNoteEn,
     // Without the comment mark, y-prosemirror would drop the text of anchored comments for everyone.
     extensions: [commentMarks(), selectBlockExtension()],
     // the web's link policy: http(s), mailto and in-app page links; any other href is neither created nor opened

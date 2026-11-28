@@ -3,6 +3,7 @@
  * screens, the live hook and a Bun script share them.
  */
 import { createOrbitClient } from '@orbit/api/client'
+import i18next from 'i18next'
 import {
   createComment,
   createProject as createProjectRequest,
@@ -112,7 +113,7 @@ export type SignIn = { kind: 'signed_in'; token: string; user: User } | { kind: 
 /** A sign-in answer (password, second factor or provider exchange) as the app's `SignIn`. */
 export function signedIn(body: LoginResponse | { two_factor_token: string }): SignIn {
   if ('two_factor_token' in body) return { kind: 'two_factor', twoFactorToken: body.two_factor_token }
-  if (!body.session_token) throw new Error('The server did not return a session token. Update the Orbit server.')
+  if (!body.session_token) throw new Error(i18next.t('auth:mobile.flow.noSessionToken'))
   return { kind: 'signed_in', token: body.session_token, user: body.user }
 }
 

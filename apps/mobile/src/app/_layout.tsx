@@ -9,9 +9,11 @@ import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
 import { useFonts } from 'expo-font'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AppState, View } from 'react-native'
 
 import { NoWorkspace } from '../components/NoWorkspace'
+import { loadLanguage } from '../i18n'
 import { OrbitProvider } from '../orbit-context'
 import { SessionProvider, useSession } from '../session-context'
 import { fonts, loadAppearance, palettes, setOpenPage, type Theme, useFont, useOpenSection } from '../theme'
@@ -46,6 +48,7 @@ function navigationTheme({ scheme, colors }: Theme, font: FontChoice) {
 
 /** A render error anywhere in the app: expo-router shows this in place of the root layout, and Try again renders it again. */
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const { t } = useTranslation(['shell', 'chat'])
   // the providers are gone with the layout, so the splash screen may still be up
   useEffect(() => {
     SplashScreen.hide()
@@ -55,9 +58,9 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
       <View className="flex-1 bg-background">
         <EmptyState
           icon="danger"
-          title="Something went wrong"
-          description="This part of Orbit stopped working. Try again, or restart the app."
-          action={<Button label="Try again" onPress={() => void retry()} />}
+          title={t('errorBoundary.title')}
+          description={t('mobile.errorBoundary.description')}
+          action={<Button label={t('chat:dialogs.tryAgain')} onPress={() => void retry()} />}
         />
       </View>
     </AppColorScope>
@@ -86,7 +89,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const ready = fontsReady && schemeLoaded && state.status !== 'loading'
 
   useEffect(() => {
-    void loadAppearance().finally(() => setSchemeLoaded(true))
+    void Promise.all([loadAppearance(), loadLanguage()]).finally(() => setSchemeLoaded(true))
   }, [])
   const signedIn = state.status === 'signed_in'
 
@@ -162,6 +165,7 @@ function OpenPage() {
 
 /** The saved session could not be checked at launch (offline, a server error): the user stays signed in. */
 function SessionOffline({ server }: { server: string }) {
+  const { t } = useTranslation(['shell', 'common'])
   const { retry, signOut } = useSession()
   const [retrying, setRetrying] = useState(false)
   return (
@@ -170,17 +174,17 @@ function SessionOffline({ server }: { server: string }) {
       <View accessibilityRole="alert" className="max-w-[384px] items-center gap-4">
         <OrbitLoader />
         <View className="items-center gap-1.5">
-          <Text className="text-center font-noto-semibold text-[18px] leading-[28px]">Orbit is unavailable</Text>
+          <Text className="text-center font-noto-semibold text-[18px] leading-[28px]">{t('orbitUnavailable.title')}</Text>
           <Text className="text-center text-[14px] leading-[22.4px] text-muted-foreground">
-            {`${server.replace(/^https?:\/\//, '')} could not verify this session. Check your connection and retry.`}
+            {t('mobile.sessionOffline.description', { server: server.replace(/^https?:\/\//, '') })}
           </Text>
         </View>
         <View className="items-center gap-2">
-          <Button label="Retry" loading={retrying} onPress={() => {
+          <Button label={t('common:retry')} loading={retrying} onPress={() => {
             setRetrying(true)
             void retry().finally(() => setRetrying(false))
           }} />
-          <Button label="Sign out" variant="ghost" muted onPress={() => void signOut()} />
+          <Button label={t('mobile.signOut')} variant="ghost" muted onPress={() => void signOut()} />
         </View>
       </View>
     </View>

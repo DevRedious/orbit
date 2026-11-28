@@ -6,6 +6,14 @@ export default {
   copy: 'Copier',
   copied: 'Copié',
   members: {
+    removeTitle: 'Retirer {{name}} ?',
+    removeDescription: 'Cette personne perd l’accès à cet espace de travail.',
+    setCustomRole: 'Définir un rôle personnalisé',
+    noCustomRoles: 'Aucun rôle personnalisé pour l’instant',
+    createInRoles: 'Créez-en un dans Rôles.',
+    loadFailedShort: 'Impossible de charger les membres de l’espace de travail.',
+    noMatches: 'Aucun membre correspondant. Essayez un autre nom, une autre adresse e-mail ou un autre rôle.',
+    customRoleOf: 'Rôle personnalisé de {{name}}',
     title: 'Membres',
     loading: 'Chargement des membres de l’espace de travail…',
     loadFailed: 'Impossible de charger les membres de l’espace de travail. Aucune donnée fictive n’a été affichée à la place.',
@@ -63,6 +71,8 @@ export default {
       required: 'Choisissez un ou plusieurs salons pour l’invité.',
     },
     invite: {
+      emailNotConfiguredShare: 'L’envoi d’e-mails n’est pas configuré. Partagez plutôt le lien d’invitation.',
+      shareLink: 'Partager le lien',
       title: 'Inviter un membre',
       description: 'Créez un lien d’invitation réutilisable ou envoyez-le par e-mail.',
       emailTip: 'Envoyer le lien d’invitation par e-mail',

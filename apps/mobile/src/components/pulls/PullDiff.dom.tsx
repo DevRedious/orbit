@@ -14,6 +14,8 @@ export interface DiffThread {
   line: number
   resolved: boolean
   comments: { id: string; author: string; body: string }[]
+  /** "2 more · Resolved · Tap to open", worded by the app (the web view has no catalogs). */
+  footer: string
 }
 
 export interface PullDiffProps {
@@ -78,8 +80,7 @@ export default function PullDiff({ path, patch, threads, theme, background, fore
                 </span>
               ))}
               <span style={{ color: muted, fontSize: 12 }}>
-                {annotation.metadata.comments.length > 2 ? `${annotation.metadata.comments.length - 2} more · ` : ''}
-                {annotation.metadata.resolved ? 'Resolved · ' : ''}Tap to open
+                {annotation.metadata.footer}
               </span>
             </button>
           ) : null

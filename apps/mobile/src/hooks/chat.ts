@@ -2,6 +2,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo } from 'react'
 import { Alert, Platform } from 'react-native'
+import i18next from 'i18next'
 
 import { BUILT_IN_EMOJI, type EmojiGroup, emojiGroups, isChatAdmin } from '../data/chat'
 import * as chat from '../data/chat-api'
@@ -20,7 +21,7 @@ export function confirmAction(title: string, message: string, confirmLabel: stri
   if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`))
   return new Promise((resolve) =>
     Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: i18next.t('common:cancel'), style: 'cancel', onPress: () => resolve(false) },
       { text: confirmLabel, style: 'destructive', onPress: () => resolve(true) },
     ]),
   )
@@ -78,11 +79,11 @@ export function useSetBlocked() {
   const { client } = useOrbit()
   const queryClient = useQueryClient()
   return async (person: { id: string; name: string }, blocked: boolean) => {
-    if (blocked && !(await confirmAction(`Block ${person.name}?`, 'Their messages are hidden from you, and they cannot send you direct messages. You can unblock them in Account settings.', 'Block'))) return
+    if (blocked && !(await confirmAction(i18next.t('chat:messages.block.title', { name: person.name }), i18next.t('shell:mobile.alerts.chat.blockDescription'), i18next.t('chat:messages.block.confirm')))) return
     try {
       await chat.setBlocked(client, person.id, blocked)
     } catch (error) {
-      return showError(blocked ? `Could not block ${person.name}` : `Could not unblock ${person.name}`, error)
+      return showError(blocked ? i18next.t('shell:mobile.alerts.chat.blockFailed', { name: person.name }) : i18next.t('shell:mobile.alerts.chat.unblockFailed', { name: person.name }), error)
     }
     await queryClient.invalidateQueries({ queryKey: chatQueryKeys.blocks })
   }

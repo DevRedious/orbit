@@ -1,15 +1,20 @@
 import type { Permission, RoleProjectGrant } from '@orbit/api/generated/types.gen'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest, Dialog } from '../../../components/settings/Dialog'
 import { Badge, Note, OptionText, RowIcon, Select, SettingsCard, SettingsRow, SettingsShell, Toggle, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { grantProjectName, type MemberProjectGrant, PERMISSION_LABELS, projectGrantLines, roleSummary, type WorkspaceRoleRecord } from '../../../data/account-api'
 import { useMemberProjectGrants, useRevokeProjectGrant, useRoleWrites, useSetProjectGrant, useWorkspaceRoles } from '../../../hooks/account'
+import { problemMessage } from '../../../i18n/problem'
 import { useOrbit } from '../../../orbit-context'
 import { useMembers, useProjects } from '../../../queries'
 import { errorMessage } from '../../../session-context'
 import { Button, IconButton, Input, LabelTip, Text } from '../../../ui'
+
+/** An API error in the UI language, or the error's own text. */
+const failure = (error: unknown) => problemMessage(error, errorMessage(error))
 
 /** The form open: a new role, or the role being edited. */
 type Editing = { role: WorkspaceRoleRecord | null }
@@ -19,6 +24,7 @@ type EditingGrant = { grant: MemberProjectGrant | null }
 
 /** The web's Roles page: the custom roles with their member counts and permissions; create, edit and delete them. */
 export default function RolesScreen() {
+  const { t } = useTranslation('settings')
   const { workspace } = useOrbit()
   const canManage = workspace.permissions.includes('roles.manage')
   const roles = useWorkspaceRoles(canManage)
@@ -33,8 +39,8 @@ export default function RolesScreen() {
   if (!canManage) {
     return (
       <SettingsShell title="Settings" nav={WORKSPACE_NAV}>
-        <SettingsCard title="Roles">
-          <Note>Only workspace owners and admins can manage roles.</Note>
+        <SettingsCard title={t('roles.title')}>
+          <Note>{t('roles.mobile.managersOnly')}</Note>
         </SettingsCard>
       </SettingsShell>
     )
@@ -42,18 +48,18 @@ export default function RolesScreen() {
 
   const askDelete = (role: WorkspaceRoleRecord) =>
     setConfirm({
-      title: `Delete ${role.name}?`,
-      description: role.member_count === 0 ? 'No member has this role.' : `Its ${role.member_count === 1 ? 'member becomes an ordinary member' : `${role.member_count} members become ordinary members`}.`,
-      confirmLabel: 'Delete role',
+      title: t('roles.deleteTitle', { name: role.name }),
+      description: role.member_count === 0 ? t('roles.mobile.deleteNoMembers') : t('roles.mobile.deleteDescription', { count: role.member_count }),
+      confirmLabel: t('roles.mobile.deleteRole'),
       danger: true,
       onConfirm: () => remove.mutate(role.id),
     })
 
   const askRevoke = (grant: MemberProjectGrant) =>
     setConfirm({
-      title: `Revoke ${grant.display_name}'s access?`,
-      description: `${grant.display_name} loses the permissions held directly in ${grant.project_name}. A role or workspace permission still applies.`,
-      confirmLabel: 'Revoke',
+      title: t('roles.mobile.revokeTitle', { name: grant.display_name }),
+      description: t('roles.mobile.revokeDescription', { name: grant.display_name, project: grant.project_name }),
+      confirmLabel: t('revoke'),
       danger: true,
       onConfirm: () => revoke.mutate(grant),
     })
@@ -61,14 +67,14 @@ export default function RolesScreen() {
   return (
     <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={() => Promise.all([roles.refetch(), grants.refetch()])}>
       <SettingsCard
-        title="Custom roles"
-        description="A custom role gives ordinary members extra permissions on top of the Member role. Owners and admins already hold every permission."
-        actions={<Button label="New role" icon="plus" disabled={!roles.data} onPress={() => setEditing({ role: null })} />}
+        title={t('roles.mobile.customRoles')}
+        description={t('roles.mobile.description')}
+        actions={<Button label={t('roles.mobile.newRole')} icon="plus" disabled={!roles.data} onPress={() => setEditing({ role: null })} />}
         flush
       >
-        {roles.isPending ? <View className="p-4"><Note loading>Loading roles…</Note></View> : null}
-        {roles.isError ? <View className="p-4"><Note error>Roles could not be loaded.</Note></View> : null}
-        {roles.data && roles.data.items.length === 0 ? <View className="p-4"><Note>No custom roles yet. Create one, then give it to members on the Members page.</Note></View> : null}
+        {roles.isPending ? <View className="p-4"><Note loading>{t('roles.loading')}</Note></View> : null}
+        {roles.isError ? <View className="p-4"><Note error>{t('roles.loadFailed')}</Note></View> : null}
+        {roles.data && roles.data.items.length === 0 ? <View className="p-4"><Note>{t('roles.mobile.empty')}</Note></View> : null}
         {roles.data?.items.map((role, index) => (
           <SettingsRow key={role.id} first={index === 0}>
             <RowIcon icon="shieldUser" />
@@ -91,21 +97,21 @@ export default function RolesScreen() {
               ) : null}
             </View>
             <View className="gap-1">
-              <Button label="Edit" variant="ghost" size="sm" onPress={() => setEditing({ role })} />
-              <Button label="Delete" variant="ghost" size="sm" disabled={remove.isPending} onPress={() => askDelete(role)} />
+              <Button label={t('roles.edit')} variant="ghost" size="sm" onPress={() => setEditing({ role })} />
+              <Button label={t('delete')} variant="ghost" size="sm" disabled={remove.isPending} onPress={() => askDelete(role)} />
             </View>
           </SettingsRow>
         ))}
-        {remove.isError ? <View className="p-4"><Note error>The role could not be deleted. {errorMessage(remove.error)}</Note></View> : null}
+        {remove.isError ? <View className="p-4"><Note error>{`${t('roles.deleteFailed')} ${failure(remove.error)}`}</Note></View> : null}
       </SettingsCard>
 
-      <SettingsCard title="Project access" description="Members who hold a permission in a single project directly, for example the creator of a project, who manages it until you revoke this."
-        actions={<Button label="Add access" icon="plus" disabled={!roles.data || !grants.data} onPress={() => setEditingGrant({ grant: null })} />}
+      <SettingsCard title={t('roles.access.title')} description={t('roles.access.description')}
+        actions={<Button label={t('roles.access.add')} icon="plus" disabled={!roles.data || !grants.data} onPress={() => setEditingGrant({ grant: null })} />}
         flush
       >
-        {grants.isPending ? <View className="p-4"><Note loading>Loading project access…</Note></View> : null}
-        {grants.isError ? <View className="p-4"><Note error>Project access could not be loaded. {errorMessage(grants.error)}</Note></View> : null}
-        {grants.data && grants.data.length === 0 ? <View className="p-4"><Note>No member holds a permission directly in a project.</Note></View> : null}
+        {grants.isPending ? <View className="p-4"><Note loading>{t('roles.access.loading')}</Note></View> : null}
+        {grants.isError ? <View className="p-4"><Note error>{`${t('roles.access.loadFailed')} ${failure(grants.error)}`}</Note></View> : null}
+        {grants.data && grants.data.length === 0 ? <View className="p-4"><Note>{t('roles.mobile.accessEmpty')}</Note></View> : null}
         {grants.data?.map((grant, index) => (
           <SettingsRow key={`${grant.project_id}:${grant.user_id}`} first={index === 0}>
             <RowIcon icon="folder" />
@@ -119,12 +125,12 @@ export default function RolesScreen() {
               </View>
             </View>
             <View className="gap-1">
-              <Button label="Edit" variant="ghost" size="sm" disabled={!roles.data} onPress={() => setEditingGrant({ grant })} />
-              <Button label="Revoke" variant="ghost" size="sm" disabled={revoke.isPending} onPress={() => askRevoke(grant)} />
+              <Button label={t('roles.edit')} variant="ghost" size="sm" disabled={!roles.data} onPress={() => setEditingGrant({ grant })} />
+              <Button label={t('revoke')} variant="ghost" size="sm" disabled={revoke.isPending} onPress={() => askRevoke(grant)} />
             </View>
           </SettingsRow>
         ))}
-        {revoke.isError ? <View className="p-4"><Note error>The access could not be revoked. {errorMessage(revoke.error)}</Note></View> : null}
+        {revoke.isError ? <View className="p-4"><Note error>{`${t('roles.access.revokeFailed')} ${failure(revoke.error)}`}</Note></View> : null}
       </SettingsCard>
 
       {editing && roles.data ? <RoleDialog key={editing.role?.id ?? 'new'} role={editing.role} grantable={roles.data.grantable_permissions} projectPermissions={roles.data.project_permissions} projects={projects.data ?? []} onClose={() => setEditing(null)} /> : null}
@@ -136,6 +142,7 @@ export default function RolesScreen() {
 
 /** Name and permission switches for a new role (`role: null`) or an edited one. The server checks the name. */
 function RoleDialog({ role, grantable, projectPermissions, projects, onClose }: { role: WorkspaceRoleRecord | null; grantable: readonly Permission[]; projectPermissions: readonly Permission[]; projects: readonly Project[]; onClose: () => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const { create, update } = useRoleWrites()
   const [name, setName] = useState(role?.name ?? '')
   const [permissions, setPermissions] = useState<Permission[]>(role?.permissions ?? [])
@@ -158,18 +165,18 @@ function RoleDialog({ role, grantable, projectPermissions, projects, onClose }: 
   return (
     <Dialog
       visible
-      title={role ? `Edit ${role.name}` : 'New role'}
+      title={role ? t('roles.editTitle', { name: role.name }) : t('roles.mobile.newRole')}
       onClose={onClose}
       footer={
         <>
-          <Button label="Cancel" variant="outline" onPress={onClose} />
-          <Button label={role ? 'Save changes' : 'Create role'} disabled={!ready} onPress={save} />
+          <Button label={t('common:cancel')} variant="outline" onPress={onClose} />
+          <Button label={role ? t('roles.mobile.saveChanges') : t('roles.mobile.createRole')} disabled={!ready} onPress={save} />
         </>
       }
     >
-      <Input label="Name" required value={name} maxLength={40} onChangeText={setName} placeholder="Moderator" autoCorrect={false} help="Up to 40 characters. Owner, Admin, Member and Guest are taken." />
+      <Input label={t('name')} required value={name} maxLength={40} onChangeText={setName} placeholder={t('roles.namePlaceholder')} autoCorrect={false} help={t('roles.mobile.nameHelp')} />
       <View className="gap-3">
-        <LabelTip label="Workspace permissions" text="These apply across the workspace, in every project too." />
+        <LabelTip label={t('roles.mobile.workspacePermissions')} text={t('roles.mobile.workspacePermissionsHint')} />
         {grantable.map((permission) => {
           const { label, help } = PERMISSION_LABELS[permission]
           const on = permissions.includes(permission)
@@ -182,7 +189,7 @@ function RoleDialog({ role, grantable, projectPermissions, projects, onClose }: 
         })}
       </View>
       {projectPermissions.length > 0 ? <ProjectGrants grants={grants} onChange={setGrants} projectPermissions={projectPermissions} projects={projects} /> : null}
-      {write.isError ? <Note error>{errorMessage(write.error)}</Note> : null}
+      {write.isError ? <Note error>{failure(write.error)}</Note> : null}
     </Dialog>
   )
 }
@@ -191,6 +198,7 @@ type Project = { id: string; name: string }
 
 /** One row per granted project: its picker, a switch per project-scoped permission and Remove. Each project is offered once. */
 function ProjectGrants({ grants, onChange, projectPermissions, projects }: { grants: RoleProjectGrant[]; onChange: (grants: RoleProjectGrant[]) => void; projectPermissions: readonly Permission[]; projects: readonly Project[] }) {
+  const { t } = useTranslation('settings')
   // a granted project that the list does not show (a private one) stays choosable under the grant's name
   const known = [...projects, ...grants.filter((grant) => !projects.some((project) => project.id === grant.project_id)).map((grant) => ({ id: grant.project_id, name: grantProjectName(grant, projects) }))]
   const free = (keep?: string) => known.filter((project) => project.id === keep || !grants.some((grant) => grant.project_id === project.id))
@@ -199,14 +207,14 @@ function ProjectGrants({ grants, onChange, projectPermissions, projects }: { gra
 
   return (
     <View className="gap-3">
-      <LabelTip label="Project permissions" text="Give these permissions in single projects only. A permission switched on above already applies to every project. A project with nothing switched on is dropped." />
+      <LabelTip label={t('roles.projectPermissions')} text={t('roles.mobile.projectPermissionsHint')} />
       {grants.map((grant, index) => (
         <View key={grant.project_id} className="gap-2 rounded-lg border border-border p-3">
           <View className="flex-row items-center gap-2">
             <View className="min-w-0 flex-1">
-              <Select label="Project" value={grant.project_id} options={free(grant.project_id).map((project) => ({ value: project.id, label: project.name }))} onChange={(projectId) => change(index, { ...grant, project_id: projectId })} />
+              <Select label={t('roles.project')} value={grant.project_id} options={free(grant.project_id).map((project) => ({ value: project.id, label: project.name }))} onChange={(projectId) => change(index, { ...grant, project_id: projectId })} />
             </View>
-            <IconButton icon="trash" label="Remove project" onPress={() => onChange(grants.filter((_, at) => at !== index))} />
+            <IconButton icon="trash" label={t('roles.mobile.removeProject')} onPress={() => onChange(grants.filter((_, at) => at !== index))} />
           </View>
           {projectPermissions.map((permission) => {
             const { label, help } = PERMISSION_LABELS[permission]
@@ -221,7 +229,7 @@ function ProjectGrants({ grants, onChange, projectPermissions, projects }: { gra
         </View>
       ))}
       <View className="flex-row">
-        <Button label="Add project" icon="plus" variant="outline" size="sm" disabled={!next} onPress={() => next && onChange([...grants, { project_id: next.id, permissions: [] }])} />
+        <Button label={t('roles.addProject')} icon="plus" variant="outline" size="sm" disabled={!next} onPress={() => next && onChange([...grants, { project_id: next.id, permissions: [] }])} />
       </View>
     </View>
   )
@@ -233,6 +241,7 @@ function ProjectGrants({ grants, onChange, projectPermissions, projects }: { gra
  * from its permissions.
  */
 function GrantDialog({ grant, grants, projectPermissions, projects, onClose }: { grant: MemberProjectGrant | null; grants: readonly MemberProjectGrant[]; projectPermissions: readonly Permission[]; projects: readonly Project[]; onClose: () => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const members = useMembers()
   const write = useSetProjectGrant()
   const choosable = (members.data ?? []).filter((member) => member.role === 'member').sort((a, b) => a.display_name.localeCompare(b.display_name))
@@ -262,12 +271,12 @@ function GrantDialog({ grant, grants, projectPermissions, projects, onClose }: {
   return (
     <Dialog
       visible
-      title={grant ? `Edit ${grant.display_name}'s access` : 'Add project access'}
+      title={grant ? t('roles.mobile.editAccessTitle', { name: grant.display_name }) : t('roles.access.addTitle')}
       onClose={onClose}
       footer={
         <>
-          <Button label="Cancel" variant="outline" onPress={onClose} />
-          <Button label="Save" disabled={!ready} onPress={save} />
+          <Button label={t('common:cancel')} variant="outline" onPress={onClose} />
+          <Button label={t('roles.save')} disabled={!ready} onPress={save} />
         </>
       }
     >
@@ -279,20 +288,20 @@ function GrantDialog({ grant, grants, projectPermissions, projects, onClose }: {
       ) : (
         <>
           <View className="gap-1.5">
-            <LabelTip label="Member" text="Only members whose base role is Member. Owners and admins already hold every permission." />
-            {members.isPending ? <Note loading>Loading members…</Note> : null}
-            {members.isError ? <Note error>Members could not be loaded. {errorMessage(members.error)}</Note> : null}
-            {members.data && choosable.length === 0 ? <Note>No member has the Member role.</Note> : null}
-            {choosable.length > 0 ? <Select label="Member" value={user} options={choosable.map((member) => ({ value: member.user_id, label: member.display_name }))} onChange={pickUser} /> : null}
+            <LabelTip label={t('roles.access.member')} text={t('roles.mobile.memberHint')} />
+            {members.isPending ? <Note loading>{t('roles.access.loadingMembers')}</Note> : null}
+            {members.isError ? <Note error>{`${t('roles.mobile.membersLoadFailed')} ${failure(members.error)}`}</Note> : null}
+            {members.data && choosable.length === 0 ? <Note>{t('roles.mobile.noMembers')}</Note> : null}
+            {choosable.length > 0 ? <Select label={t('roles.access.member')} value={user} options={choosable.map((member) => ({ value: member.user_id, label: member.display_name }))} onChange={pickUser} /> : null}
           </View>
           <View className="gap-1.5">
-            <LabelTip label="Project" text="The project these permissions apply in." />
-            {projects.length === 0 ? <Note>No project to choose.</Note> : <Select label="Project" value={projectId} options={projects.map((project) => ({ value: project.id, label: project.name }))} onChange={pickProject} />}
+            <LabelTip label={t('roles.project')} text={t('roles.mobile.projectHint')} />
+            {projects.length === 0 ? <Note>{t('roles.mobile.noProjects')}</Note> : <Select label={t('roles.project')} value={projectId} options={projects.map((project) => ({ value: project.id, label: project.name }))} onChange={pickProject} />}
           </View>
         </>
       )}
       <View className="gap-3">
-        <LabelTip label="Permissions" text="Saving replaces what the member holds directly in this project. A role or workspace permission still applies." />
+        <LabelTip label={t('roles.permissions')} text={t('roles.mobile.grantPermissionsHint')} />
         {projectPermissions.map((permission) => {
           const { label, help } = PERMISSION_LABELS[permission]
           return (
@@ -303,7 +312,7 @@ function GrantDialog({ grant, grants, projectPermissions, projects, onClose }: {
           )
         })}
       </View>
-      {write.isError ? <Note error>{errorMessage(write.error)}</Note> : null}
+      {write.isError ? <Note error>{failure(write.error)}</Note> : null}
     </Dialog>
   )
 }

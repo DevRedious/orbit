@@ -1,17 +1,24 @@
 /** The web's Admin → Limits → Email (`MailSendingAdmin.tsx`): the tier limits and the sending of each workspace. */
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import type { SendTier } from '@orbit/api/generated/types.gen'
 import { LIMIT_FIELDS, type LimitTexts, limitNumbers, limitsValid, limitTexts, type MailSendPolicy, STANDARD_LIMITS, type TierLimits } from '../../data/admin-mail-api'
-import { count, limitRows, mailProblem, percent, since, TIER_LABELS } from '../../data/mail-settings'
+import { limitRows, mailProblem, percent, since, TIER_LABELS } from '../../data/mail-settings'
 import { useAuthOptions } from '../../hooks/account'
 import { useSendLimitWrites, useSendPolicies, useSendTiers } from '../../hooks/admin-mail'
 import { Button, Input, LabelTip, Text } from '../../ui'
 import { ConfirmDialog, type ConfirmRequest, Dialog } from './Dialog'
 import { Badge, Note, Select, SettingsCard, SettingsRow } from './Shell'
 
-const INVALID = 'Each number must be a whole number from 1 to 10,000,000.'
+const MAX_LIMIT = 10_000_000
+
+/** `Each number must be a whole number from 1 to 10,000,000.`, the maximum in the reader's digits. */
+function useInvalidText() {
+  const { t, i18n } = useTranslation('admin')
+  return t('mail.sending.invalid', { max: MAX_LIMIT.toLocaleString(i18n.language) })
+}
 
 /** The five numbers of a tier or of a custom policy. */
 function LimitInputs({ texts, onChange }: { texts: LimitTexts; onChange: (texts: LimitTexts) => void }) {
@@ -36,24 +43,21 @@ export function MailSendLimits() {
 
 /** The limits of the New and Standard tiers, which every workspace on those tiers uses. */
 function TierDefaultsCard() {
+  const { t } = useTranslation('admin')
   const tiers = useSendTiers()
   // here, not in the form: a save remounts the form
   const save = useSendLimitWrites().tiers
   const cloud = useAuthOptions().data?.billing_enabled ?? false
   return (
     <SettingsCard
-      title="Tier limits"
-      description={
-        cloud
-          ? 'Limits and the pause apply only to mail sent through a shared route: the instance default route or Direct. A workspace\'s own relay or email API has none. A new workspace starts on New. Orbit moves it to Standard after 14 days of sending without a pause, with under 2 % hard bounces and under 0.1 % complaints. Sending pauses when, over at least 100 recipients in 7 days, more than 5 % bounce hard or more than 0.3 % complain.'
-          : 'Limits and the pause apply only to mail sent through a shared route: the instance default route or Direct. A workspace\'s own relay or email API has none. A new workspace starts on Unlimited: it has no send limits. To limit a workspace, choose New, Standard or Custom under Sending by workspace. A workspace on New moves to Standard after 14 days of sending without a pause, with under 2 % hard bounces and under 0.1 % complaints. Sending pauses when, over at least 100 recipients in 7 days, more than 5 % bounce hard or more than 0.3 % complain.'
-      }
+      title={t('mail.sending.tiers.title')}
+      description={cloud ? t('mail.sending.tiers.descriptionCloud') : t('mail.sending.tiers.description')}
     >
-      {tiers.isPending ? <Note loading>Loading tier limits…</Note> : null}
+      {tiers.isPending ? <Note loading>{t('mail.sending.tiers.loading')}</Note> : null}
       {tiers.isError ? (
         <View className="flex-row flex-wrap items-center gap-2">
-          <Note error>{mailProblem(tiers.error, 'The tier limits could not be loaded.')}</Note>
-          <Button label="Retry" variant="ghost" onPress={() => void tiers.refetch()} />
+          <Note error>{mailProblem(tiers.error, t('mail.sending.tiers.loadFailed'))}</Note>
+          <Button label={t('retry')} variant="ghost" onPress={() => void tiers.refetch()} />
         </View>
       ) : null}
       {/* a fresh form for each saved version */}
@@ -63,6 +67,8 @@ function TierDefaultsCard() {
 }
 
 function TierForm({ saved, save }: { saved: TierLimits; save: ReturnType<typeof useSendLimitWrites>['tiers'] }) {
+  const { t } = useTranslation('admin')
+  const invalidText = useInvalidText()
   const [texts, setTexts] = useState({ new: limitTexts(saved.new), standard: limitTexts(saved.standard) })
   const next: TierLimits = { new: limitNumbers(texts.new), standard: limitNumbers(texts.standard) }
   const valid = limitsValid(next.new) && limitsValid(next.standard)
@@ -76,11 +82,11 @@ function TierForm({ saved, save }: { saved: TierLimits; save: ReturnType<typeof 
           <LimitInputs texts={texts[tier]} onChange={(changedTexts) => setTexts((current) => ({ ...current, [tier]: changedTexts }))} />
         </View>
       ))}
-      {!valid ? <Note error>{INVALID}</Note> : null}
-      {save.isError ? <Note error>{mailProblem(save.error, 'The tier limits could not be saved.')}</Note> : null}
-      {save.isSuccess && !changed ? <Note>Tier limits saved.</Note> : null}
+      {!valid ? <Note error>{invalidText}</Note> : null}
+      {save.isError ? <Note error>{mailProblem(save.error, t('mail.sending.tiers.saveFailed'))}</Note> : null}
+      {save.isSuccess && !changed ? <Note>{t('mail.sending.mobile.tiersSaved')}</Note> : null}
       <View className="flex-row">
-        <Button label={save.isPending ? 'Saving…' : 'Save'} disabled={!valid || !changed || save.isPending} onPress={() => {
+        <Button label={save.isPending ? t('saving') : t('mail.sending.save')} disabled={!valid || !changed || save.isPending} onPress={() => {
           save.reset()
           save.mutate(next)
         }} />
@@ -91,20 +97,21 @@ function TierForm({ saved, save }: { saved: TierLimits; save: ReturnType<typeof 
 
 /** Every workspace's tier, use, bounce and complaint rates and pause, with **Resume** and **Set limits**. */
 function SendPoliciesCard() {
+  const { t } = useTranslation('admin')
   const policies = useSendPolicies()
   const [editing, setEditing] = useState<MailSendPolicy | null>(null)
   return (
-    <SettingsCard title="Sending by workspace" description="What each workspace sent: recipients in the last hour and day, and its rates over 7 days. Paused workspaces come first." flush>
-      {policies.isPending ? <SettingsRow first><Note loading>Loading workspaces…</Note></SettingsRow> : null}
+    <SettingsCard title={t('mail.sending.policies.title')} description={t('mail.sending.policies.description')} flush>
+      {policies.isPending ? <SettingsRow first><Note loading>{t('mail.sending.policies.loading')}</Note></SettingsRow> : null}
       {policies.isError ? (
         <SettingsRow first>
           <View className="flex-1 flex-row flex-wrap items-center gap-2">
-            <Note error>{mailProblem(policies.error, 'The workspaces could not be loaded.')}</Note>
-            <Button label="Retry" variant="ghost" onPress={() => void policies.refetch()} />
+            <Note error>{mailProblem(policies.error, t('mail.sending.policies.loadFailed'))}</Note>
+            <Button label={t('retry')} variant="ghost" onPress={() => void policies.refetch()} />
           </View>
         </SettingsRow>
       ) : null}
-      {policies.data?.length === 0 ? <SettingsRow first><Note>No workspace has sent mail yet.</Note></SettingsRow> : null}
+      {policies.data?.length === 0 ? <SettingsRow first><Note>{t('mail.sending.policies.empty')}</Note></SettingsRow> : null}
       {policies.data?.map((policy, index) => <PolicyRow key={policy.workspace_id} first={index === 0} policy={policy} onSetLimits={() => setEditing(policy)} />)}
       {editing ? <LimitsForm policy={editing} onClose={() => setEditing(null)} /> : null}
     </SettingsCard>
@@ -112,66 +119,67 @@ function SendPoliciesCard() {
 }
 
 function PolicyRow({ policy, first, onSetLimits }: { policy: MailSendPolicy; first: boolean; onSetLimits: () => void }) {
+  const { t, i18n } = useTranslation('admin')
   const resume = useSendLimitWrites().resume
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
-  const number = (value: number) => value.toLocaleString('en-US')
+  const number = (value: number) => value.toLocaleString(i18n.language)
   return (
     <View className={`gap-2 border-border px-4 py-3 ${first ? '' : 'border-t'}`}>
       <View className="gap-0.5">
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="font-noto-medium text-[13px]">{policy.workspace_name}</Text>
           <Badge label={TIER_LABELS[policy.tier]} tone="outline" />
-          {policy.paused_at ? <Badge label="Paused" tone="destructive" /> : null}
+          {policy.paused_at ? <Badge label={t('mail.sending.policies.paused')} tone="destructive" /> : null}
         </View>
         <Text className="text-[12px] leading-[17px] text-muted-foreground">
           {policy.limits
-            ? `${number(policy.use_hour)} of ${number(policy.limits.per_ws_hour)} this hour · ${number(policy.use_day)} of ${number(policy.limits.per_ws_day)} today`
-            : `${number(policy.use_hour)} this hour · ${number(policy.use_day)} today`}
+            ? t('mail.sending.policies.useOfLimits', { hour: number(policy.use_hour), hourLimit: number(policy.limits.per_ws_hour), day: number(policy.use_day), dayLimit: number(policy.limits.per_ws_day) })
+            : t('mail.sending.policies.use', { hour: number(policy.use_hour), day: number(policy.use_day) })}
         </Text>
         <Text className="text-[12px] leading-[17px] text-muted-foreground">
-          7 days: {count(policy.recipients_7d, 'recipient', 'recipients')} · {percent(policy.hard_bounce_rate_7d)} bounced · {percent(policy.complaint_rate_7d)} complained
+          {t('mail.sending.policies.rates', { count: policy.recipients_7d, bounced: percent(policy.hard_bounce_rate_7d), complained: percent(policy.complaint_rate_7d) })}
         </Text>
         {policy.paused_at ? (
           <Text className="text-[12px] leading-[17px] text-destructive">
-            Paused {since(policy.paused_at)}{policy.pause_reason ? `: ${policy.pause_reason}` : '.'}
+            {policy.pause_reason
+              ? t('mail.sending.policies.pausedReason', { since: since(policy.paused_at), reason: policy.pause_reason })
+              : t('mail.sending.policies.pausedSince', { since: since(policy.paused_at) })}
           </Text>
         ) : null}
-        {resume.isError ? <Note error>{mailProblem(resume.error, 'Sending could not be resumed.')}</Note> : null}
-        {resume.isSuccess && !policy.paused_at ? <Note>{policy.workspace_name} sends again.</Note> : null}
+        {resume.isError ? <Note error>{mailProblem(resume.error, t('mail.sending.policies.resumeFailed'))}</Note> : null}
+        {resume.isSuccess && !policy.paused_at ? <Note>{t('mail.sending.mobile.resumed', { name: policy.workspace_name })}</Note> : null}
       </View>
       <View className="flex-row flex-wrap gap-1">
         {policy.paused_at ? (
           <Button
-            label="Resume"
+            label={t('mail.sending.policies.resume')}
             variant="outline"
             size="sm"
             disabled={resume.isPending}
             onPress={() =>
               setConfirm({
-                title: `Resume sending for ${policy.workspace_name}?`,
-                description: 'Its held messages go out at the next run. If the rates stay high, sending pauses again.',
-                confirmLabel: 'Resume',
+                title: t('mail.sending.policies.resumeTitle', { name: policy.workspace_name }),
+                description: t('mail.sending.policies.resumeDescription'),
+                confirmLabel: t('mail.sending.policies.resume'),
                 onConfirm: () => resume.mutate(policy.workspace_id),
               })
             }
           />
         ) : null}
-        <Button label="Set limits" variant="ghost" size="sm" onPress={onSetLimits} />
+        <Button label={t('mail.sending.policies.setLimits')} variant="ghost" size="sm" onPress={onSetLimits} />
       </View>
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </View>
   )
 }
 
-const TIER_OPTIONS: { value: SendTier; label: string }[] = [
-  { value: 'new', label: 'New' },
-  { value: 'standard', label: 'Standard' },
-  { value: 'custom', label: 'Custom' },
-  { value: 'unlimited', label: 'Unlimited' },
-]
+const TIERS = ['new', 'standard', 'custom', 'unlimited'] as const satisfies readonly SendTier[]
 
 /** **Set limits**: a tier, or custom numbers (1 to 10,000,000 each). */
 function LimitsForm({ policy, onClose }: { policy: MailSendPolicy; onClose: () => void }) {
+  const { t } = useTranslation('admin')
+  const invalidText = useInvalidText()
+  const tierOptions = TIERS.map((value) => ({ value, label: t(`mail.sending.tierNames.${value}`) }))
   const save = useSendLimitWrites().policy
   const tiers = useSendTiers()
   const [tier, setTier] = useState<SendTier>(policy.tier)
@@ -190,18 +198,18 @@ function LimitsForm({ policy, onClose }: { policy: MailSendPolicy; onClose: () =
   return (
     <Dialog
       visible
-      title={`Limits of ${policy.workspace_name}`}
+      title={t('mail.sending.form.title', { name: policy.workspace_name })}
       onClose={close}
       footer={
         <>
-          <Button label="Cancel" variant="outline" disabled={save.isPending} onPress={close} />
-          <Button label={save.isPending ? 'Saving…' : 'Save'} disabled={!valid || save.isPending} onPress={submit} />
+          <Button label={t('cancel')} variant="outline" disabled={save.isPending} onPress={close} />
+          <Button label={save.isPending ? t('saving') : t('mail.sending.save')} disabled={!valid || save.isPending} onPress={submit} />
         </>
       }
     >
       <View className="gap-2">
-        <LabelTip label="Tier" text="New and Standard use the tier limits above on this page. A workspace on Custom keeps its own numbers: Orbit does not promote it. Unlimited has no send limits." />
-        <Select label="Tier" value={tier} options={TIER_OPTIONS} onChange={setTier} />
+        <LabelTip label={t('mail.sending.form.tier')} text={t('mail.sending.form.tierHint')} />
+        <Select label={t('mail.sending.form.tier')} value={tier} options={tierOptions} onChange={setTier} />
       </View>
       {tier === 'custom' ? <LimitInputs texts={texts} onChange={setTexts} /> : null}
       {tierLimits ? (
@@ -214,8 +222,8 @@ function LimitsForm({ policy, onClose }: { policy: MailSendPolicy; onClose: () =
           ))}
         </View>
       ) : null}
-      {tier === 'custom' && !valid ? <Note error>{INVALID}</Note> : null}
-      {save.isError ? <Note error>{mailProblem(save.error, 'The limits were not saved.')}</Note> : null}
+      {tier === 'custom' && !valid ? <Note error>{invalidText}</Note> : null}
+      {save.isError ? <Note error>{mailProblem(save.error, t('mail.sending.form.saveFailed'))}</Note> : null}
     </Dialog>
   )
 }

@@ -3,6 +3,7 @@ import { ApiProblem } from '@orbit/api/problem'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { type ReactElement, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, FlatList, Pressable, ScrollView, View } from 'react-native'
 
 import { ActionSheet, type SheetAction } from '../../../components/settings/Dialog'
@@ -34,6 +35,7 @@ export default function MailScreen() {
   const params = useLocalSearchParams<{ tab?: string; mailbox?: string; label?: string }>()
   const tab = parseTab(params.tab)
   const { colors, scheme } = useTheme()
+  const { t } = useTranslation('mail')
   const me = useMailMe()
   const counts = useMailCounts()
   const [unreadOnly, setUnreadOnly] = useState(false)
@@ -68,7 +70,7 @@ export default function MailScreen() {
     router.setParams({ tab: next === 'inbox' ? undefined : next, label: undefined })
   }
   const change = (thread: MailThreadSummary, next: ThreadChange) =>
-    update.mutate({ threadId: thread.id, change: next }, { onError: (error) => Alert.alert('The change could not be saved.', errorMessage(error)) })
+    update.mutate({ threadId: thread.id, change: next }, { onError: (error) => Alert.alert(t('saveFailed'), errorMessage(error)) })
   const swiped = (thread: MailThreadSummary, step: SwipeStep) => {
     if ('change' in step.outcome) change(thread, step.outcome.change)
     else if (!start.isPending) start.mutate({ mode: step.outcome.reply, threadId: thread.id })
@@ -76,15 +78,15 @@ export default function MailScreen() {
   const rowMenu = (thread: MailThreadSummary) => {
     const actions = threadActions(thread.folder)
     setMenu({
-      title: thread.subject || '(no subject)',
+      title: thread.subject || t('noSubject'),
       actions: [
-        ...(actions.archive ? [{ label: actions.archive === 'archive' ? 'Archive' : 'Move to inbox', icon: actions.archive === 'archive' ? ('archive' as const) : ('directInbox' as const), onPress: () => change(thread, { folder: actions.archive === 'archive' ? 'archive' : 'inbox' }) }] : []),
-        { label: thread.unread ? 'Mark as read' : 'Mark as unread', icon: thread.unread ? 'mail' : 'smsTracking', onPress: () => change(thread, { read: thread.unread }) },
-        { label: thread.starred ? 'Unstar' : 'Star', icon: 'star', onPress: () => change(thread, { starred: !thread.starred }) },
-        ...(actions.spam ? [{ label: actions.spam === 'spam' ? 'Report spam' : 'Not spam', icon: 'shieldCross' as const, onPress: () => change(thread, { folder: actions.spam === 'spam' ? 'spam' : 'inbox' }) }] : []),
+        ...(actions.archive ? [{ label: actions.archive === 'archive' ? t('actions.archive') : t('actions.moveToInbox'), icon: actions.archive === 'archive' ? ('archive' as const) : ('directInbox' as const), onPress: () => change(thread, { folder: actions.archive === 'archive' ? 'archive' : 'inbox' }) }] : []),
+        { label: thread.unread ? t('actions.markRead') : t('actions.markUnread'), icon: thread.unread ? 'mail' : 'smsTracking', onPress: () => change(thread, { read: thread.unread }) },
+        { label: thread.starred ? t('actions.unstar') : t('actions.star'), icon: 'star', onPress: () => change(thread, { starred: !thread.starred }) },
+        ...(actions.spam ? [{ label: actions.spam === 'spam' ? t('actions.reportSpam') : t('actions.notSpam'), icon: 'shieldCross' as const, onPress: () => change(thread, { folder: actions.spam === 'spam' ? 'spam' : 'inbox' }) }] : []),
         actions.trash === 'trash'
-          ? { label: 'Move to trash', icon: 'trash', destructive: true, onPress: () => change(thread, { folder: 'trash' }) }
-          : { label: 'Restore', icon: 'undo', onPress: () => change(thread, { restore: true }) },
+          ? { label: t('actions.moveToTrash'), icon: 'trash', destructive: true, onPress: () => change(thread, { folder: 'trash' }) }
+          : { label: t('actions.restore'), icon: 'undo', onPress: () => change(thread, { restore: true }) },
       ],
     })
   }
@@ -94,17 +96,17 @@ export default function MailScreen() {
     return (
       <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
         <PaneHeader className="px-3">
-          <HeaderTitle>Mail</HeaderTitle>
+          <HeaderTitle>{t('title')}</HeaderTitle>
         </PaneHeader>
         {me.data.can_manage ? (
           <EmptyState
             icon="mail"
-            title="Set up mail"
-            description="Add a domain and create mailboxes, and mail for your team arrives here."
-            action={<Button label="Set up mail" onPress={() => router.push('/settings/mail/domains')} />}
+            title={t('setup.title')}
+            description={t('setup.description')}
+            action={<Button label={t('setup.action')} onPress={() => router.push('/settings/mail/domains')} />}
           />
         ) : (
-          <EmptyState icon="mail" title="No mailbox yet" description="Ask an admin for a mailbox." />
+          <EmptyState icon="mail" title={t('setup.noMailbox')} description={t('setup.noMailboxDescription')} />
         )}
       </SafeAreaView>
     )
@@ -120,11 +122,11 @@ export default function MailScreen() {
   const rows: MailThreadSummary[] = threadsShown.data ?? []
   const entries: ListEntry[] = groupThreads(rows, { sentView: tab === 'sent', grouped: !searching })
   const empty = searching
-    ? { title: 'No results', description: 'Try other words, or fewer operators.' }
+    ? { title: t('empty.noResults.title'), description: t('empty.noResults.description') }
     : unreadOnly
-      ? { title: 'No unread conversations', description: 'You have read everything here.' }
+      ? { title: t('empty.unread.title'), description: t('empty.unread.description') }
       : params.label
-        ? { title: 'No conversations with this label', description: 'Add a label to a conversation to find it here.' }
+        ? { title: t('empty.label.title'), description: t('mobile.empty.label') }
         : TAB_INFO[tab].empty
   const showsThreads = searching || source.kind === 'threads'
   const sendQuery = source.kind === 'drafts' ? drafts : source.kind === 'outbound' ? (source.view === 'outbox' ? outbox : scheduled) : null
@@ -132,16 +134,16 @@ export default function MailScreen() {
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <PaneHeader className="px-3">
-        <HeaderTitle>{label?.name ?? mailbox?.name ?? 'Mail'}</HeaderTitle>
-        {unreadCount > 0 ? <Text className="text-[12px] text-muted-foreground">{unreadCount > 999 ? '999+' : unreadCount} unread</Text> : null}
+        <HeaderTitle>{label?.name ?? mailbox?.name ?? t('title')}</HeaderTitle>
+        {unreadCount > 0 ? <Text className="text-[12px] text-muted-foreground">{t('list.unread', { count: unreadCount, shown: unreadCount > 999 ? '999+' : String(unreadCount) })}</Text> : null}
         <View className="flex-1" />
         {source.kind === 'threads' && !searching ? (
-          <View accessibilityRole="radiogroup" accessibilityLabel="Show" className="flex-row gap-2">
+          <View accessibilityRole="radiogroup" accessibilityLabel={t('list.show')} className="flex-row gap-2">
             {(['all', 'unread'] as const).map((value) => {
               const selected = (value === 'unread') === unreadOnly
               return (
                 <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setUnreadOnly(value === 'unread')} className={`h-7 justify-center rounded-lg border border-input px-2 ${selected ? 'bg-muted' : 'active:bg-muted'}`}>
-                  <Text className={`text-[12px] ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{value === 'all' ? 'All' : 'Unread'}</Text>
+                  <Text className={`text-[12px] ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{value === 'all' ? t('list.all') : t('list.unreadOnly')}</Text>
                 </Pressable>
               )
             })}
@@ -151,9 +153,9 @@ export default function MailScreen() {
         {source.kind === 'threads' ? (
           <DropdownMenu
             icon="more"
-            label="List actions"
+            label={t('list.actions')}
             color={alpha(colors.mutedForeground, 0.7)}
-            actions={[{ label: 'Mark all shown as read', icon: 'checkCircle', disabled: !rows.some((thread) => thread.unread), onPress: () => rows.filter((thread) => thread.unread).forEach((thread) => change(thread, { read: true })) }]}
+            actions={[{ label: t('list.markAllRead'), icon: 'checkCircle', disabled: !rows.some((thread) => thread.unread), onPress: () => rows.filter((thread) => thread.unread).forEach((thread) => change(thread, { read: true })) }]}
           />
         ) : null}
       </PaneHeader>
@@ -164,20 +166,20 @@ export default function MailScreen() {
           value={typed}
           onChangeText={setTyped}
           onSubmitEditing={() => setQuery(typed)}
-          placeholder="Search mail"
+          placeholder={t('search.placeholder')}
           placeholderTextColor={colors.mutedForeground}
           selectionColor={colors.primary}
           keyboardAppearance={scheme}
           returnKeyType="search"
           autoCapitalize="none"
           autoCorrect={false}
-          accessibilityLabel="Search mail"
+          accessibilityLabel={t('search.label')}
           className="flex-1 h-8 py-0 font-noto text-[16px] text-foreground"
         />
         {typed || query ? (
           <IconButton
             icon="close"
-            label="Clear the search"
+            label={t('mobile.clearSearch')}
             onPress={() => {
               setTyped('')
               setQuery('')
@@ -258,19 +260,20 @@ export default function MailScreen() {
 /** Over the list: sending is paused (owners and admins), or a mailbox is suspended. */
 function Notices({ mailboxes, canManage }: { mailboxes: { status: string; name: string; primary_address?: string | null }[]; canManage: boolean }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('mail')
   const policy = useSendPolicy()
   const suspended = mailboxes.filter((mailbox) => mailbox.status === 'suspended')
   const notices: { key: string; title: string; text: string; resume?: boolean }[] = []
   if (policy.data?.paused_at) {
-    notices.push({ key: 'paused', title: 'Sending is paused for this workspace', text: `${policy.data.pause_reason ? `${policy.data.pause_reason} ` : ''}New messages wait in the Outbox. Ask the instance admin to resume sending.` })
+    notices.push({ key: 'paused', title: t('paused.title'), text: `${policy.data.pause_reason ? `${policy.data.pause_reason} ` : ''}${t('paused.body')}` })
   }
   if (suspended.length > 0) {
     const [first] = suspended
     const one = suspended.length === 1
     notices.push({
       key: 'suspended',
-      title: one ? `${first!.name} is suspended` : `${suspended.length} mailboxes are suspended`,
-      text: `${one && first!.primary_address ? `New mail to ${first!.primary_address} is refused.` : 'New mail to them is refused.'} The mail already here stays readable.${canManage ? '' : ' Ask an admin to resume it.'}`,
+      title: one ? t('notice.suspendedOne', { name: first!.name }) : t('notice.suspendedSeveral', { count: suspended.length }),
+      text: `${one && first!.primary_address ? t('notice.refusedTo', { address: first!.primary_address }) : t('notice.refusedThem')} ${t('notice.readable')}${canManage ? '' : ` ${t('notice.askAdmin')}`}`,
       resume: canManage,
     })
   }
@@ -284,7 +287,7 @@ function Notices({ mailboxes, canManage }: { mailboxes: { status: string; name: 
             <Text className="font-noto-medium text-[13px] leading-[18px]">{notice.title}</Text>
             <Text className="text-[13px] leading-[18px] text-muted-foreground">{notice.text}</Text>
           </View>
-          {notice.resume ? <Button label="Resume" variant="outline" size="sm" onPress={() => router.push('/settings/mail/mailboxes')} /> : null}
+          {notice.resume ? <Button label={t('notice.resume')} variant="outline" size="sm" onPress={() => router.push('/settings/mail/mailboxes')} /> : null}
         </View>
       ))}
     </View>
@@ -308,12 +311,13 @@ function SendList<T extends { id: string }>({ items, empty, icon, onRefresh, ren
 function DraftRow({ draft }: { draft: MailDraft }) {
   const { client, workspaceId } = useOrbit()
   const { colors } = useTheme()
+  const { t } = useTranslation('mail')
   const queryClient = useQueryClient()
   const remove = useMutation({ mutationFn: () => mail.removeDraft(client, workspaceId, draft.id), onSettled: () => refreshSendViews(queryClient, workspaceId) })
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Draft: ${draft.subject || '(no subject)'}`}
+      accessibilityLabel={t('sendList.draftLabel', { subject: draft.subject || t('noSubject') })}
       onPress={() => {
         // the list follows the live topic: its copy is the newest one
         queryClient.setQueryData(mailKeys.draft(workspaceId, draft.id), draft)
@@ -323,7 +327,7 @@ function DraftRow({ draft }: { draft: MailDraft }) {
     >
       <View className="flex-1 min-w-0 gap-0.5">
         <View className="flex-row items-baseline gap-2">
-          <Text className="font-noto-semibold text-[13px] text-destructive">Draft</Text>
+          <Text className="font-noto-semibold text-[13px] text-destructive">{t('row.draft')}</Text>
           <Text numberOfLines={1} className="shrink text-[13px]">
             {recipientSummary(draft.to, draft.cc, draft.bcc)}
           </Text>
@@ -331,7 +335,7 @@ function DraftRow({ draft }: { draft: MailDraft }) {
           <Text className="text-[12px] text-muted-foreground/70">{relativeTime(draft.updated_at)}</Text>
         </View>
         <Text numberOfLines={1} className="text-[13px]">
-          {draft.subject || '(no subject)'}
+          {draft.subject || t('noSubject')}
         </Text>
         <Text numberOfLines={1} className="text-[12px] text-muted-foreground/70">
           {htmlToText(draft.body_html).replace(/\s+/g, ' ') || ' '}
@@ -339,12 +343,12 @@ function DraftRow({ draft }: { draft: MailDraft }) {
       </View>
       <IconButton
         icon="trash"
-        label="Delete draft"
+        label={t('sendList.deleteDraft')}
         color={alpha(colors.mutedForeground, 0.7)}
         disabled={remove.isPending}
         onPress={async () => {
-          if (!(await confirmAction('Delete this draft?', 'Its text and files are deleted.', 'Delete'))) return
-          remove.mutate(undefined, { onError: (error) => Alert.alert('The draft could not be deleted.', errorMessage(error)) })
+          if (!(await confirmAction(t('sendList.deleteTitle'), t('sendList.deleteDescription'), t('sendList.delete')))) return
+          remove.mutate(undefined, { onError: (error) => Alert.alert(t('sendList.deleteFailed'), errorMessage(error)) })
         }}
       />
     </Pressable>
@@ -354,16 +358,17 @@ function DraftRow({ draft }: { draft: MailDraft }) {
 /** A message that waits to go: when it goes or why it waits; Cancel send brings it back as a draft. */
 function OutboundRow({ item, scheduled }: { item: MailOutboundItem; scheduled: boolean }) {
   const { client, workspaceId } = useOrbit()
+  const { t } = useTranslation('mail')
   const queryClient = useQueryClient()
   const status = outboxStatus(item, new Date())
-  const text = scheduled && !item.hold_reason && new Date(item.release_at) > new Date() ? `Sends ${fullDate(item.release_at)}, ${timeOfDay(item.release_at)}` : status.text
+  const text = scheduled && !item.hold_reason && new Date(item.release_at) > new Date() ? t('sendList.sends', { time: t('message.dateTime', { date: fullDate(item.release_at), time: timeOfDay(item.release_at) }) }) : status.text
   const cancel = useMutation({
     mutationFn: () => mail.cancelOutbound(client, workspaceId, item.id),
     onSuccess: (draft) => {
       queryClient.setQueryData(mailKeys.draft(workspaceId, draft.id), draft)
       router.push({ pathname: '/mail/compose', params: { draft: draft.id } })
     },
-    onError: (error) => Alert.alert(error instanceof ApiProblem && error.code === 'already_sent' ? 'Too late: the message was already sent.' : 'The message could not be cancelled.', error instanceof ApiProblem && error.code === 'already_sent' ? undefined : errorMessage(error)),
+    onError: (error) => Alert.alert(error instanceof ApiProblem && error.code === 'already_sent' ? t('sendList.alreadySent') : t('sendList.cancelFailed'), error instanceof ApiProblem && error.code === 'already_sent' ? undefined : errorMessage(error)),
     onSettled: () => refreshSendViews(queryClient, workspaceId),
   })
   return (
@@ -373,11 +378,11 @@ function OutboundRow({ item, scheduled }: { item: MailOutboundItem; scheduled: b
           {recipientSummary(item.to, [], [])}
         </Text>
         <Text numberOfLines={1} className="text-[13px]">
-          {item.subject || '(no subject)'}
+          {item.subject || t('noSubject')}
         </Text>
         <Text className={`text-[12px] ${status.problem ? 'text-destructive' : 'text-muted-foreground/70'}`}>{text}</Text>
       </View>
-      {status.canCancel ? <Button label="Cancel send" variant="outline" size="xs" loading={cancel.isPending} onPress={() => cancel.mutate()} /> : null}
+      {status.canCancel ? <Button label={t('sendList.cancelSend')} variant="outline" size="xs" loading={cancel.isPending} onPress={() => cancel.mutate()} /> : null}
     </View>
   )
 }

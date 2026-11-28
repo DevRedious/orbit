@@ -6,6 +6,7 @@ import { uploadPageFile } from '@orbit/api/generated/sdk.gen'
 import { MAX_FILES, rowFileUrl } from '@orbit/database/fields'
 import type { CellValue, FileRef, Row } from '@orbit/database/types'
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { multipart } from '../../data/account-api'
@@ -18,6 +19,7 @@ import { SheetNote } from '../tasks/Sheet'
 export function FilesEditor({ row, value, onCommit }: { row: Row; value: CellValue | null; onCommit: (value: CellValue | null) => void }) {
   const { client, session, workspaceId } = useOrbit()
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   const [files, setFiles] = useState<FileRef[]>(value?.kind === 'files' ? value.files : [])
   const latest = useRef(files)
   const [uploading, setUploading] = useState(false)
@@ -32,7 +34,7 @@ export function FilesEditor({ row, value, onCommit }: { row: Row; value: CellVal
     setError(null)
     const picked = await pickFiles(source)
     const room = MAX_FILES - latest.current.length
-    if (picked.length > room) setError(`A value holds at most ${MAX_FILES} files.`)
+    if (picked.length > room) setError(t('mobile.files.tooMany', { max: MAX_FILES }))
     const batch = picked.slice(0, Math.max(room, 0))
     if (batch.length === 0) return
     setUploading(true)
@@ -48,7 +50,7 @@ export function FilesEditor({ row, value, onCommit }: { row: Row; value: CellVal
         })
         added.push({ file_id: data.id, name: data.file_name })
       } catch {
-        setError(`${file.name} could not be uploaded.`)
+        setError(t('mobile.files.uploadFailed', { name: file.name }))
       }
     }
     setUploading(false)
@@ -63,14 +65,14 @@ export function FilesEditor({ row, value, onCommit }: { row: Row; value: CellVal
 
   return (
     <View className="pb-2">
-      {files.length === 0 ? <SheetNote>No files yet.</SheetNote> : null}
+      {files.length === 0 ? <SheetNote>{t('mobile.files.empty')}</SheetNote> : null}
       {files.map((file, index) => (
         <View key={file.file_id} className="min-h-11 flex-row items-center gap-3 px-4">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Open ${file.name}`}
+            accessibilityLabel={t('mobile.openNamed', { name: file.name })}
             className="flex-1 flex-row items-center gap-2 min-w-0 active:opacity-60"
-            onPress={() => void openFile(`${session.server}${rowFileUrl(workspaceId, row.id, file.file_id)}`, file.name, session.token).catch(() => setError(`${file.name} could not be opened.`))}
+            onPress={() => void openFile(`${session.server}${rowFileUrl(workspaceId, row.id, file.file_id)}`, file.name, session.token).catch(() => setError(t('mobile.files.openFailed', { name: file.name })))}
           >
             <Icon name="attach" size={16} color={colors.mutedForeground} />
             <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
@@ -78,19 +80,19 @@ export function FilesEditor({ row, value, onCommit }: { row: Row; value: CellVal
             </Text>
           </Pressable>
           {index > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Move ${file.name} up`} hitSlop={8} onPress={() => moveUp(index)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('form.moveUpLabel', { name: file.name })} hitSlop={8} onPress={() => moveUp(index)}>
               <Icon name="arrowUp" size={16} color={colors.mutedForeground} />
             </Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${file.name}`} hitSlop={8} onPress={() => commit(files.filter((other) => other.file_id !== file.file_id))}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('cells.removeFile', { name: file.name })} hitSlop={8} onPress={() => commit(files.filter((other) => other.file_id !== file.file_id))}>
             <Icon name="close" size={16} color={colors.mutedForeground} />
           </Pressable>
         </View>
       ))}
       {error ? <SheetNote tone="destructive">{error}</SheetNote> : null}
       <View className="flex-row gap-2 px-4 pt-2">
-        <Button label={uploading ? 'Uploading…' : 'Photo library'} variant="outline" disabled={uploading || files.length >= MAX_FILES} onPress={() => void add('photos')} />
-        <Button label="Files" variant="outline" disabled={uploading || files.length >= MAX_FILES} onPress={() => void add('files')} />
+        <Button label={uploading ? t('cells.uploading') : t('mobile.files.photoLibrary')} variant="outline" disabled={uploading || files.length >= MAX_FILES} onPress={() => void add('photos')} />
+        <Button label={t('mobile.files.files')} variant="outline" disabled={uploading || files.length >= MAX_FILES} onPress={() => void add('files')} />
       </View>
     </View>
   )

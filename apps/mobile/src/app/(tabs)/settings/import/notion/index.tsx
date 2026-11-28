@@ -1,7 +1,9 @@
 import type { NotionImport, NotionImportNode, NotionImportTree } from '@orbit/api/generated/types.gen'
 import { notionDatabaseNotes } from '@orbit/database/notionImport'
 import { router, useLocalSearchParams } from 'expo-router'
+import i18next from 'i18next'
 import { useMemo, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { type FlowSource, ImportFlow, NoteLine, ResultStep } from '../../../../../components/import/Flow'
@@ -30,26 +32,39 @@ import { Button, Input, Text } from '../../../../../ui'
 const TOKEN_URL = 'https://www.notion.so/developers/tokens'
 const HOME = '/settings/import/notion'
 
+// getters: the strings follow the language at the time they are shown
 const SOURCE: FlowSource<'notion'> = {
   kind: 'notion',
-  title: 'Import from Notion',
-  chooseTitle: 'Choose pages',
+  get title() {
+    return i18next.t('docs:notionImport.title')
+  },
+  get chooseTitle() {
+    return i18next.t('docs:notionImport.choosePages')
+  },
   home: HOME,
   detail: (item) => item.notion_workspace_name,
   scanning: (item) => ({
-    headline: `Scanning ${item.notion_workspace_name ? `“${item.notion_workspace_name}”` : 'your Notion workspace'}…`,
-    text: 'Listing every page the token can see. Large workspaces take a minute.',
+    headline: item.notion_workspace_name ? i18next.t('docs:notionImport.scanningNamed', { name: item.notion_workspace_name }) : i18next.t('docs:notionImport.scanning'),
+    text: i18next.t('docs:notionImport.scanningHint'),
   }),
   cancel: {
-    before: 'Orbit deletes the Notion token. You can start a new import at any time.',
-    started: 'Pages already imported stay. Empty pages the import created but did not fill yet are moved to the trash.',
+    get before() {
+      return i18next.t('docs:notionImport.cancelDescription')
+    },
+    get started() {
+      return i18next.t('docs:notionImport.cancelStartedDescription')
+    },
   },
   importing: {
-    headline: (item) => (item.status === 'queued' ? 'Waiting for the import to start…' : 'Importing pages…'),
-    unit: 'pages',
-    note: 'You can leave this page; the import continues on the server and new pages appear in the sidebar as they are created.',
+    headline: (item) => (item.status === 'queued' ? i18next.t('docs:notionImport.waiting') : i18next.t('docs:notionImport.importing')),
+    imported: (done, total) => i18next.t('docs:notionImport.progressImported', { done, total }),
+    get note() {
+      return i18next.t('docs:notionImport.leaveHint')
+    },
   },
-  treeMissing: 'The scanned page list is not available.',
+  get treeMissing() {
+    return i18next.t('docs:notionImport.scanUnavailable')
+  },
 }
 
 /** The web's Notion import (`/docs/import/:importId?`): paste a token, choose pages and a destination, follow it. */
@@ -67,6 +82,7 @@ export default function NotionImportScreen() {
 }
 
 function ConnectStep() {
+  const { t } = useTranslation('docs')
   const { client, workspaceId } = useOrbit()
   const connect = useConnectImport('notion', (created) => router.replace(`${HOME}/${created.id}`))
   const [token, setToken] = useState('')
@@ -82,30 +98,32 @@ function ConnectStep() {
   return (
     <ImportScreen title={SOURCE.title}>
       <ImportBody>
-        <ConnectSection title="Connect Notion"
+        <ConnectSection
+          title={t('notionImport.connect')}
           intro={
             <Paragraph>
-              Create a personal access token at <ExternalLink url={TOKEN_URL} /> (it can read everything you can see in Notion). Orbit keeps it encrypted only until the import finishes.
+              <Trans t={t} i18nKey="notionImport.connectHint" components={{ link: <ExternalLink url={TOKEN_URL} /> }} />
             </Paragraph>
           }
         >
           <View className="gap-3">
-            <Input label="Notion token" secureTextEntry autoComplete="off" autoCapitalize="none" autoCorrect={false} placeholder="ntn_…" value={token} onChangeText={setToken} onSubmitEditing={submit} />
+            <Input label={t('notionImport.token')} secureTextEntry autoComplete="off" autoCapitalize="none" autoCorrect={false} placeholder="ntn_…" value={token} onChangeText={setToken} onSubmitEditing={submit} />
             {connect.error ? (
               <ConnectError message={importErrorMessage('notion', connect.error)} running={isImportInProgress(connect.error) && connect.running ? `${HOME}/${connect.running.id}` : null} />
             ) : null}
             <View className="flex-row">
-              <Button label="Scan workspace" loading={connect.pending} disabled={!value} onPress={submit} />
+              <Button label={t('notionImport.scan')} loading={connect.pending} disabled={!value} onPress={submit} />
             </View>
           </View>
         </ConnectSection>
-        <RecentImports imports={connect.imports} name={(item) => item.notion_workspace_name || 'Notion'} unit="pages" href={(item) => `${HOME}/${item.id}`} />
+        <RecentImports imports={connect.imports} name={(item) => item.notion_workspace_name || 'Notion'} progress={(done, total) => t('notionImport.progressShort', { done, total })} href={(item) => `${HOME}/${item.id}`} />
       </ImportBody>
     </ImportScreen>
   )
 }
 
 function Chooser({ item, tree }: { item: NotionImport; tree: NotionImportTree }) {
+  const { t } = useTranslation('docs')
   const pages = usePages()
   const teamspaces = useTeamspaces()
   const index = useMemo(() => buildSelectionTree(tree.nodes, (node) => [node.notion_id, node.parent_id]), [tree.nodes])
@@ -122,19 +140,19 @@ function Chooser({ item, tree }: { item: NotionImport; tree: NotionImportTree })
     <View className="flex-1">
       {tree.truncated || tree.incomplete ? (
         <WarningStrip>
-          {tree.truncated ? <WarningLine>This token can see more than 5,000 pages. Only the first 5,000 are listed; import the rest in a later import.</WarningLine> : null}
-          {tree.incomplete ? <WarningLine>Notion returned an incomplete list. Some pages may be missing; scan again later to find them.</WarningLine> : null}
+          {tree.truncated ? <WarningLine>{t('notionImport.truncated')}</WarningLine> : null}
+          {tree.incomplete ? <WarningLine>{t('notionImport.incomplete')}</WarningLine> : null}
         </WarningStrip>
       ) : null}
       <ImportTreePicker
         tree={index}
         selected={selected}
         onSelectedChange={setSelected}
-        label="Notion pages"
-        empty="This token cannot see any pages. In Notion, share pages with the connection (or use a personal access token) and scan again."
+        label={t('notionImport.treeLabel')}
+        empty={t('notionImport.noPages')}
         icon={(node: NotionImportNode) => (node.icon ? <Text className="text-[13px]">{node.icon}</Text> : <NodeIcon name={node.kind === 'database' ? 'database' : 'docs'} />)}
       />
-      <ChooserFooter error={start.isError ? importErrorMessage('notion', start.error) : null} label={`Import ${count} ${count === 1 ? 'page' : 'pages'}`} disabled={count === 0 || start.isPending} onImport={submit}>
+      <ChooserFooter error={start.isError ? importErrorMessage('notion', start.error) : null} label={t('notionImport.importCount', { count })} disabled={count === 0 || start.isPending} onImport={submit}>
         <DestinationFields destination={destination} />
       </ChooserFooter>
     </View>
@@ -142,6 +160,7 @@ function Chooser({ item, tree }: { item: NotionImport; tree: NotionImportTree })
 }
 
 function Result({ item }: { item: NotionImport }) {
+  const { t } = useTranslation(['docs', 'common'])
   const pages = usePages()
   const teamspaces = useTeamspaces()
   const report = item.report
@@ -154,14 +173,14 @@ function Result({ item }: { item: NotionImport }) {
     ...(skipped
       ? [
           <NoteLine key="skipped">
-            Skipped blocks (not supported in Orbit): <Text className="text-[14px] leading-[20px] text-muted-foreground">{skipped}</Text>
+            {t('notionImport.skippedBlocks')} <Text className="text-[14px] leading-[20px] text-muted-foreground">{skipped}</Text>
           </NoteLine>,
         ]
       : []),
     ...(lossy
       ? [
           <NoteLine key="lossy">
-            Simplified blocks: <Text className="text-[14px] leading-[20px] text-muted-foreground">{lossy}</Text>
+            {t('notionImport.simplifiedBlocks')} <Text className="text-[14px] leading-[20px] text-muted-foreground">{lossy}</Text>
           </NoteLine>,
         ]
       : []),
@@ -173,15 +192,15 @@ function Result({ item }: { item: NotionImport }) {
       summary={
         <>
           {item.error ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{item.error}</Text> : null}
-          {destination && item.progress.total > 0 ? <Text className="text-[14px] leading-[20px] text-muted-foreground">Destination: {destination}</Text> : null}
+          {destination && item.progress.total > 0 ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{t('notionImport.destination', { destination })}</Text> : null}
         </>
       }
-      stats={item.progress.total > 0 ? [['Pages imported', item.progress.done], ['Files imported', report?.files_imported ?? 0], ['Pages failed', item.progress.failed]] : null}
+      stats={item.progress.total > 0 ? [[t('notionImport.statPagesImported'), item.progress.done], [t('notionImport.statFilesImported'), report?.files_imported ?? 0], [t('notionImport.statPagesFailed'), item.progress.failed]] : null}
       columns={1}
       notes={notes}
-      notesTitle="Conversion notes"
-      failures={(report?.failures ?? []).map((failure) => ({ key: failure.notion_id, title: failure.title.trim() ? failure.title : 'Untitled', error: failure.error }))}
-      failuresTitle="Failed pages"
+      notesTitle={t('notionImport.notes')}
+      failures={(report?.failures ?? []).map((failure) => ({ key: failure.notion_id, title: failure.title.trim() ? failure.title : t('common:untitled'), error: failure.error }))}
+      failuresTitle={t('notionImport.failedPages')}
     >
       <ImportedPages rootIds={item.root_page_ids} pages={pages.data} />
     </ResultStep>

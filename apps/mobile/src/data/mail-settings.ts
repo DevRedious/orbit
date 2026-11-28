@@ -1,11 +1,17 @@
 /** The web's `mailSettingsLib.ts` (Settings → Mail and Admin → Mail), less its toast copy helper. */
 import type { Limits, MailDnsRecordKind, MailDomain, MailProviderKind, MailProviderView, RouteSettings, SendTier } from '@orbit/api/generated/types.gen'
+import type { ParseKeys } from 'i18next'
+// the instance `src/i18n` initialises, imported straight from i18next so that bun tests of this module need no React Native
+import i18n from 'i18next'
 import { ApiProblem } from '@orbit/api/problem'
+import { problemKey } from '@orbit/i18n/problem'
 import { fullDate, relativeTime, timeOfDay } from './format'
 
-/** The server's words for a refused mail request (its `detail` names the reason), else `fallback`. */
+/** The server's words for a refused mail request (its `detail` names the reason, translated when known), else `fallback`. */
 export function mailProblem(error: unknown, fallback: string): string {
-  return error instanceof ApiProblem ? error.detail : `${fallback} Orbit did not answer. Check your connection and try again.`
+  if (!(error instanceof ApiProblem)) return i18n.t('settings:noAnswer', { reason: fallback })
+  const key = problemKey(error.code, error.detail)
+  return key ? i18n.t(`errors:${key}`) : error.detail
 }
 
 /** Mail is off for this server (Admin → Mail). */
@@ -17,12 +23,11 @@ export const dateTime = (iso: string) => `${fullDate(iso)}, ${timeOfDay(iso)}`
 /** "just now", "5m ago", or "on Oct 3" for a week or more. */
 export function since(iso: string): string {
   const ago = relativeTime(iso)
-  if (ago === 'now') return 'just now'
-  return /^\d+[mhd]$/.test(ago) ? `${ago} ago` : `on ${ago}`
+  if (ago === 'now') return i18n.t('settings:mail.since.justNow')
+  return /^\d+[mhd]$/.test(ago) ? i18n.t('settings:mail.since.ago', { ago }) : i18n.t('settings:mail.since.on', { date: ago })
 }
 
 /** `1 address`, `2 addresses`. */
-export const count = (amount: number, one: string, many: string) => `${amount} ${amount === 1 ? one : many}`
 
 /** In the order the form offers them: the recommended one first. */
 export const PROVIDER_LABELS: Record<MailProviderKind, string> = {
@@ -58,14 +63,18 @@ export const DIRECT = 'direct'
 /** "Directly (MX to this server)", then each provider the workspace may use. */
 export function routeOptions(providers: MailProviderView[]) {
   return [
-    { value: DIRECT, label: 'Directly (MX to this server)' },
-    ...providers.map((provider) => ({ value: provider.id, label: `${provider.name} (${PROVIDER_LABELS[provider.kind]})` })),
+    { value: DIRECT, label: i18n.t('settings:mail.route.direct') },
+    ...providers.map((provider) => ({ value: provider.id, label: i18n.t('settings:mail.route.provider', { name: provider.name, kind: PROVIDER_LABELS[provider.kind] }) })),
   ]
 }
 
 export const KIND_LABELS: Record<MailDnsRecordKind, string> = {
-  verify: 'Verification',
-  mx: 'Mail server',
+  get verify() {
+    return i18n.t('settings:mail.recordKinds.verify')
+  },
+  get mx() {
+    return i18n.t('settings:mail.recordKinds.mx')
+  },
   dkim: 'DKIM',
   spf: 'SPF',
   dmarc: 'DMARC',
@@ -87,11 +96,11 @@ export interface DomainHealth {
 export function domainHealth(domain: Pick<MailDomain, 'status' | 'records'> & { dkim_rotating?: boolean }): DomainHealth {
   switch (domain.status) {
     case 'pending':
-      return { label: 'Pending', variant: 'outline', hint: 'Publish the verification record, then click Check now.' }
+      return { label: i18n.t('settings:mail.health.pending'), variant: 'outline', hint: i18n.t('settings:mail.health.pendingHint') }
     case 'suspended':
-      return { label: 'Suspended', variant: 'destructive', hint: 'The verification record is gone. Mail is accepted only during the grace period.' }
+      return { label: i18n.t('settings:mail.health.suspended'), variant: 'destructive', hint: i18n.t('settings:mail.health.suspendedHint') }
     case 'disabled':
-      return { label: 'Disabled', variant: 'outline', hint: 'Mail for this domain is refused.' }
+      return { label: i18n.t('settings:mail.health.disabled'), variant: 'outline', hint: i18n.t('settings:mail.health.disabledHint') }
     case 'verified': {
       // during a rotation the DKIM record shown is the new key's: the old one still signs
       const bad = domain.records.filter((record) => (record.status.status === 'missing' || record.status.status === 'wrong') && !(record.kind === 'dkim' && domain.dkim_rotating))
@@ -99,15 +108,15 @@ export function domainHealth(domain: Pick<MailDomain, 'status' | 'records'> & { 
       const required = names((kind) => REQUIRED.has(kind))
       const sending = names((kind) => SEND_REQUIRED.has(kind))
       const recommended = names((kind) => !REQUIRED.has(kind) && !SEND_REQUIRED.has(kind))
-      if (required.length > 0) return { label: 'Action needed', variant: 'destructive', hint: `Missing or wrong: ${required.join(', ')}. Mail cannot arrive without it.` }
+      if (required.length > 0) return { label: i18n.t('settings:mail.health.actionNeeded'), variant: 'destructive', hint: i18n.t('settings:mail.health.actionNeededHint', { records: required.join(', ') }) }
       if (sending.length > 0 || recommended.length > 0) {
         const parts = [
-          sending.length > 0 ? `Mail cannot be sent until ${sending.join(', ')} is in place.` : null,
-          recommended.length > 0 ? `Recommended records missing or wrong: ${recommended.join(', ')}.` : null,
+          sending.length > 0 ? i18n.t('settings:mail.health.sendingMissing', { records: sending.join(', ') }) : null,
+          recommended.length > 0 ? i18n.t('settings:mail.health.recommendedMissing', { records: recommended.join(', ') }) : null,
         ].filter(Boolean)
-        return { label: 'Incomplete', variant: 'outline', hint: `Verified. ${parts.join(' ')}` }
+        return { label: i18n.t('settings:mail.health.incomplete'), variant: 'outline', hint: i18n.t('settings:mail.health.incompleteHint', { parts: parts.join(' ') }) }
       }
-      return { label: 'Healthy', variant: 'secondary', hint: 'Verified, and all DNS records are in place.' }
+      return { label: i18n.t('settings:mail.health.healthy'), variant: 'secondary', hint: i18n.t('settings:mail.health.healthyHint') }
     }
   }
 }
@@ -121,14 +130,20 @@ export type SendRouteKind = (typeof SEND_ROUTE_KINDS)[number]
 export const isSendRouteKind = (kind: string): kind is SendRouteKind => (SEND_ROUTE_KINDS as readonly string[]).includes(kind)
 
 export const ROUTE_LABELS: Record<SendRouteKind, string> = {
-  direct: 'Directly from this server',
-  smtp: 'SMTP relay',
+  get direct() {
+    return i18n.t('settings:mail.sendRoute.kinds.direct')
+  },
+  get smtp() {
+    return i18n.t('settings:mail.sendRoute.kinds.smtp')
+  },
   postshiba: 'PostShiba',
   postmark: 'Postmark',
   resend: 'Resend',
   mailgun: 'Mailgun',
   ses: 'Amazon SES',
-  cloudflare: 'Cloudflare Email Sending (Beta)',
+  get cloudflare() {
+    return i18n.t('settings:mail.sendRoute.kinds.cloudflare')
+  },
 }
 
 /** A route kind's label; an unknown kind (a newer server) shows as it is. */
@@ -158,12 +173,17 @@ export interface FieldSpec {
 const secret = (name: string, label: string, help?: string, required = true): FieldSpec => ({ group: 'secrets', name, label, input: 'password', required, help })
 const setting = (name: string, label: string, extra: Partial<FieldSpec> = {}): FieldSpec => ({ group: 'settings', name, label, input: 'text', required: false, ...extra })
 
-const SPF_FIELD = setting('spf', 'SPF entry', {
-  placeholder: 'include:spf.example.com',
-  help: 'What the domain’s SPF record must allow for this route: an include, IP addresses (ip4:…), or a whole v=spf1 record.',
-})
-const LATER_SECRET = 'Add the webhook with the Events URL above, then paste its signing secret here. You can also leave it empty and paste it later with Edit: until then, Orbit does not track bounces and complaints.'
-const SMTP_PORT = setting('port', 'Port', { input: 'number', placeholder: '587', help: 'Empty: 465 with TLS, 587 with STARTTLS, 25 without TLS.' })
+type SettingsKey = ParseKeys<'settings'>
+type FieldKey = SettingsKey extends infer Key ? (Key extends `mail.sendRoute.fields.${infer Name}` ? Name : never) : never
+type StepKey = SettingsKey extends infer Key ? (Key extends `mail.sendRoute.steps.${infer Name}` ? Name : never) : never
+
+/** A field's words, read when the form is built so they follow the language. */
+const f = (key: FieldKey) => i18n.t(`settings:mail.sendRoute.fields.${key}`)
+/** The help of an events webhook secret, which starts with how to add it later. */
+const laterHelp = (key: 'postshibaWebhookHelp' | 'resendWebhookHelp') => i18n.t(`settings:mail.sendRoute.fields.${key}`, { later: f('laterSecret') })
+
+const spfField = () => setting('spf', f('spf'), { placeholder: 'include:spf.example.com', help: f('spfHelp') })
+const smtpPort = () => setting('port', f('port'), { input: 'number', placeholder: '587', help: f('portHelp') })
 
 /** The inputs each kind needs (the server's `RouteSecrets` and `RouteSettings`); `direct` needs none. */
 export function routeFields(kind: SendRouteKind): FieldSpec[] {
@@ -172,45 +192,45 @@ export function routeFields(kind: SendRouteKind): FieldSpec[] {
       return []
     case 'smtp':
       return [
-        setting('host', 'Host', { required: true, placeholder: 'smtp.example.com' }),
-        setting('security', 'Security', {
+        setting('host', f('host'), { required: true, placeholder: 'smtp.example.com' }),
+        setting('security', f('security'), {
           input: 'select',
           options: [
-            { value: 'starttls', label: 'STARTTLS (port 587)' },
-            { value: 'tls', label: 'TLS (port 465)' },
-            { value: 'none', label: 'None (private network only)' },
+            { value: 'starttls', label: f('securityStarttls') },
+            { value: 'tls', label: f('securityTls') },
+            { value: 'none', label: f('securityNone') },
           ],
           defaultValue: 'starttls',
-          help: 'Without TLS, only a route of the server admin to a private address is allowed.',
+          help: f('securityHelp'),
         }),
-        SMTP_PORT,
-        secret('username', 'User name', 'Leave both empty for a relay without login.', false),
-        secret('password', 'Password', undefined, false),
-        SPF_FIELD,
+        smtpPort(),
+        secret('username', f('username'), f('usernameHelp'), false),
+        secret('password', f('password'), undefined, false),
+        spfField(),
       ]
     case 'postshiba':
       return [
         // https://www.postshiba.com/docs/send-with-smtp: STARTTLS on 587 only
-        setting('host', 'SMTP host', { required: true, placeholder: 'smtp.postshiba.com', defaultValue: 'smtp.postshiba.com' }),
-        { ...SMTP_PORT, defaultValue: '587', help: 'PostShiba takes STARTTLS on port 587 only.' },
-        secret('smtp_username', 'SMTP user name'),
-        secret('smtp_password', 'SMTP password'),
-        secret('webhook_secret', 'Events webhook secret', `${LATER_SECRET} The signing secret of the events webhook you add for Orbit (not the inbox one).`, false),
-        SPF_FIELD,
+        setting('host', f('smtpHost'), { required: true, placeholder: 'smtp.postshiba.com', defaultValue: 'smtp.postshiba.com' }),
+        { ...smtpPort(), defaultValue: '587', help: f('postshibaPortHelp') },
+        secret('smtp_username', f('smtpUsername')),
+        secret('smtp_password', f('smtpPassword')),
+        secret('webhook_secret', f('eventsWebhookSecret'), laterHelp('postshibaWebhookHelp'), false),
+        spfField(),
       ]
     case 'postmark':
       return [
-        secret('server_token', 'Server API token', 'Postmark → Servers → your server → API Tokens.'),
-        setting('stream', 'Message stream', { placeholder: 'outbound', defaultValue: 'outbound', help: 'Empty: outbound, the default transactional stream.' }),
+        secret('server_token', f('serverToken'), f('serverTokenHelp')),
+        setting('stream', f('stream'), { placeholder: 'outbound', defaultValue: 'outbound', help: f('streamHelp') }),
       ]
     case 'resend':
       return [
-        secret('api_key', 'API key', 'Resend → API keys → Create. Sending access is enough; Full access also works.'),
-        secret('webhook_secret', 'Webhook signing secret', `${LATER_SECRET} Resend → Webhooks → add a webhook for email.delivered, email.bounced, email.complained and email.delivery_delayed with that URL. Its signing secret starts with whsec_.`, false),
+        secret('api_key', f('apiKey'), f('resendApiKeyHelp')),
+        secret('webhook_secret', f('webhookSigningSecret'), laterHelp('resendWebhookHelp'), false),
       ]
     case 'mailgun':
       return [
-        setting('region', 'Region', {
+        setting('region', f('region'), {
           input: 'select',
           options: [
             { value: 'us', label: 'US' },
@@ -219,25 +239,25 @@ export function routeFields(kind: SendRouteKind): FieldSpec[] {
           ],
           defaultValue: 'us',
         }),
-        secret('api_key', 'API key', 'A sending key of the domain, or an account API key.'),
-        secret('webhook_signing_key', 'HTTP webhook signing key', 'Mailgun → Settings → API Security → HTTP webhook signing key. One key for the whole account; it is not the API key.'),
-        setting('base_url', 'API base URL', { instanceOnly: true, placeholder: 'https://api.mailgun.net', help: 'Empty: the region’s URL. HTTPS only.' }),
+        secret('api_key', f('apiKey'), f('mailgunApiKeyHelp')),
+        secret('webhook_signing_key', f('webhookSigningKey'), f('webhookSigningKeyHelp')),
+        setting('base_url', f('baseUrl'), { instanceOnly: true, placeholder: 'https://api.mailgun.net', help: f('baseUrlHelp') }),
       ]
     case 'ses':
       return [
-        setting('region', 'AWS region', { required: true, placeholder: 'us-east-1' }),
-        secret('access_key_id', 'Access key ID', 'An access key of an IAM user whose policy allows ses:SendEmail and ses:SendRawEmail (AWS advises both).'),
-        secret('secret_access_key', 'Secret access key'),
-        setting('topic_arn', 'SNS topic ARN', {
+        setting('region', f('awsRegion'), { required: true, placeholder: 'us-east-1' }),
+        secret('access_key_id', f('accessKeyId'), f('accessKeyIdHelp')),
+        secret('secret_access_key', f('secretAccessKey')),
+        setting('topic_arn', f('topicArn'), {
           placeholder: 'arn:aws:sns:…',
-          help: 'The topic your configuration set publishes bounces, complaints and deliveries to. Without it, Orbit refuses SES events.',
+          help: f('topicArnHelp'),
         }),
       ]
     case 'cloudflare':
       return [
-        setting('account_id', 'Account ID', { required: true, help: 'The 32-character ID in the Cloudflare dashboard URL.' }),
-        secret('api_token', 'API token', 'My Profile → API Tokens → Create token, with the account permission Email Sending: Edit.'),
-        SPF_FIELD,
+        setting('account_id', f('accountId'), { required: true, help: f('accountIdHelp') }),
+        secret('api_token', f('apiToken'), f('apiTokenHelp')),
+        spfField(),
       ]
   }
 }
@@ -266,8 +286,8 @@ export function routeFormFields(kind: SendRouteKind, scope: 'instance' | 'worksp
       if (field.name === 'security' && scope === 'workspace') return { ...field, options: field.options?.filter((option) => option.value !== 'none') }
       if (field.name === 'region' && fromProvider) {
         return field.options
-          ? { ...field, required: false, options: [{ value: PROVIDER_SETTING, label: 'The provider’s region' }, ...field.options], defaultValue: PROVIDER_SETTING }
-          : { ...field, required: false, placeholder: 'The provider’s region' }
+          ? { ...field, required: false, options: [{ value: PROVIDER_SETTING, label: i18n.t('settings:mail.sendRoute.providerRegion') }, ...field.options], defaultValue: PROVIDER_SETTING }
+          : { ...field, required: false, placeholder: i18n.t('settings:mail.sendRoute.providerRegion') }
       }
       return field
     })
@@ -369,9 +389,15 @@ export function generatedSecrets(kind: SendRouteKind): string[] {
 }
 
 export const SECRET_LABELS: Record<string, string> = {
-  webhook_user: 'Webhook user name',
-  webhook_password: 'Webhook password',
-  event_secret: 'Event secret',
+  get webhook_user() {
+    return i18n.t('settings:mail.sendRoute.generated.webhook_user')
+  },
+  get webhook_password() {
+    return i18n.t('settings:mail.sendRoute.generated.webhook_password')
+  },
+  get event_secret() {
+    return i18n.t('settings:mail.sendRoute.generated.event_secret')
+  },
 }
 
 /** The size limit of a sent message (bytes, encoded) when the route sets none (spec §5.9). */
@@ -404,7 +430,7 @@ const KNOWN_SPF: Partial<Record<SendRouteKind, string>> = {
  * provider's include, else the entry the admin set on the route; `null` while a relay has none.
  */
 export function spfHint(kind: SendRouteKind, settings: Pick<RouteSettings, 'spf'> | null | undefined, hostname?: string | null): string | null {
-  if (kind === 'direct') return `a:${hostname?.trim() || '<mail hostname>'}`
+  if (kind === 'direct') return `a:${hostname?.trim() || i18n.t('settings:mail.sendRoute.mailHostname')}`
   const known = KNOWN_SPF[kind]
   if (known) return known
   return settings?.spf?.trim() || null
@@ -413,10 +439,23 @@ export function spfHint(kind: SendRouteKind, settings: Pick<RouteSettings, 'spf'
 /** "10 MB", "26.2 MB". */
 export function megabytes(bytes: number): string {
   const value = bytes / 1_000_000
-  return `${Number.isInteger(value) ? value : value.toFixed(1)} MB`
+  return i18n.t('settings:mail.sendRoute.megabytes', { value: Number.isInteger(value) ? value : value.toFixed(1) })
 }
 
-export const TIER_LABELS: Record<SendTier, string> = { new: 'New', standard: 'Standard', custom: 'Custom', unlimited: 'Unlimited' }
+export const TIER_LABELS: Record<SendTier, string> = {
+  get new() {
+    return i18n.t('settings:mail.sendRoute.tiers.new')
+  },
+  get standard() {
+    return i18n.t('settings:mail.sendRoute.tiers.standard')
+  },
+  get custom() {
+    return i18n.t('settings:mail.sendRoute.tiers.custom')
+  },
+  get unlimited() {
+    return i18n.t('settings:mail.sendRoute.tiers.unlimited')
+  },
+}
 
 /** The choices of the undo send delay, in seconds. */
 export const UNDO_SECONDS = [0, 5, 10, 20, 30] as const
@@ -426,85 +465,32 @@ export const UNDO_SECONDS = [0, 5, 10, 20, 30] as const
  * a Cloudflare route made from a receiving provider, whose Email Worker already has the queue handler and the secret.
  */
 export function routeSetupSteps(kind: SendRouteKind, eventSecretFromProvider = false): string[] {
+  const steps = (...keys: StepKey[]) => keys.map((key) => i18n.t(`settings:mail.sendRoute.steps.${key}`))
   switch (kind) {
     case 'direct':
-      return [
-        'Publish the SPF record on each domain’s records page (Settings → Mail → Domains).',
-        'Ask your hosting provider to set the PTR record of this server’s sending address to the mail hostname.',
-        'Bounces come back by mail to this server.',
-      ]
+      return steps('direct.spf', 'direct.ptr', 'direct.bounces')
     case 'smtp':
-      return [
-        'Enter the relay’s SPF entry on the route, so each domain’s SPF record allows it.',
-        'Bounces come back by mail, so the domains must receive their mail through Orbit.',
-      ]
+      return steps('smtp.spf', 'smtp.bounces')
     case 'postshiba':
-      return [
-        'In PostShiba → Webhooks, add an endpoint with the URL above, for the event types delivered, deferred, bounce, dropped and spamreport.',
-        'Edit the route and paste its signing secret (it is not the inbox webhook’s secret).',
-        'Publish the records PostShiba shows for each domain: the return path CNAME (rp.<domain>) and its DKIM.',
-      ]
+      return steps('postshiba.webhook', 'postshiba.secret', 'postshiba.records')
     case 'postmark':
-      return [
-        'In Postmark, open the server’s message stream → Webhooks, and add a webhook with the URL above (it holds the user name and password).',
-        'Select Bounce, Spam complaint and Delivery.',
-        'Publish the DKIM and Return-Path records Postmark shows for each domain.',
-      ]
+      return steps('postmark.webhook', 'postmark.events', 'postmark.records')
     case 'resend':
-      return [
-        'In Resend → Webhooks, add an endpoint with the URL above, for email.bounced, email.complained and email.delivered.',
-        'Edit the route and paste its signing secret (whsec_…).',
-        'Verify each domain at Resend: publish its DKIM and send.<domain> records.',
-      ]
+      return steps('resend.webhook', 'resend.secret', 'resend.records')
     case 'mailgun':
-      return [
-        'In Mailgun → Sending → Webhooks, add the URL above for Permanent failure, Temporary failure, Spam complaints and Delivered.',
-        'Verify each domain at Mailgun: publish the DKIM records it shows.',
-      ]
+      return steps('mailgun.webhook', 'mailgun.records')
     case 'ses':
-      return [
-        'Verify each domain as an identity in the route’s region (Easy DKIM).',
-        'Make a configuration set with open and click tracking off that publishes Bounce, Complaint and Delivery to an SNS topic, and make it the identities’ default.',
-        'Subscribe the URL above (HTTPS) to the topic; Orbit confirms the subscription.',
-        'Put the topic’s ARN on the route.',
-      ]
+      return steps('ses.identity', 'ses.configurationSet', 'ses.subscribe', 'ses.topic')
     case 'cloudflare':
-      if (eventSecretFromProvider) {
-        return [
-          'Onboard each domain in Cloudflare Email Sending and publish its records (cf-bounce.<domain> and DKIM).',
-          'Make a queue, and an event subscription that sends the domains’ sending events to it.',
-          'Your Email Worker already has the queue handler, and signs events with its ORBIT_SIGNING_SECRET: bind the queue to it as a consumer. No new secret is needed.',
-          'In the Worker’s settings, add the variable ORBIT_EVENTS_URL with the URL above.',
-        ]
-      }
-      return [
-        'Onboard each domain in Cloudflare Email Sending and publish its records (cf-bounce.<domain> and DKIM).',
-        'Make a queue, and an event subscription that sends the domains’ sending events to it.',
-        'Deploy a Worker with the queue handler below, bound to the queue. Set the variable ORBIT_EVENTS_URL to the URL above and the secret ORBIT_EVENT_SECRET to the event secret.',
-      ]
+      if (eventSecretFromProvider) return steps('cloudflare.onboard', 'cloudflare.queue', 'cloudflare.bindQueue', 'cloudflare.eventsUrl')
+      return steps('cloudflare.onboard', 'cloudflare.queue', 'cloudflare.deployWorker')
   }
 }
 
 /** The records the route's provider needs on `domain`, next to Orbit's DKIM and DMARC; `null`: none. */
 export function routeRecordsNote(kind: SendRouteKind, domain: string): string | null {
-  switch (kind) {
-    case 'direct':
-      return null
-    case 'smtp':
-      return 'Also publish the records your relay asks for, if any.'
-    case 'postshiba':
-      return `Also publish the return path CNAME (rp.${domain}) and the DKIM record PostShiba shows for ${domain}.`
-    case 'postmark':
-      return `Also publish the DKIM record and the Return-Path CNAME (pm-bounces.${domain}) Postmark shows for ${domain}.`
-    case 'resend':
-      return `Also publish the DKIM record and the send.${domain} records Resend shows.`
-    case 'mailgun':
-      return `Also publish the DKIM records Mailgun shows for ${domain}.`
-    case 'ses':
-      return `Also publish the Easy DKIM records SES shows for ${domain}, and its MAIL FROM records if you set a custom MAIL FROM domain.`
-    case 'cloudflare':
-      return `Also publish the cf-bounce.${domain} records and the DKIM record Cloudflare shows.`
-  }
+  if (kind === 'direct') return null
+  return i18n.t(`settings:mail.sendRoute.recordsNote.${kind}`, { domain })
 }
 
 /**
@@ -559,12 +545,12 @@ export function localInputValue(iso: string | null | undefined, timeZone: string
 
 /** The limits of a tier as rows: what a member and the workspace may send. */
 export function limitRows(limits: Limits | null): { label: string; value: string }[] {
-  if (!limits) return [{ label: 'Limits', value: 'None' }]
-  const number = (value: number) => value.toLocaleString('en-US')
+  if (!limits) return [{ label: i18n.t('settings:mail.sendRoute.limits.title'), value: i18n.t('settings:mail.sendRoute.limits.none') }]
+  const number = (value: number) => value.toLocaleString(i18n.language)
   return [
-    { label: 'Each member', value: `${number(limits.per_user_hour)} an hour, ${number(limits.per_user_day)} a day` },
-    { label: 'The workspace', value: `${number(limits.per_ws_hour)} an hour, ${number(limits.per_ws_day)} a day` },
-    { label: 'Recipients of one message', value: number(limits.max_recipients) },
+    { label: i18n.t('settings:mail.sendRoute.limits.member'), value: i18n.t('settings:mail.sendRoute.limits.rate', { hour: number(limits.per_user_hour), day: number(limits.per_user_day) }) },
+    { label: i18n.t('settings:mail.sendRoute.limits.workspace'), value: i18n.t('settings:mail.sendRoute.limits.rate', { hour: number(limits.per_ws_hour), day: number(limits.per_ws_day) }) },
+    { label: i18n.t('settings:mail.sendRoute.limits.recipients'), value: number(limits.max_recipients) },
   ]
 }
 

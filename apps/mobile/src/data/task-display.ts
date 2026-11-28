@@ -5,6 +5,7 @@
 import type { TaskField, TaskFieldOption, WorkspaceRecord } from '@orbit/api/generated/types.gen'
 import { hidesTaskKey } from '@orbit/api/taskProperties'
 import { fieldValueText, selectedOptions, storesValues } from '@orbit/api/taskFields'
+import i18n from 'i18next'
 
 import type { IconName } from '../ui/Icon'
 import { shortDate } from './format'
@@ -44,7 +45,7 @@ export function urlHost(value: string): string {
 export function fieldChip(field: TaskField, value: unknown): FieldChip | null {
   const text = fieldValueText(field, value)
   if (!text) return null
-  const label = `${field.name}: ${text}`
+  const label = i18n.t('tasks:fields.properties.current', { name: field.name, value: text })
   if (field.kind === 'select' || field.kind === 'multi_select') {
     const chosen = selectedOptions(field, value)
     return { fieldId: field.id, label, kind: 'options', options: chosen.slice(0, MAX_OPTION_CHIPS), more: Math.max(0, chosen.length - MAX_OPTION_CHIPS) }
@@ -93,16 +94,7 @@ export function toggleCustomField(display: DisplayOptions, fieldId: string, fiel
 
 type BuiltInOrder = Exclude<DisplayOptions['order_by'], 'custom_field'>
 
-const ORDER_LABEL: Record<BuiltInOrder, string> = {
-  manual: 'Manual',
-  priority: 'Priority',
-  created: 'Created',
-  updated: 'Updated',
-  title: 'Title',
-  due_date: 'Due date',
-  estimate: 'Estimate',
-}
-const BUILT_IN_ORDERS = Object.keys(ORDER_LABEL) as BuiltInOrder[]
+const BUILT_IN_ORDERS: readonly BuiltInOrder[] = ['manual', 'priority', 'created', 'updated', 'title', 'due_date', 'estimate']
 
 const FIELD_PREFIX = 'field:'
 
@@ -116,8 +108,12 @@ export function orderKey(display: Pick<DisplayOptions, 'order_by' | 'order_field
  * stores values; an ordering by a field not listed shows as "Unknown field".
  */
 export function orderOptions(fields: readonly TaskField[], current: string, workspace?: Pick<WorkspaceRecord, 'hidden_task_properties'>): { key: string; label: string }[] {
-  const items = [...BUILT_IN_ORDERS.filter((order) => !hidesTaskKey(workspace, order)).map((order) => ({ key: order as string, label: ORDER_LABEL[order] })), ...fields.filter((field) => storesValues(field.kind)).map((field) => ({ key: `${FIELD_PREFIX}${field.id}`, label: field.name }))]
-  if (!items.some((item) => item.key === current)) items.push({ key: current, label: 'Unknown field' })
+  const items = [
+    ...BUILT_IN_ORDERS.filter((order) => !hidesTaskKey(workspace, order)).map((order) => ({ key: order as string, label: i18n.t(`views:display.orders.${order}`) })),
+    ...fields.filter((field) => storesValues(field.kind)).map((field) => ({ key: `${FIELD_PREFIX}${field.id}`, label: field.name })),
+  ]
+  if (!items.some((item) => item.key === current)) items.push({ key: current, label: i18n.t('views:filter.custom.unknownField') })
+
   return items
 }
 

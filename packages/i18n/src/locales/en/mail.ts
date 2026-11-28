@@ -522,4 +522,37 @@ export default {
       reload: 'Reload',
     },
   },
+  // the phone app's own wording, where it differs from the web
+  mobile: {
+    empty: {
+      starred: 'Star a conversation to find it here.',
+      archive: 'Archived conversations show up here.',
+      label: 'Add a label to a conversation to find it here.',
+    },
+    clearSearch: 'Clear the search',
+    // read by screen readers on a row of the list
+    longPressHint: 'Long press for actions',
+    dmarcConfirmed: 'DMARC confirmed that the message comes from {{domain}}',
+    // the phone cannot download the original: the web can
+    plainText: {
+      limit: 'This message is too large or too complex to show in full. Open it in Orbit on the web to download the original.',
+      unreadable: 'This message could not be read in full. Open it in Orbit on the web to download the original.',
+    },
+    openFailed: 'Could not open “{{name}}”',
+    compose: {
+      changedElsewhere: 'This draft changed on another device. It shows that version now.',
+      saveFailed: 'The draft could not be saved. Check your connection.',
+      // the button that shows the Cc and Bcc lines
+      showCopies: 'Cc Bcc',
+      bodyPlaceholder: 'Write your message',
+      bodyLabel: 'Message',
+      // {{files}}: the names of the forwarded files
+      filesGoWith: 'Its files go with it: {{files}}.',
+      sendFrom: 'Send from',
+      removeInvalid: 'Remove {{address}}, not a valid address',
+      // {{reason}}: "the address does not take mail"
+      suppressedOne: '{{address}}: {{reason}}. Orbit will skip it.',
+      bouncedBefore: 'it bounced before',
+    },
+  },
 } as const

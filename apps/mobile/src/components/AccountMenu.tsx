@@ -1,11 +1,12 @@
 import type { Href } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { type ReactNode, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../data/legal'
-import { hasCustomStatus, PRESENCE_OPTIONS, withoutCustomStatus, withPresence } from '../data/status'
+import { hasCustomStatus, presenceOptions, withoutCustomStatus, withPresence } from '../data/status'
 import { useOwnStatus, useSetStatus } from '../hooks/account'
 import { useOrbit } from '../orbit-context'
 import { errorMessage } from '../session-context'
@@ -33,6 +34,7 @@ export function AccountMenu({
   onNavigate: (href: Href) => void
   surface?: PickerSurface
 }) {
+  const { t } = useTranslation(['shell', 'settings'])
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { user, signOut } = useOrbit()
@@ -78,8 +80,8 @@ export function AccountMenu({
               )}
             </View>
             <Separator />
-            <View accessibilityRole="radiogroup" accessibilityLabel="Status">
-              {PRESENCE_OPTIONS.map((option) => (
+            <View accessibilityRole="radiogroup" accessibilityLabel={t('status.label')}>
+              {presenceOptions().map((option) => (
                 <Row
                   key={option.value}
                   label={option.label}
@@ -93,19 +95,19 @@ export function AccountMenu({
               ))}
             </View>
             <Separator />
-            <Row icon={custom ? 'edit' : 'smile'} label={custom ? 'Edit custom status' : 'Set custom status…'} onPress={run(() => setEditing(true))} />
-            {custom ? <Row icon="x" label="Clear custom status" onPress={run(() => setStatus.mutate(withoutCustomStatus(status)))} /> : null}
+            <Row icon={custom ? 'edit' : 'smile'} label={custom ? t('status.editCustom') : t('status.setCustom')} onPress={run(() => setEditing(true))} />
+            {custom ? <Row icon="x" label={t('status.clearCustom')} onPress={run(() => setStatus.mutate(withoutCustomStatus(status)))} /> : null}
             <Separator />
-            <Row icon="user" label="Account settings" onPress={run(() => onNavigate('/settings/profile'))} />
-            <Row icon="brush" label="Appearance" onPress={run(() => onNavigate('/settings/appearance'))} />
-            <Row icon="bell" label="Notifications" onPress={run(() => onNavigate('/settings/notifications'))} />
+            <Row icon="user" label={t('userMenu.accountSettings')} onPress={run(() => onNavigate('/settings/profile'))} />
+            <Row icon="brush" label={t('userMenu.appearance')} onPress={run(() => onNavigate('/settings/appearance'))} />
+            <Row icon="bell" label={t('settings:nav.items.notifications')} onPress={run(() => onNavigate('/settings/notifications'))} />
             <Separator />
-            <Row icon="shield" label="Privacy policy" onPress={run(() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => undefined))} />
-            <Row icon="docs" label="Terms of service" onPress={run(() => void WebBrowser.openBrowserAsync(TERMS_OF_SERVICE_URL).catch(() => undefined))} />
+            <Row icon="shield" label={t('mobile.legal.privacyPolicy')} onPress={run(() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => undefined))} />
+            <Row icon="docs" label={t('mobile.legal.termsOfService')} onPress={run(() => void WebBrowser.openBrowserAsync(TERMS_OF_SERVICE_URL).catch(() => undefined))} />
             <Separator />
             <Row
               icon="logout"
-              label={signingOut ? 'Logging out…' : 'Log out'}
+              label={signingOut ? t('userMenu.loggingOut') : t('userMenu.logOut')}
               destructive
               disabled={signingOut}
               onPress={() => {
@@ -119,7 +121,7 @@ export function AccountMenu({
             />
             {signOutError ? (
               <Text accessibilityRole="alert" className="px-3 py-1.5 text-[13px] leading-[18px] text-destructive">
-                {`Could not log out. ${signOutError}`}
+                {t('mobile.accountMenu.logOutFailed', { error: signOutError })}
               </Text>
             ) : null}
           </ScrollView>
@@ -153,11 +155,12 @@ function Row({
   disabled?: boolean
   onPress: () => void
 }) {
+  const { t } = useTranslation('shell')
   const { colors } = useTheme()
   return (
     <Pressable
       accessibilityRole={selected === undefined ? 'button' : 'radio'}
-      accessibilityLabel={description ? `${label}. ${description}` : label}
+      accessibilityLabel={description ? t('mobile.accountMenu.optionWithHint', { label, hint: description }) : label}
       accessibilityState={{ disabled, ...(selected === undefined ? {} : { checked: selected }) }}
       disabled={disabled}
       onPress={onPress}

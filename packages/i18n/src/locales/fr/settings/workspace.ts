@@ -5,6 +5,7 @@ export default {
   retry: 'Réessayer',
   cancel: 'Annuler',
   nav: {
+    adminOnly: 'Seuls les administrateurs de l’instance de ce serveur Orbit voient l’espace Administration.',
     /** Phone: the link from a settings page back to its area's menu. */
     backTo: 'Retour à {{title}}',
     areas: {
@@ -80,6 +81,7 @@ export default {
     version: 'Orbit v{{version}}',
   },
   leave: {
+    failedShort: 'Vous n’avez pas pu quitter l’espace de travail.',
     title: 'Quitter l’espace de travail',
     ownerCloud: 'Le propriétaire ne peut pas partir. Le transfert de propriété n’est pas encore disponible sur Orbit Cloud. Pour retirer l’espace de travail, supprimez-le dans <dangerZone>Zone de danger</dangerZone>.',
     ownerTransfer: 'Pour partir, transférez d’abord la propriété à un autre membre dans <members>Membres</members>, ou supprimez l’espace de travail dans <dangerZone>Zone de danger</dangerZone>.',
@@ -90,6 +92,7 @@ export default {
     failed: 'Vous n’avez pas pu quitter l’espace de travail. Actualisez la page et réessayez.',
   },
   dangerZone: {
+    failedShort: 'Échec de la suppression de l’espace de travail. Réessayez.',
     title: 'Zone de danger',
     ownerOnly: 'Seul le propriétaire de l’espace de travail peut le supprimer.',
     description: 'Supprimez cet espace de travail et retirez l’accès à tous ses membres.',
@@ -131,6 +134,9 @@ export default {
     },
   },
   agentic: {
+    apiTokenWeb: 'Un client qui ne peut pas se connecter avec OAuth peut envoyer à la place un jeton d’API aux autorisations choisies. Un administrateur de l’espace de travail le crée dans l’application web, dans Paramètres → Jetons d’API.',
+    connectionsLoadFailed: 'Impossible de charger les connexions.',
+    disconnectFailed: 'Impossible de déconnecter l’application.',
     serverTitle: 'Serveur MCP',
     serverDescription: 'Les clients IA comme Claude, Codex et Grok peuvent utiliser les tâches, Docs, le Chat et Mail à cette adresse. Connectez-vous avec votre compte Orbit et sélectionnez l’espace de travail, les projets et les autorisations.',
     connectTitle: 'Connecter un client',
@@ -159,6 +165,7 @@ export default {
     recreateHint: 'Vous pouvez aussi recréer l’application. Il faudra alors la réinstaller et reconnecter chaque projet à son dépôt.',
     recreate: 'Recréer l’application GitHub',
     upgrade: {
+      callbackPlain: 'Ajoutez cette URL de rappel : {{url}}',
       openSettings: 'Sur GitHub, ouvrez les paramètres de l’application.',
       callback: 'Ajoutez cette URL de rappel : <code>{{url}}</code>',
       permissions: 'Dans Permissions, définissez {{permissions}}.',
@@ -177,6 +184,8 @@ export default {
     afterInstall: 'Après l’installation, ouvrez les paramètres d’un projet pour choisir un dépôt et une étiquette d’issue.',
   },
   export: {
+    downloadFailed: 'Impossible de télécharger l’export',
+    downloadFailedStatus: 'Échec du téléchargement ({{status}})',
     title: 'Exporter l’espace de travail',
     ownersOnly: 'Seuls les propriétaires et administrateurs de l’espace de travail peuvent exporter l’espace de travail.',
     description: 'Téléchargez tout le contenu de cet espace de travail dans un seul fichier ZIP : les tâches avec leurs commentaires, les pages en Markdown, le Chat et tous les fichiers joints. Il comprend vos pages privées ainsi que les salons privés et messages privés dont vous faites partie : vous seul voyez et téléchargez vos exports. Chaque téléchargement est conservé 7 jours.',
@@ -194,6 +203,7 @@ export default {
     download: 'Télécharger',
   },
   billing: {
+    readOnlyShort: 'Cet espace de travail est en lecture seule.',
     statuses: {
       active: 'Actif',
       trialing: 'Période d’essai',

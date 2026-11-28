@@ -8,6 +8,7 @@ import type { TaskCycle, TaskField, TaskFieldKind, TaskMilestone, TaskQueryBody,
 import { hidesTaskKey } from '@orbit/api/taskProperties'
 import { ApiProblem } from '@orbit/api/problem'
 import { storesValues } from '@orbit/api/taskFields'
+import i18n from 'i18next'
 
 import type { IconName } from '../ui/Icon'
 import type { LabelRecord, OrbitClient, ProjectRecord, StatusRecord, TaskRecord } from './orbit'
@@ -84,14 +85,15 @@ export const DEFAULT_DISPLAY: DisplayOptions = {
 
 export const emptyFilter = (): FilterGroup => ({ op: 'and', children: [] })
 
-/** The preset pages' titles, which are also their chips' text. */
-export const PRESET_LABEL: Record<TaskPreset, string> = {
-  mine: 'My tasks',
-  overdue: 'Overdue',
-  due_soon: 'Due soon',
-  current_week: 'This week',
-  my_week: 'My week',
+/** A record whose values are getters: each text is read in the current language when it is used (the language can change). */
+function translatedRecord<K extends string>(keys: readonly K[], text: (key: K) => string): Record<K, string> {
+  const record = {} as Record<K, string>
+  for (const key of keys) Object.defineProperty(record, key, { get: () => text(key), enumerable: true })
+  return record
 }
+
+/** The preset pages' titles, which are also their chips' text. */
+export const PRESET_LABEL: Record<TaskPreset, string> = translatedRecord(['mine', 'overdue', 'due_soon', 'current_week', 'my_week'], (preset) => i18n.t(`views:filter.presets.${preset}`))
 
 const notDone = (): Condition => ({ field: 'status_category', operator: 'is_not', value: ['completed', 'cancelled', 'duplicate'] })
 const assignedToMe = (): Condition => ({ field: 'assignee', operator: 'is', value: ['me'] })
@@ -171,32 +173,60 @@ type FieldKind = 'list' | 'date' | 'text' | 'task' | 'presence' | 'check'
 
 export type FieldMeta = { label: string; plural: string; icon: IconName; kind: FieldKind; operators: FilterOperator[]; defaultOperator: FilterOperator }
 
+type BuiltInField = Exclude<FilterField, 'custom_field'>
+
+/** A built-in field's meta; its `label` and `plural` are read in the current language at use. */
+const builtIn = (field: BuiltInField, meta: Omit<FieldMeta, 'label' | 'plural'>): FieldMeta => ({
+  get label() {
+    return i18n.t(`views:filter.fields.${field}`)
+  },
+  get plural() {
+    return i18n.t(`views:filter.pluralNames.${field}`)
+  },
+  ...meta,
+})
+
 export const FIELD_META: Record<FilterField, FieldMeta> = {
-  status: { label: 'Status', plural: 'statuses', icon: 'circle', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' },
-  status_category: { label: 'Status type', plural: 'status types', icon: 'category', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' },
-  assignee: { label: 'Assignee', plural: 'assignees', icon: 'user', kind: 'list', operators: ['is', 'is_not', 'is_empty', 'is_not_empty'], defaultOperator: 'is' },
-  creator: { label: 'Creator', plural: 'creators', icon: 'userEdit', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' },
-  label: { label: 'Label', plural: 'labels', icon: 'tag', kind: 'list', operators: ['includes_any', 'includes_all', 'excludes', 'is_empty', 'is_not_empty'], defaultOperator: 'includes_any' },
-  priority: { label: 'Priority', plural: 'priorities', icon: 'flag', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' },
-  project: { label: 'Project', plural: 'projects', icon: 'folder', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' },
-  parent: { label: 'Parent', plural: 'tasks', icon: 'subIssue', kind: 'task', operators: ['is', 'is_not'], defaultOperator: 'is' },
-  sub_issues: { label: 'Sub-issues', plural: 'options', icon: 'subIssue', kind: 'list', operators: ['is'], defaultOperator: 'is' },
-  milestone: { label: 'Milestone', plural: 'milestones', icon: 'target', kind: 'list', operators: ['is', 'is_not', 'is_empty', 'is_not_empty'], defaultOperator: 'is' },
-  cycle: { label: 'Cycle', plural: 'cycles', icon: 'refresh', kind: 'list', operators: ['is', 'is_not', 'is_empty', 'is_not_empty'], defaultOperator: 'is' },
+  status: builtIn('status', { icon: 'circle', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' }),
+  status_category: builtIn('status_category', { icon: 'category', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' }),
+  assignee: builtIn('assignee', { icon: 'user', kind: 'list', operators: ['is', 'is_not', 'is_empty', 'is_not_empty'], defaultOperator: 'is' }),
+  creator: builtIn('creator', { icon: 'userEdit', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' }),
+  label: builtIn('label', { icon: 'tag', kind: 'list', operators: ['includes_any', 'includes_all', 'excludes', 'is_empty', 'is_not_empty'], defaultOperator: 'includes_any' }),
+  priority: builtIn('priority', { icon: 'flag', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' }),
+  project: builtIn('project', { icon: 'folder', kind: 'list', operators: ['is', 'is_not'], defaultOperator: 'is' }),
+  parent: builtIn('parent', { icon: 'subIssue', kind: 'task', operators: ['is', 'is_not'], defaultOperator: 'is' }),
+  sub_issues: builtIn('sub_issues', { icon: 'subIssue', kind: 'list', operators: ['is'], defaultOperator: 'is' }),
+  milestone: builtIn('milestone', { icon: 'target', kind: 'list', operators: ['is', 'is_not', 'is_empty', 'is_not_empty'], defaultOperator: 'is' }),
+  cycle: builtIn('cycle', { icon: 'refresh', kind: 'list', operators: ['is', 'is_not', 'is_empty', 'is_not_empty'], defaultOperator: 'is' }),
   // the server filters estimates only by presence
-  estimate: { label: 'Estimate', plural: 'estimates', icon: 'chart', kind: 'presence', operators: ['is_not_empty', 'is_empty'], defaultOperator: 'is_not_empty' },
-  due_date: { label: 'Due date', plural: 'dates', icon: 'calendar', kind: 'date', operators: ['before', 'after', 'between', 'is_empty', 'is_not_empty'], defaultOperator: 'before' },
-  created_at: { label: 'Created', plural: 'dates', icon: 'calendarTick', kind: 'date', operators: ['before', 'after'], defaultOperator: 'after' },
-  updated_at: { label: 'Updated', plural: 'dates', icon: 'clock', kind: 'date', operators: ['before', 'after'], defaultOperator: 'after' },
-  text: { label: 'Text', plural: 'text', icon: 'text', kind: 'text', operators: ['contains'], defaultOperator: 'contains' },
+  estimate: builtIn('estimate', { icon: 'chart', kind: 'presence', operators: ['is_not_empty', 'is_empty'], defaultOperator: 'is_not_empty' }),
+  due_date: builtIn('due_date', { icon: 'calendar', kind: 'date', operators: ['before', 'after', 'between', 'is_empty', 'is_not_empty'], defaultOperator: 'before' }),
+  created_at: builtIn('created_at', { icon: 'calendarTick', kind: 'date', operators: ['before', 'after'], defaultOperator: 'after' }),
+  updated_at: builtIn('updated_at', { icon: 'clock', kind: 'date', operators: ['before', 'after'], defaultOperator: 'after' }),
+  text: builtIn('text', { icon: 'text', kind: 'text', operators: ['contains'], defaultOperator: 'contains' }),
   // a custom field the page has not loaded (or one deleted since): its chip shows and can be removed
-  custom_field: { label: 'Field', plural: 'values', icon: 'text', kind: 'text', operators: [], defaultOperator: 'is_not_empty' },
+  custom_field: {
+    get label() {
+      return i18n.t('views:filter.custom.field')
+    },
+    get plural() {
+      return i18n.t('views:filter.custom.values')
+    },
+    icon: 'text',
+    kind: 'text',
+    operators: [],
+    defaultOperator: 'is_not_empty',
+  },
 }
 
 const PRESENCE: FilterOperator[] = ['is_not_empty', 'is_empty']
 
+/** What a custom field's values are called in a sentence ("3 options"). */
+type CustomPlural = 'values' | 'dates' | 'options'
+const customPlural = (plural: CustomPlural) => (plural === 'dates' ? i18n.t('views:filter.pluralNames.due_date') : i18n.t(`views:filter.custom.${plural}`))
+
 /** A custom field's meta by kind (issue #87); `operators` are the ones the app can set. */
-const CUSTOM_META: Record<TaskFieldKind, Omit<FieldMeta, 'label'>> = {
+const CUSTOM_META: Record<TaskFieldKind, Omit<FieldMeta, 'label' | 'plural'> & { plural: CustomPlural }> = {
   text: { plural: 'values', icon: 'text', kind: 'presence', operators: PRESENCE, defaultOperator: 'is_not_empty' },
   url: { plural: 'values', icon: 'link', kind: 'presence', operators: PRESENCE, defaultOperator: 'is_not_empty' },
   number: { plural: 'values', icon: 'hashtag', kind: 'presence', operators: PRESENCE, defaultOperator: 'is_not_empty' },
@@ -220,7 +250,9 @@ export const customFieldOf = (target: FilterTarget, options: Pick<FilterOptions,
 
 export function conditionMeta(target: FilterTarget, options: Pick<FilterOptions, 'customFields'>): FieldMeta {
   const custom = customFieldOf(target, options)
-  return custom ? { label: custom.name, ...CUSTOM_META[custom.kind] } : FIELD_META[target.field]
+  if (!custom) return FIELD_META[target.field]
+  const { plural, ...meta } = CUSTOM_META[custom.kind]
+  return { label: custom.name, plural: customPlural(plural), ...meta }
 }
 
 /**
@@ -247,19 +279,29 @@ export const parseTargetKey = (key: string): FilterTarget => (key.startsWith('cu
 export function presenceChoices(target: FilterTarget): readonly { operator: FilterOperator; label: string }[] {
   return target.field === 'estimate'
     ? [
-        { operator: 'is_not_empty', label: 'Has an estimate' },
-        { operator: 'is_empty', label: 'No estimate' },
+        { operator: 'is_not_empty', label: i18n.t('views:filter.presence.hasEstimate') },
+        { operator: 'is_empty', label: i18n.t('tasks:estimate.none') },
       ]
     : [
-        { operator: 'is_not_empty', label: 'Has a value' },
-        { operator: 'is_empty', label: 'No value' },
+        { operator: 'is_not_empty', label: i18n.t('views:filter.presence.hasValue') },
+        { operator: 'is_empty', label: i18n.t('views:filter.presence.noValue') },
       ]
 }
 
 /** A checkbox field's two values. */
 export const CHECK_CHOICES: readonly { value: boolean; label: string }[] = [
-  { value: true, label: 'Checked' },
-  { value: false, label: 'Not checked' },
+  {
+    value: true,
+    get label() {
+      return i18n.t('views:filter.checked')
+    },
+  },
+  {
+    value: false,
+    get label() {
+      return i18n.t('views:filter.notChecked')
+    },
+  },
 ]
 
 /** User conditions per tree: the server allows 50 on the effective tree, and a scope adds up to 4. */
@@ -270,28 +312,28 @@ export const operatorNeedsValue = (operator: FilterOperator) => operator !== 'is
 export function operatorLabel(operator: FilterOperator, count: number): string {
   switch (operator) {
     case 'is':
-      return count > 1 ? 'is any of' : 'is'
+      return count > 1 ? i18n.t('views:filter.operators.isAnyOf') : i18n.t('views:filter.operators.is')
     case 'is_not':
-      return count > 1 ? 'is none of' : 'is not'
+      return count > 1 ? i18n.t('views:filter.operators.isNoneOf') : i18n.t('views:filter.operators.isNot')
     case 'is_empty':
-      return 'is empty'
+      return i18n.t('views:filter.operators.isEmpty')
     case 'is_not_empty':
-      return 'is not empty'
+      return i18n.t('views:filter.operators.isNotEmpty')
     case 'includes_any':
-      return count > 1 ? 'includes any of' : 'includes'
+      return count > 1 ? i18n.t('views:filter.operators.includesAnyOf') : i18n.t('views:filter.operators.includes')
     case 'includes_all':
-      return 'includes all of'
+      return i18n.t('views:filter.operators.includesAllOf')
     case 'excludes':
-      return 'excludes'
+      return i18n.t('views:filter.operators.excludes')
     case 'less_than':
-      return 'less than'
+      return i18n.t('views:filter.operators.lessThanShort')
     case 'greater_than':
-      return 'greater than'
+      return i18n.t('views:filter.operators.greaterThanShort')
     case 'before':
     case 'after':
     case 'between':
     case 'contains':
-      return operator
+      return i18n.t(`views:filter.operators.${operator}`)
   }
 }
 
@@ -394,7 +436,7 @@ export type Glyph =
 
 export type ValueOption = { value: string; label: string; glyph: Glyph }
 
-const CATEGORY_LABEL: Record<string, string> = { unstarted: 'Unstarted', started: 'Started', completed: 'Completed', cancelled: 'Cancelled', duplicate: 'Duplicate' }
+const CATEGORY_LABEL: Record<string, string> = translatedRecord(['unstarted', 'started', 'completed', 'cancelled', 'duplicate'] as const, (category) => i18n.t(`tasks:category.${category}`))
 const PRIORITY_ORDER: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
 
 export function valueOptions(target: FilterTarget, options: FilterOptions, mutedColor: string): ValueOption[] {
@@ -416,7 +458,7 @@ export function valueOptions(target: FilterTarget, options: FilterOptions, muted
     case 'creator': {
       const me = options.members.find((person) => person.id === options.currentUserId)
       return [
-        { value: 'me', label: 'Me', glyph: { kind: 'member', id: options.currentUserId, name: me?.name ?? 'Me' } },
+        { value: 'me', label: i18n.t('views:filter.me'), glyph: { kind: 'member', id: options.currentUserId, name: me?.name ?? i18n.t('views:filter.me') } },
         ...options.members.filter((person) => person.id !== options.currentUserId).map((person): ValueOption => ({ value: person.id, label: person.name, glyph: { kind: 'member', id: person.id, name: person.name } })),
       ]
     }
@@ -437,15 +479,15 @@ export function valueOptions(target: FilterTarget, options: FilterOptions, muted
       return sortMilestones(options.milestones).map((milestone) => ({ value: milestone.id, label: milestone.name, glyph: { kind: 'icon', icon: 'target' } }))
     case 'cycle':
       return [
-        { value: 'current', label: 'Current cycle', glyph: { kind: 'icon', icon: 'refresh' } },
-        { value: 'next', label: 'Next cycle', glyph: { kind: 'icon', icon: 'refresh' } },
-        { value: 'previous', label: 'Previous cycle', glyph: { kind: 'icon', icon: 'refresh' } },
+        { value: 'current', label: i18n.t('views:filter.relativeCycles.current'), glyph: { kind: 'icon', icon: 'refresh' } },
+        { value: 'next', label: i18n.t('views:filter.relativeCycles.next'), glyph: { kind: 'icon', icon: 'refresh' } },
+        { value: 'previous', label: i18n.t('views:filter.relativeCycles.previous'), glyph: { kind: 'icon', icon: 'refresh' } },
         ...cyclesForPicker(options.cycles, new Date()).map((cycle): ValueOption => ({ value: cycle.id, label: cycleLabel(cycle), glyph: { kind: 'icon', icon: 'refresh' } })),
       ]
     case 'sub_issues':
       return [
-        { value: 'has', label: 'Has sub-issues', glyph: { kind: 'icon', icon: 'subIssue' } },
-        { value: 'none', label: 'No sub-issues', glyph: { kind: 'icon', icon: 'tasks' } },
+        { value: 'has', label: i18n.t('views:filter.subIssues.has'), glyph: { kind: 'icon', icon: 'subIssue' } },
+        { value: 'none', label: i18n.t('views:filter.subIssues.none'), glyph: { kind: 'icon', icon: 'tasks' } },
       ]
     default:
       return []
@@ -472,50 +514,61 @@ export function selectedOptions(condition: Condition, options: FilterOptions, mu
   })
 }
 
+/** A date preset whose `label` is read in the current language at use. */
+const preset = <V>(label: () => string, value: V) => ({
+  get label() {
+    return label()
+  },
+  value,
+})
+
 export const SINGLE_DATE_PRESETS: Array<{ label: string; value: DateValue }> = [
-  { label: 'Today', value: { relative: 'today' } },
-  { label: 'Yesterday', value: { relative: 'today', offset_days: -1 } },
-  { label: 'Tomorrow', value: { relative: 'today', offset_days: 1 } },
-  { label: 'Start of week', value: { relative: 'start_of_week' } },
-  { label: 'End of week', value: { relative: 'end_of_week' } },
-  { label: '7 days ago', value: { relative: 'today', offset_days: -7 } },
-  { label: 'In 7 days', value: { relative: 'today', offset_days: 7 } },
+  preset(() => i18n.t('views:valuePicker.single.today'), { relative: 'today' }),
+  preset(() => i18n.t('views:valuePicker.single.yesterday'), { relative: 'today', offset_days: -1 }),
+  preset(() => i18n.t('views:valuePicker.single.tomorrow'), { relative: 'today', offset_days: 1 }),
+  preset(() => i18n.t('views:valuePicker.single.startOfWeek'), { relative: 'start_of_week' }),
+  preset(() => i18n.t('views:valuePicker.single.endOfWeek'), { relative: 'end_of_week' }),
+  preset(() => i18n.t('views:valuePicker.single.sevenDaysAgo'), { relative: 'today', offset_days: -7 }),
+  preset(() => i18n.t('views:valuePicker.single.inSevenDays'), { relative: 'today', offset_days: 7 }),
 ]
 
 export const RANGE_DATE_PRESETS: Array<{ label: string; value: [DateValue, DateValue] }> = [
-  { label: 'This week', value: [{ relative: 'start_of_week' }, { relative: 'end_of_week' }] },
-  { label: 'Next week', value: [{ relative: 'start_of_week', offset_days: 7 }, { relative: 'end_of_week', offset_days: 7 }] },
-  { label: 'Next 7 days', value: [{ relative: 'today' }, { relative: 'today', offset_days: 6 }] },
-  { label: 'Last 7 days', value: [{ relative: 'today', offset_days: -6 }, { relative: 'today' }] },
+  preset(() => i18n.t('views:valuePicker.range.thisWeek'), [{ relative: 'start_of_week' }, { relative: 'end_of_week' }]),
+  preset(() => i18n.t('views:valuePicker.range.nextWeek'), [{ relative: 'start_of_week', offset_days: 7 }, { relative: 'end_of_week', offset_days: 7 }]),
+  preset(() => i18n.t('views:valuePicker.range.next7Days'), [{ relative: 'today' }, { relative: 'today', offset_days: 6 }]),
+  preset(() => i18n.t('views:valuePicker.range.last7Days'), [{ relative: 'today', offset_days: -6 }, { relative: 'today' }]),
 ]
 
-const RELATIVE_LABEL = { today: 'Today', start_of_week: 'Start of week', end_of_week: 'End of week' } as const
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const relativeLabel = (relative: 'today' | 'start_of_week' | 'end_of_week') =>
+  relative === 'today' ? i18n.t('views:filter.dates.today') : relative === 'start_of_week' ? i18n.t('views:filter.dates.startOfWeek') : i18n.t('views:filter.dates.endOfWeek')
 
 export function dateValueLabel(value: DateValue): string {
   if ('absolute' in value) {
     const [year, month, day] = value.absolute.split('-').map(Number)
-    return `${MONTHS[(month ?? 1) - 1]} ${day}, ${year}`
+    return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' })
   }
   const offset = value.offset_days ?? 0
   if (value.relative === 'today') {
-    if (offset === 0) return 'Today'
-    if (offset === 1) return 'Tomorrow'
-    if (offset === -1) return 'Yesterday'
-    return offset > 0 ? `In ${offset} days` : `${-offset} days ago`
+    if (offset === 0) return i18n.t('views:filter.dates.today')
+    if (offset === 1) return i18n.t('views:filter.dates.tomorrow')
+    if (offset === -1) return i18n.t('views:filter.dates.yesterday')
+    return offset > 0 ? i18n.t('views:filter.dates.inDays', { count: offset }) : i18n.t('views:filter.dates.daysAgo', { count: -offset })
   }
-  const base = RELATIVE_LABEL[value.relative]
-  return offset === 0 ? base : `${base} ${offset > 0 ? '+' : '-'} ${Math.abs(offset)} days`
+  const base = relativeLabel(value.relative)
+  return offset === 0 ? base : i18n.t('views:filter.dates.offset', { base, sign: offset > 0 ? '+' : '-', days: Math.abs(offset) })
 }
 
 /** A value the app has no picker for (set on the web, or of a field the page has not loaded). */
 function typedValueSummary(value: unknown): string {
-  if (typeof value === 'string') return value ? `“${value}”` : ''
-  if (typeof value === 'number') return value.toLocaleString()
-  if (isNumberPair(value)) return (value as number[]).map((item) => item.toLocaleString()).join(' – ')
+  if (typeof value === 'string') return value ? i18n.t('views:filter.quoted', { text: value }) : ''
+  if (typeof value === 'number') return value.toLocaleString(i18n.language)
+  if (isNumberPair(value)) {
+    const [start, end] = (value as number[]).map((item) => item.toLocaleString(i18n.language))
+    return i18n.t('views:filter.numberRange', { start, end })
+  }
   if (isDateValue(value)) return dateValueLabel(value)
-  if (Array.isArray(value) && value.length === 2 && value.every(isDateValue)) return `${dateValueLabel(value[0])} – ${dateValueLabel(value[1])}`
-  if (Array.isArray(value) && value.length > 0) return value.length === 1 ? '1 value' : `${value.length} values`
+  if (Array.isArray(value) && value.length === 2 && value.every(isDateValue)) return i18n.t('views:filter.dates.range', { start: dateValueLabel(value[0]), end: dateValueLabel(value[1]) })
+  if (Array.isArray(value) && value.length > 0) return i18n.t('views:filter.valueCountTyped', { count: value.length })
   return ''
 }
 
@@ -523,23 +576,28 @@ function typedValueSummary(value: unknown): string {
 export function valueSummary(condition: Condition, options: FilterOptions, mutedColor: string): string {
   if (!operatorNeedsValue(condition.operator)) return ''
   const meta = conditionMeta(condition, options)
-  if (meta.kind === 'check') return condition.value === true ? 'Checked' : 'Not checked'
+  if (meta.kind === 'check') return condition.value === true ? i18n.t('views:filter.checked') : i18n.t('views:filter.notChecked')
   if (meta.kind === 'text' || meta.kind === 'presence') return typedValueSummary(condition.value)
   if (meta.kind === 'date') {
     if (condition.operator === 'between') {
       const range = Array.isArray(condition.value) ? condition.value : []
-      return range.length === 2 && isDateValue(range[0]) && isDateValue(range[1]) ? `${dateValueLabel(range[0])} – ${dateValueLabel(range[1])}` : ''
+      return range.length === 2 && isDateValue(range[0]) && isDateValue(range[1]) ? i18n.t('views:filter.dates.range', { start: dateValueLabel(range[0]), end: dateValueLabel(range[1]) }) : ''
     }
     return isDateValue(condition.value) ? dateValueLabel(condition.value) : ''
   }
   if (meta.kind === 'task') {
     const values = listValue(condition)
-    return values.length > 2 ? `${values.length} tasks` : values.map((value) => (value === 'none' ? 'No parent' : `TASK-${value.slice(-4).toUpperCase()}`)).join(', ')
+    return values.length > 2
+      ? i18n.t('views:filter.valueCount.parent', { count: values.length })
+      : values.map((value) => (value === 'none' ? i18n.t('views:filter.noParent') : `TASK-${value.slice(-4).toUpperCase()}`)).join(', ')
   }
   const values = chosenValues(condition, options)
-  if (values.length > 2) return `${values.length} ${meta.plural}`
+  const custom = condition.field === 'custom_field'
+  if (values.length > 2) return custom ? i18n.t('views:filter.custom.optionCount', { count: values.length }) : i18n.t(`views:filter.valueCount.${condition.field as BuiltInField}`, { count: values.length })
   const known = new Map(selectedOptions(condition, options, mutedColor).map((option) => [option.value, option.label]))
-  return values.map((value) => known.get(value) ?? `Unknown ${meta.label.toLowerCase()}`).join(', ')
+  const unknown = () => (custom ? i18n.t('views:filter.custom.unknownValue', { name: meta.label.toLowerCase() }) : i18n.t(`views:filter.unknown.${condition.field as BuiltInField}`))
+  return values.map((value) => known.get(value) ?? unknown()).join(', ')
+
 }
 
 // ---- server

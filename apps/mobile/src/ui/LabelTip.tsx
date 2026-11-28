@@ -1,4 +1,5 @@
 import { View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 
 import { useTheme } from '../theme'
 import { HelpTip } from './HelpTip'
@@ -10,6 +11,7 @@ import { Text } from './Text'
  * the label text; `required` adds the pink `*`.
  */
 export function LabelTip({ label, text, required = false, className = 'font-noto-medium text-[14px] leading-[19.25px]' }: { label: string; text: string; required?: boolean; className?: string }) {
+  const { t } = useTranslation('shell')
   const { colors } = useTheme()
   return (
     <View className="min-w-0 flex-row flex-wrap items-center gap-1.5">
@@ -17,7 +19,7 @@ export function LabelTip({ label, text, required = false, className = 'font-noto
         {label}
         {required ? <Text className="font-noto-semibold text-primary">{'  *'}</Text> : null}
       </Text>
-      <HelpTip text={text} label={`About ${label}`}>
+      <HelpTip text={text} label={t('mobile.labelTip.about', { label })}>
         <Icon name="infoCircle" size={14} color={colors.mutedForeground} />
       </HelpTip>
     </View>

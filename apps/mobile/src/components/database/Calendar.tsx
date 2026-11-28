@@ -8,6 +8,7 @@ import type { Database, DateProperty, Property, Row, ViewConfig, ViewContext } f
 import { apiValue, filledProperties } from '@orbit/database/values'
 import { router } from 'expo-router'
 import { type ReactElement, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { Button, IconButton, Text } from '../../ui'
@@ -28,6 +29,7 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
   /** A new row with `values` (the tapped day's date). */
   onAdd: (values: Record<string, unknown>) => void
 }) {
+  const { t } = useTranslation(['database', 'common'])
   const today = localDay(ctx.now, ctx.timeZone)
   const [anchor, setAnchor] = useState(today)
   const [selected, setSelected] = useState(today)
@@ -39,8 +41,8 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
       <ScrollView contentContainerClassName="pb-8" keyboardShouldPersistTaps="handled" refreshControl={refresh}>
         {header}
         <View className="items-center gap-1 py-10 px-6">
-          <Text className="text-[14px] text-muted-foreground">Choose a date property</Text>
-          <Text className="text-[12px] text-muted-foreground text-center">A calendar places its rows by a Date, Created time or Last edited time property. Edit on the web.</Text>
+          <Text className="text-[14px] text-muted-foreground">{t('calendar.chooseDate')}</Text>
+          <Text className="text-[12px] text-muted-foreground text-center">{t('mobile.calendar.chooseDateHint')}</Text>
         </View>
       </ScrollView>
     )
@@ -61,9 +63,9 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
       {header}
       <View className="mx-3 mt-2 flex-row items-center gap-1">
         <Text className="font-noto-semibold text-[16px] text-foreground flex-1">{monthTitle(anchor, ctx.locale)}</Text>
-        <IconButton icon="chevronLeft" label="Previous month" onPress={() => step(-1)} />
+        <IconButton icon="chevronLeft" label={t('calendar.previousMonth')} onPress={() => step(-1)} />
         <Button
-          label="Today"
+          label={t('common:today')}
           variant="ghost"
           size="sm"
           onPress={() => {
@@ -71,7 +73,7 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
             setSelected(today)
           }}
         />
-        <IconButton icon="chevronRight" label="Next month" onPress={() => step(1)} />
+        <IconButton icon="chevronRight" label={t('calendar.nextMonth')} onPress={() => step(1)} />
       </View>
       <View className="mx-3 mt-1">
         <View className="flex-row">
@@ -92,7 +94,7 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
                   <Pressable
                     key={day}
                     accessibilityRole="button"
-                    accessibilityLabel={`${day}, ${count === 1 ? '1 row' : `${count} rows`}`}
+                    accessibilityLabel={t('mobile.calendar.dayLabel', { day, count })}
                     accessibilityState={{ selected: isSelected }}
                     onPress={() => setSelected(day)}
                     className="flex-1 items-center py-1.5 gap-1 rounded-md active:bg-muted"
@@ -117,16 +119,16 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
           {new Intl.DateTimeFormat(ctx.locale, { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(Date.parse(`${selected}T00:00:00Z`))}
         </Text>
         {canAdd && property.type === 'date' ? (
-          <IconButton icon="plus" label={`New row on ${selected}`} onPress={() => onAdd({ [property.id]: apiValue({ kind: 'date', date: dayDate(selected) }) })} />
+          <IconButton icon="plus" label={t('calendar.newRowOn', { day: selected })} onPress={() => onAdd({ [property.id]: apiValue({ kind: 'date', date: dayDate(selected) }) })} />
         ) : null}
       </View>
-      {dayRows.length === 0 ? <Text className="mx-3 py-4 px-1.5 text-[13px] text-muted-foreground">No rows on this day</Text> : null}
+      {dayRows.length === 0 ? <Text className="mx-3 py-4 px-1.5 text-[13px] text-muted-foreground">{t('mobile.calendar.noRows')}</Text> : null}
       {dayRows.map((row) => (
         <DayRow key={row.id} row={row} property={property} properties={filledProperties(row, cardProperties)} ctx={ctx} />
       ))}
       {undated.length > 0 ? (
         <View className="mx-3 mt-3">
-          <Button label={`No date (${undated.length})`} variant="ghost" size="sm" muted onPress={() => setShowUndated((shown) => !shown)} />
+          <Button label={t('calendar.noDate', { count: undated.length })} variant="ghost" size="sm" muted onPress={() => setShowUndated((shown) => !shown)} />
           {showUndated ? undated.map((row) => <DayRow key={row.id} row={row} property={property} properties={filledProperties(row, cardProperties)} ctx={ctx} />) : null}
         </View>
       ) : null}
@@ -135,9 +137,10 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
 }
 
 function DayRow({ row, property, properties, ctx }: { row: Row; property: DateProperty; properties: Property[]; ctx: ViewContext }) {
+  const { t } = useTranslation(['database', 'common'])
   const time = startTime(row, property, ctx)
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={row.title || 'Untitled'} onPress={() => router.push(`/docs/${row.id}`)} className="mx-3 py-2.5 px-1.5 gap-1.5 border-b border-border active:bg-muted">
+    <Pressable accessibilityRole="link" accessibilityLabel={row.title || t('common:untitled')} onPress={() => router.push(`/docs/${row.id}`)} className="mx-3 py-2.5 px-1.5 gap-1.5 border-b border-border active:bg-muted">
       <View className="flex-row items-center gap-2">
         {time ? <Text className="text-[12px] text-muted-foreground">{time}</Text> : null}
         <View className="flex-1 min-w-0">

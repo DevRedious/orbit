@@ -15,6 +15,7 @@ import { useEffect } from 'react'
 import { Platform } from 'react-native'
 
 import * as account from './data/account-api'
+import { i18n } from './i18n'
 import type { OrbitClient } from './data/orbit'
 import { pushRoute, pushUrl } from './data/push-route'
 import { useOrbit } from './orbit-context'
@@ -66,7 +67,7 @@ const deviceLabel = () =>
 /** Android 13 and later ask for the permission only when a channel exists; making it again changes nothing. */
 async function prepareChannel() {
   if (Platform.OS !== 'android') return
-  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, { name: 'Notifications', importance: Notifications.AndroidImportance.HIGH })
+  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, { name: i18n.t('settings:nav.items.notifications'), importance: Notifications.AndroidImportance.HIGH })
 }
 
 /** The APNs environment of this build's provisioning profile: development for a dev build, production for TestFlight. */

@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import type { TextSegment } from '../../data/chat'
@@ -13,11 +14,12 @@ import { Avatar, HeaderTitle, Icon, IconButton, SafeAreaView, Text } from '../..
 
 /** A chat screen with the web's 48px pane header: Back, the title, and actions at the end. */
 export function ChatPane({ title, subtitle, actions, children }: { title: string; subtitle?: string; actions?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation('chat')
   const { colors } = useTheme()
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-card">
       <View className="h-12 flex-row items-center gap-1 px-2">
-        <IconButton icon="back" label="Back" size={32} iconSize={20} color={colors.mutedForeground} onPress={back} />
+        <IconButton icon="back" label={t('thread.back')} size={32} iconSize={20} color={colors.mutedForeground} onPress={back} />
         <View className="flex-1 min-w-0">
           <Text accessibilityRole="header" numberOfLines={1} className="font-noto-semibold text-[14px] leading-[18px]">
             {title}
@@ -42,6 +44,7 @@ const back = () => (router.canGoBack() ? router.back() : router.navigate('/chat'
  * the title, actions, and Close at the end.
  */
 export function ChatSidePane({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation('chat')
   const { colors } = useTheme()
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-card">
@@ -51,7 +54,7 @@ export function ChatSidePane({ title, actions, children }: { title: string; acti
         </View>
         <View className="ml-auto flex-row items-center gap-2">
           {actions}
-          <IconButton icon="close" label={`Close ${title.toLowerCase()}`} size={32} iconSize={20} color={colors.foreground} onPress={back} />
+          <IconButton icon="close" label={t('panes.closePane', { pane: title.toLowerCase() })} size={32} iconSize={20} color={colors.foreground} onPress={back} />
         </View>
       </View>
       {children}
@@ -146,6 +149,7 @@ export function MessagePreview({
   flush?: boolean
   onPress?: () => void
 }) {
+  const { t } = useTranslation('chat')
   const { colors } = useTheme()
   const files = message.attachments.length
   return (
@@ -171,7 +175,7 @@ export function MessagePreview({
           ) : null}
         </View>
         {message.deleted ? (
-          <Text className="text-[13px] italic text-muted-foreground">This message was deleted</Text>
+          <Text className="text-[13px] italic text-muted-foreground">{t('messages.body.deleted')}</Text>
         ) : text || segments ? (
           // the web clamps a flush preview to 40px (`max-h-10`), a little under two 21px lines
           <Text numberOfLines={clamp} className={`text-[14px] text-foreground/85 ${flush ? `leading-[21px] ${clamp <= 2 ? 'max-h-10 overflow-hidden' : ''}` : 'leading-[20px]'}`}>
@@ -192,7 +196,7 @@ export function MessagePreview({
           <View className="flex-row items-center gap-1">
             <Icon name="attach" size={13} color={colors.mutedForeground} />
             <Text numberOfLines={1} className="text-[12px] shrink text-muted-foreground">
-              {files === 1 ? (message.attachments[0]!.deleted ? 'Deleted file' : message.attachments[0]!.file_name) : `${files} files`}
+              {files === 1 ? (message.attachments[0]!.deleted ? t('panes.files.deletedFile') : message.attachments[0]!.file_name) : t('panes.search.fileCount', { count: files })}
             </Text>
           </View>
         ) : null}

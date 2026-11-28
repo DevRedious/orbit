@@ -4,10 +4,11 @@
  */
 import type { MailSendPolicy } from '@orbit/api/generated/types.gen'
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import type { MailSendRouteTest, MailSendRouteView, ProviderScope } from '../../../data/mail-sending-api'
-import { count, dateTime, defaultMaxBytes, isSendRouteKind, limitRows, mailProblem, megabytes, percent, routeLabel, since, spfHint, TIER_LABELS } from '../../../data/mail-settings'
+import { dateTime, defaultMaxBytes, isSendRouteKind, limitRows, mailProblem, megabytes, percent, routeLabel, since, spfHint, TIER_LABELS } from '../../../data/mail-settings'
 import { useSendRoutes, useSendRouteWrites, useSetSendDefault } from '../../../hooks/mail-sending'
 import { presenceColors, useTheme } from '../../../theme'
 import { Button, Icon, type IconName, Input, LabelTip, Text } from '../../../ui'
@@ -17,10 +18,11 @@ import { RouteSetup, SendRouteForm } from './SendRouteForm'
 
 /** A workspace's tier, limits, use and rates (read only), as the rows of a flush card. */
 export function PolicyRows({ policy }: { policy: MailSendPolicy }) {
+  const { t, i18n } = useTranslation('settings')
   return (
     <View>
       <SettingsRow first>
-        <Text className="min-w-0 flex-1 font-noto-medium text-[13px] text-foreground">Tier</Text>
+        <Text className="min-w-0 flex-1 font-noto-medium text-[13px] text-foreground">{t('mail.sending.tier')}</Text>
         <Badge label={TIER_LABELS[policy.tier]} tone="outline" />
       </SettingsRow>
       {limitRows(policy.limits).map((row) => (
@@ -30,17 +32,17 @@ export function PolicyRows({ policy }: { policy: MailSendPolicy }) {
         </SettingsRow>
       ))}
       <SettingsRow>
-        <Text className="min-w-0 flex-1 font-noto-medium text-[13px] text-foreground">Sent</Text>
+        <Text className="min-w-0 flex-1 font-noto-medium text-[13px] text-foreground">{t('mail.sending.sent')}</Text>
         <Text className="shrink text-right text-[13px] text-muted-foreground">
-          {policy.use_hour.toLocaleString('en-US')} in the last hour, {policy.use_day.toLocaleString('en-US')} today
+          {t('mail.sending.sentValue', { hour: policy.use_hour.toLocaleString(i18n.language), day: policy.use_day.toLocaleString(i18n.language) })}
         </Text>
       </SettingsRow>
       <SettingsRow>
         <View className="min-w-0 flex-1">
-          <LabelTip label="Last 7 days" text="Sending through a shared route pauses when, over at least 100 of its recipients in 7 days, more than 5 % bounce hard or more than 0.3 % complain." className="font-noto-medium text-[13px] text-foreground" />
+          <LabelTip label={t('mail.sending.last7')} text={t('mail.sending.last7Hint')} className="font-noto-medium text-[13px] text-foreground" />
         </View>
         <Text className="shrink text-right text-[13px] text-muted-foreground">
-          {count(policy.recipients_7d, 'recipient', 'recipients')} · {percent(policy.hard_bounce_rate_7d)} bounced · {percent(policy.complaint_rate_7d)} complained
+          {t('mail.sending.rates', { recipients: t('mail.sending.recipients', { count: policy.recipients_7d }), bounced: percent(policy.hard_bounce_rate_7d), complained: percent(policy.complaint_rate_7d) })}
         </Text>
       </SettingsRow>
     </View>
@@ -53,6 +55,7 @@ export function PolicyRows({ policy }: { policy: MailSendPolicy }) {
  * fills the SPF of a direct route. `adding` opens the form of a new route (the card's **Add** button).
  */
 export function OutgoingRoutes({ scope, hostname, adding, onAddClose }: { scope: ProviderScope; hostname?: string | null; adding: boolean; onAddClose: () => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const routes = useSendRoutes(scope)
   const [editing, setEditing] = useState<MailSendRouteView | null>(null)
   const [created, setCreated] = useState<MailSendRouteView | null>(null)
@@ -62,21 +65,21 @@ export function OutgoingRoutes({ scope, hostname, adding, onAddClose }: { scope:
     <>
       {routes.isPending ? (
         <SettingsRow first>
-          <Note loading>Loading routes…</Note>
+          <Note loading>{t('mail.sending.routesLoading')}</Note>
         </SettingsRow>
       ) : null}
       {routes.isError ? (
         <SettingsRow first>
           <View className="min-w-0 flex-1">
-            <Note error>{mailProblem(routes.error, 'The routes could not be loaded.')}</Note>
+            <Note error>{mailProblem(routes.error, t('mail.sending.routesLoadFailed'))}</Note>
           </View>
-          <Button label="Retry" size="sm" variant="ghost" onPress={() => void routes.refetch()} />
+          <Button label={t('common:retry')} size="sm" variant="ghost" onPress={() => void routes.refetch()} />
         </SettingsRow>
       ) : null}
       {routes.data?.routes.length === 0 ? (
         <SettingsRow first>
           <View className="min-w-0 flex-1">
-            <Note>{scope === 'instance' ? 'No outgoing providers. Without one, no workspace can send mail.' : 'No outgoing providers. Your server admin has not set one up either, so your domains cannot send yet.'}</Note>
+            <Note>{scope === 'instance' ? t('mail.sending.noRoutesInstance') : t('mail.sending.noRoutesWorkspace')}</Note>
           </View>
         </SettingsRow>
       ) : null}
@@ -92,14 +95,16 @@ export function OutgoingRoutes({ scope, hostname, adding, onAddClose }: { scope:
 
 /** After a route is added: what to set up at the provider, with the secrets the server made (shown once). */
 export function RouteCreatedDialog({ created, onClose }: { created: MailSendRouteView; onClose: () => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   return (
-    <Dialog visible title={`Set up ${created.name}`} description={`Do these steps for ${routeLabel(created.kind)}.`} onClose={onClose} footer={<Button label="Done" onPress={onClose} />}>
+    <Dialog visible title={t('mail.providers.setUp', { name: created.name })} description={t('mail.sending.doStepsFor', { kind: routeLabel(created.kind) })} onClose={onClose} footer={<Button label={t('common:done')} onPress={onClose} />}>
       <RouteSetup route={created} />
     </Dialog>
   )
 }
 
 function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolean; scope: ProviderScope; route: MailSendRouteView; hostname?: string | null; onEdit: () => void }) {
+  const { t } = useTranslation(['settings', 'common'])
   const { remove } = useSendRouteWrites(scope)
   const setDefault = useSetSendDefault()
   const [setupOpen, setSetupOpen] = useState(false)
@@ -117,19 +122,19 @@ function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolea
 
   const removeRoute = () =>
     setConfirm({
-      title: `Remove ${route.name}?`,
-      description: 'Orbit stops sending through it. A route that a domain uses, or the default route, cannot be removed.',
-      confirmLabel: 'Remove',
+      title: t('mail.providers.removeTitle', { name: route.name }),
+      description: t('mail.sending.removeDescription'),
+      confirmLabel: t('common:remove'),
       danger: true,
       onConfirm: () => {
         setProblem(null)
-        remove.mutate(route.id, { onError: (error) => setProblem(mailProblem(error, 'The route could not be removed.')) })
+        remove.mutate(route.id, { onError: (error) => setProblem(mailProblem(error, t('mail.sending.removeFailed'))) })
       },
     })
 
   function saveDefault(routeId: string | null) {
     setProblem(null)
-    setDefault.mutate(routeId, { onError: (error) => setProblem(mailProblem(error, 'The default route could not be saved.')) })
+    setDefault.mutate(routeId, { onError: (error) => setProblem(mailProblem(error, t('mail.sending.defaultFailed'))) })
   }
 
   return (
@@ -138,34 +143,34 @@ function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolea
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="font-noto-medium text-[13px] text-foreground">{route.name}</Text>
           <Badge label={routeLabel(route.kind)} tone="outline" />
-          {scope === 'workspace' && route.scope === 'instance' ? <Badge label="Server" tone="secondary" /> : null}
-          {route.is_default ? <Badge label="Default" tone="secondary" /> : null}
+          {scope === 'workspace' && route.scope === 'instance' ? <Badge label={t('mail.providers.server')} tone="secondary" /> : null}
+          {route.is_default ? <Badge label={t('mail.sending.default')} tone="secondary" /> : null}
         </View>
         {own ? (
           <Text className="text-[12px] leading-[17px] text-muted-foreground">
-            {count(route.domain_count, 'domain', 'domains')}
-            {maxBytes > 0 ? ` · Up to ${megabytes(maxBytes)}` : null}
-            {route.last_sent_at ? ` · Last sent ${since(route.last_sent_at)}` : ' · Nothing sent yet'}
+            {t('mail.providers.domains', { count: route.domain_count })}
+            {maxBytes > 0 ? t('mail.sending.upTo', { size: megabytes(maxBytes) }) : null}
+            {route.last_sent_at ? t('mail.sending.lastSent', { since: since(route.last_sent_at) }) : t('mail.sending.nothingSent')}
           </Text>
         ) : null}
         {own && spf ? (
           <Text className="text-[12px] leading-[17px] text-muted-foreground">
-            SPF: <Text selectable className="font-mono text-[12px] text-muted-foreground">{spf}</Text>
+            <Trans t={t} i18nKey="mail.sending.spf" values={{ spf }} components={{ code: <Text selectable className="font-mono text-[12px] text-muted-foreground" /> }} />
           </Text>
         ) : null}
-        {own && kind && !spf ? <Text className="text-[12px] leading-[17px] text-muted-foreground">SPF: set the relay’s SPF entry on the route.</Text> : null}
-        {route.last_error ? <Text className="text-[12px] leading-[17px] text-destructive">Last error: {route.last_error}</Text> : null}
+        {own && kind && !spf ? <Text className="text-[12px] leading-[17px] text-muted-foreground">{t('mail.sending.spfRelay')}</Text> : null}
+        {route.last_error ? <Text className="text-[12px] leading-[17px] text-destructive">{t('mail.providers.lastError', { error: route.last_error })}</Text> : null}
       </View>
       {own ? (
         // the web's row buttons sit beside the text; a phone row has no room, so they wrap under it
         <View className="flex-row flex-wrap items-center gap-1">
-          <Button label="Send test" size="sm" variant="outline" onPress={() => setTestOpen(true)} />
-          <Button label={setupOpen ? 'Hide setup' : 'Setup'} size="sm" variant="ghost" onPress={() => setSetupOpen((value) => !value)} />
+          <Button label={t('mail.sending.sendTest')} size="sm" variant="outline" onPress={() => setTestOpen(true)} />
+          <Button label={setupOpen ? t('mail.providers.hideSetup') : t('mail.providers.setup')} size="sm" variant="ghost" onPress={() => setSetupOpen((value) => !value)} />
           {canSetDefault ? (
-            <Button label={route.is_default ? 'Unset default' : 'Set as default'} size="sm" variant="ghost" disabled={setDefault.isPending} onPress={() => saveDefault(route.is_default ? null : route.id)} />
+            <Button label={route.is_default ? t('mail.sending.unsetDefault') : t('mail.sending.setDefault')} size="sm" variant="ghost" disabled={setDefault.isPending} onPress={() => saveDefault(route.is_default ? null : route.id)} />
           ) : null}
-          <Button label="Change" size="sm" variant="ghost" onPress={onEdit} />
-          <Button label="Remove" size="sm" variant="destructive" disabled={remove.isPending} onPress={removeRoute} />
+          <Button label={t('mail.providers.change')} size="sm" variant="ghost" onPress={onEdit} />
+          <Button label={t('common:remove')} size="sm" variant="destructive" disabled={remove.isPending} onPress={removeRoute} />
         </View>
       ) : null}
       {problem ? <Note error>{problem}</Note> : null}
@@ -177,10 +182,10 @@ function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolea
 }
 
 const STEP_ICONS: Record<'ok' | 'failed' | 'skipped', IconName> = { ok: 'checkCircle', failed: 'closeCircle', skipped: 'minusCircle' }
-const STEP_WORDS = { ok: 'OK', failed: 'Failed', skipped: 'Skipped' } as const
 
 /** **Send test**: a message to an address the admin types, and the result of each step. */
 function SendTestDialog({ scope, route, onClose }: { scope: ProviderScope; route: MailSendRouteView; onClose: () => void }) {
+  const { t } = useTranslation('settings')
   const { colors } = useTheme()
   const { test } = useSendRouteWrites(scope)
   const [to, setTo] = useState('')
@@ -195,10 +200,10 @@ function SendTestDialog({ scope, route, onClose }: { scope: ProviderScope; route
 
   const stepColor = { ok: presenceColors.online, failed: colors.destructive, skipped: colors.mutedForeground }
   return (
-    <Dialog visible title={`Send a test through ${route.name}`} description="Orbit sends a short message and shows the result of each step." onClose={onClose} footer={<Button label="Close" variant="outline" onPress={onClose} />}>
+    <Dialog visible title={t('mail.sending.testTitle', { name: route.name })} description={t('mail.sending.testDescription')} onClose={onClose} footer={<Button label={t('mail.close')} variant="outline" onPress={onClose} />}>
       <View className="gap-3">
         <Input
-          accessibilityLabel="Send a test message to"
+          accessibilityLabel={t('mail.sending.testTo')}
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
@@ -209,17 +214,17 @@ function SendTestDialog({ scope, route, onClose }: { scope: ProviderScope; route
           onChangeText={setTo}
           onSubmitEditing={submit}
           returnKeyType="send"
-          accessory={<Button label={test.isPending ? 'Sending…' : 'Send test'} variant="outline" disabled={!to.trim() || test.isPending} onPress={submit} />}
+          accessory={<Button label={test.isPending ? t('mail.sending.testSending') : t('mail.sending.sendTest')} variant="outline" disabled={!to.trim() || test.isPending} onPress={submit} />}
         />
-        {test.isError ? <Note error>{mailProblem(test.error, 'The test could not run.')}</Note> : null}
+        {test.isError ? <Note error>{mailProblem(test.error, t('mail.sending.testFailed'))}</Note> : null}
         {result ? (
-          <View accessibilityLabel={`Test of ${route.name}`} className="gap-1.5">
+          <View accessibilityLabel={t('mail.sending.testAria', { name: route.name })} className="gap-1.5">
             {result.steps.map((step) => (
               <View key={step.name} className="flex-row items-start gap-2">
                 <View className="mt-0.5">
                   <Icon name={STEP_ICONS[step.status]} size={16} color={stepColor[step.status]} />
                 </View>
-                <View accessibilityLabel={`${step.name}: ${STEP_WORDS[step.status]}`} className="min-w-0 flex-1">
+                <View accessibilityLabel={`${step.name}${t('mail.sending.stepStatus', { status: t(`mail.sending.stepStates.${step.status}`) })}`} className="min-w-0 flex-1">
                   <Text className="font-noto-medium text-[13px] text-foreground">{step.name}</Text>
                   {step.detail ? <Text className="text-[12px] leading-[17px] text-muted-foreground">{step.detail}</Text> : null}
                 </View>
@@ -227,7 +232,8 @@ function SendTestDialog({ scope, route, onClose }: { scope: ProviderScope; route
             ))}
           </View>
         ) : null}
-        {route.last_sent_at ? <Text className="text-[12px] text-muted-foreground">Last message sent {dateTime(route.last_sent_at)}.</Text> : null}
+        {route.last_sent_at ? <Text className="text-[12px] text-muted-foreground">{t('mail.sending.lastSentAt', { date: dateTime(route.last_sent_at) })}</Text> : null}
+
       </View>
     </Dialog>
   )

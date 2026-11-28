@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
 import { type ReactNode, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Pressable, View } from 'react-native'
 
 import { AccountMenu } from '../../components/AccountMenu'
@@ -19,7 +20,7 @@ import { setAppLook, setCustomTheme, useCustomThemeChoice, useCustomThemeOf, use
 import { Avatar, CountBadge, EmptyState, ErrorView, HeaderTitle, Icon, type IconName, IconButton, LoadingView, PaneHeader, PullRefresh, SafeAreaView, Text } from '../../ui'
 import { useShownPresence } from '../../components/chat/Pane'
 
-const PRESENCE_LABEL = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', invisible: 'Invisible' } as const
+const PRESENCE_LABEL = { online: 'shell:presence.online', idle: 'shell:presence.idle', dnd: 'shell:presence.dnd', invisible: 'shell:presence.invisible' } as const
 
 /** The sheet or form open over the list. */
 type Overlay =
@@ -37,6 +38,7 @@ type ChatLine =
 
 /** The web's mobile chat list: Unreads and Threads, then each section, then the user bar. */
 export default function ChatScreen() {
+  const { t, i18n } = useTranslation(['chat', 'shell'])
   const { user } = useOrbit()
   const { colors } = useTheme()
   const conversations = useConversations()
@@ -61,7 +63,8 @@ export default function ChatScreen() {
 
   const sections = useMemo(
     () => (conversations.data && categories.data && states.data ? chatSections(conversations.data, categories.data, states.data, user.id) : []),
-    [categories.data, conversations.data, states.data, user.id],
+    // the section titles are in the current language
+    [categories.data, conversations.data, states.data, user.id, i18n.language],
   )
   // one flat list, so that only the rows on screen render (a workspace can have hundreds of channels)
   const lines = useMemo((): ChatLine[] => [
@@ -87,11 +90,11 @@ export default function ChatScreen() {
       {/* the web chat sidebar's header: 48px, `gap-1 pr-2` on a 12px start */}
       <PaneHeader className="bg-card h-12 gap-1 pl-3 pr-2">
         <View className="flex-1">
-          <HeaderTitle>Chat</HeaderTitle>
+          <HeaderTitle>{t('sidebar.title')}</HeaderTitle>
         </View>
         {/* the web passes size={20}, but the button's `[&_svg:not([class*='size-'])]:size-4` draws the icons at 16px */}
-        <IconButton icon="brush" label="Custom theme" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => setThemeOpen(true)} />
-        <IconButton icon="plus" label="New" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => setOverlay({ kind: 'new' })} />
+        <IconButton icon="brush" label={t('sidebar.customTheme')} size={32} iconSize={16} color={colors.mutedForeground} onPress={() => setThemeOpen(true)} />
+        <IconButton icon="plus" label={t('sidebar.new')} size={32} iconSize={16} color={colors.mutedForeground} onPress={() => setOverlay({ kind: 'new' })} />
       </PaneHeader>
       {!conversations.data || !categories.data || !states.data ? (
         conversations.error || categories.error || states.error ? (
@@ -108,11 +111,11 @@ export default function ChatScreen() {
           renderItem={({ item: line }) => {
             switch (line.kind) {
               case 'unreads':
-                return <PinnedRow icon="directInbox" name="Unreads" count={unreads} onPress={() => router.push('/chat/unreads')} />
+                return <PinnedRow icon="directInbox" name={t('sidebar.unreads')} count={unreads} onPress={() => router.push('/chat/unreads')} />
               case 'threads':
                 return (
                   <View className="mt-px">
-                    <PinnedRow icon="layer" name="Threads" count={unreadThreadCount(threads.data ?? [])} onPress={() => router.push('/chat/threads')} />
+                    <PinnedRow icon="layer" name={t('sidebar.threads')} count={unreadThreadCount(threads.data ?? [])} onPress={() => router.push('/chat/threads')} />
                   </View>
                 )
               case 'empty':
@@ -120,8 +123,8 @@ export default function ChatScreen() {
                   <View className="mt-3">
                     <EmptyState
                       icon="chat"
-                      title="No conversations"
-                      description={guest ? 'As a guest, you see only the channels that you are added to. Ask a channel manager to add you to a channel.' : 'Start a direct message or create a channel with New.'}
+                      title={t('mobile.list.emptyTitle')}
+                      description={guest ? t('conversation.page.emptyDescriptionGuest') : t('mobile.list.emptyDescription')}
                     />
                   </View>
                 )
@@ -149,8 +152,8 @@ export default function ChatScreen() {
                         {section.title}
                       </Text>
                     </Pressable>
-                    {category ? <IconButton icon="more" label={`Options for the category ${category.name}`} size={24} color={colors.mutedForeground} onPress={() => setOverlay({ kind: 'category-options', category })} /> : null}
-                    {onAdd ? <IconButton icon="plus" label={section.key === 'dms' ? 'New message' : `New channel in ${section.title}`} size={24} color={colors.mutedForeground} onPress={onAdd} /> : null}
+                    {category ? <IconButton icon="more" label={t('sidebar.section.categoryOptions', { name: category.name })} size={24} color={colors.mutedForeground} onPress={() => setOverlay({ kind: 'category-options', category })} /> : null}
+                    {onAdd ? <IconButton icon="plus" label={section.key === 'dms' ? t('sidebar.newMessage') : t('sidebar.newChannelIn', { section: section.title })} size={24} color={colors.mutedForeground} onPress={onAdd} /> : null}
                   </View>
                 )
               }
@@ -172,7 +175,7 @@ export default function ChatScreen() {
       <View className="h-12 flex-row items-center px-2 border-t border-border">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Status menu for ${user.display_name}`}
+          accessibilityLabel={t('sidebar.userBar.statusMenu', { name: user.display_name })}
           onPress={() => setAccountOpen(true)}
           className="flex-1 h-9 flex-row items-center gap-2 px-1.5 rounded-lg active:bg-muted"
         >
@@ -184,7 +187,7 @@ export default function ChatScreen() {
             <View className="flex-row items-center gap-1 min-w-0">
               {ownStatus.emoji ? <Emoji value={ownStatus.emoji} size={12} /> : null}
               <Text numberOfLines={1} className="flex-1 text-[11px] leading-[14px] text-muted-foreground">
-                {ownStatus.emoji || ownStatus.text ? ownStatus.text : PRESENCE_LABEL[ownStatus.presence]}
+                {ownStatus.emoji || ownStatus.text ? ownStatus.text : t(PRESENCE_LABEL[ownStatus.presence])}
               </Text>
             </View>
           </View>
@@ -192,12 +195,8 @@ export default function ChatScreen() {
       </View>
       <CustomThemeSheet
         visible={themeOpen}
-        title={perApp ? 'Chat colours' : 'Custom theme'}
-        description={
-          perApp
-            ? 'Colours of chat screens. Orbit uses your Light, System or Dark theme. Only you see them.'
-            : 'Colours of the whole app, in place of Light, System or Dark. Only you see them, and text stays readable on every colour.'
-        }
+        title={perApp ? t('sidebar.theme.chatTitle') : t('sidebar.customTheme')}
+        description={perApp ? t('mobile.list.themeDescription') : t('sidebar.theme.appDescription')}
         value={theme}
         onSave={(next) => (perApp ? setAppLook('chat', next) : setCustomTheme(next))}
         onClose={() => setThemeOpen(false)}
@@ -206,12 +205,12 @@ export default function ChatScreen() {
       <ActionSheet
         visible={overlay?.kind === 'new'}
         items={[
-          { key: 'message', label: 'New message', icon: 'messages2', onPress: () => setOverlay({ kind: 'message' }) },
+          { key: 'message', label: t('sidebar.newMessage'), icon: 'messages2', onPress: () => setOverlay({ kind: 'message' }) },
           ...(guest ? [] : [
-            { key: 'channel', label: 'New channel', icon: 'hashtag' as const, onPress: () => setOverlay({ kind: 'channel', categoryId: null }) },
-            { key: 'browse', label: 'Browse channels', icon: 'search' as const, onPress: () => router.push('/chat/browse') },
+            { key: 'channel', label: t('sidebar.newChannel'), icon: 'hashtag' as const, onPress: () => setOverlay({ kind: 'channel', categoryId: null }) },
+            { key: 'browse', label: t('sidebar.browseChannels'), icon: 'search' as const, onPress: () => router.push('/chat/browse') },
           ]),
-          ...(admin ? [{ key: 'category', label: 'New category', icon: 'category' as const, onPress: () => setOverlay({ kind: 'category' }) }] : []),
+          ...(admin ? [{ key: 'category', label: t('sidebar.newCategory'), icon: 'category' as const, onPress: () => setOverlay({ kind: 'category' }) }] : []),
         ]}
         onClose={close}
       />
@@ -229,19 +228,20 @@ export default function ChatScreen() {
 
   function categoryItems(category: CategoryRecord): SheetItem[] {
     const remove = async () => {
-      const confirmed = await confirmAction(`Delete the category "${category.name}"?`, 'Its channels are kept and move to "Channels".', 'Delete category')
-      if (confirmed) await run('Could not delete the category', (client, workspaceId) => chat.deleteCategory(client, workspaceId, category.id))
+      const confirmed = await confirmAction(t('mobile.list.deleteCategoryTitle', { name: category.name }), t('mobile.list.deleteCategoryDescription'), t('sidebar.section.deleteCategory'))
+      if (confirmed) await run(t('mobile.errors.deleteCategory'), (client, workspaceId) => chat.deleteCategory(client, workspaceId, category.id))
     }
     return [
-      { key: 'rename', label: 'Rename', icon: 'edit', onPress: () => setOverlay({ kind: 'category', category }) },
-      { key: 'delete', label: 'Delete category', icon: 'trash', destructive: true, onPress: () => void remove() },
+      { key: 'rename', label: t('sidebar.section.rename'), icon: 'edit', onPress: () => setOverlay({ kind: 'category', category }) },
+      { key: 'delete', label: t('sidebar.section.deleteCategory'), icon: 'trash', destructive: true, onPress: () => void remove() },
     ]
   }
 }
 
 /** `Unreads` and `Threads`, each with its count. */
 function PinnedRow({ icon, name, count, onPress }: { icon: IconName; name: string; count: number; onPress: () => void }) {
-  return <Row leading={<Glyph icon={icon} />} name={name} unread={count > 0} label={count > 0 ? `${name}, ${count} unread` : name} onPress={onPress} end={count > 0 ? <CountBadge count={count} /> : undefined} />
+  const { t } = useTranslation('chat')
+  return <Row leading={<Glyph icon={icon} />} name={name} unread={count > 0} label={count > 0 ? t('sidebar.pinnedUnread', { label: name, count }) : name} onPress={onPress} end={count > 0 ? <CountBadge count={count} /> : undefined} />
 }
 
 function Glyph({ icon }: { icon: IconName }) {
@@ -276,6 +276,7 @@ function Row({ leading, name, unread = false, muted = false, end, onPress, onLon
 }
 
 function ConversationRow({ conversation, title, state, userId }: { conversation: ConversationRecord; title: string; state: ConversationStateRecord | undefined; userId: string }) {
+  const { t } = useTranslation('chat')
   const { colors } = useTheme()
   const badge = conversationBadge(conversation, state, userId)
   const [options, setOptions] = useState(false)
@@ -287,7 +288,7 @@ function ConversationRow({ conversation, title, state, userId }: { conversation:
       // like the web, a presence dot only for a DM with one other person
       <Avatar id={peer} name={title} size={20} presence={peers.length === 1 ? shown(peer) : undefined} surface={colors.card} />
     ) : (
-      <View accessibilityLabel={conversation.kind === 'private' ? 'Private channel' : undefined}>
+      <View accessibilityLabel={conversation.kind === 'private' ? t('sidebar.row.privateChannel') : undefined}>
         <Glyph icon={conversation.kind === 'private' ? 'lock' : 'hashtag'} />
       </View>
     )
@@ -298,12 +299,12 @@ function ConversationRow({ conversation, title, state, userId }: { conversation:
         name={title}
         unread={badge.unread}
         muted={state?.notify === 'muted'}
-        label={badge.count ? `${title}, ${badge.count} unread` : title}
+        label={badge.count ? t('sidebar.pinnedUnread', { label: title, count: badge.count }) : title}
         onPress={() => router.push(`/chat/${conversation.id}`)}
         onLongPress={() => setOptions(true)}
         end={
           <>
-            <IconButton icon="more" label={`Options for ${title}`} size={24} color={colors.mutedForeground} onPress={() => setOptions(true)} />
+            <IconButton icon="more" label={t('sidebar.row.optionsFor', { title })} size={24} color={colors.mutedForeground} onPress={() => setOptions(true)} />
             {badge.count > 0 ? <CountBadge count={badge.count} /> : badge.unread ? <View className="size-1.5 bg-primary" /> : null}
           </>
         }

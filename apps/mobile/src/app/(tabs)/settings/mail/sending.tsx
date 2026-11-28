@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+
 import { Callout } from '../../../../components/settings/mail/SendRouteForm'
 import { PolicyRows } from '../../../../components/settings/mail/SendRouteList'
 import { Note, SettingsCard, SettingsRow, SettingsShell, WORKSPACE_NAV } from '../../../../components/settings/Shell'
@@ -12,15 +14,16 @@ export default function MailSendingScreen() {
   const mailEnabled = useMailEnabled()
   const canManage = workspace.permissions.includes('mail.manage')
   const policy = useSendPolicy(mailEnabled && canManage)
+  const { t } = useTranslation('settings')
   return (
-    <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={mailEnabled && canManage ? () => policy.refetch() : undefined}>
+    <SettingsShell title={t('nav.areas.settings')} nav={WORKSPACE_NAV} onRefresh={mailEnabled && canManage ? () => policy.refetch() : undefined}>
       {!mailEnabled ? (
-        <SettingsCard title="Sending">
-          <Note>Mail is off on this Orbit server.</Note>
+        <SettingsCard title={t('mail.sending.title')}>
+          <Note>{t('mail.mailOffNote')}</Note>
         </SettingsCard>
       ) : !canManage ? (
-        <SettingsCard title="Sending">
-          <Note>Only workspace owners and administrators can manage mail.</Note>
+        <SettingsCard title={t('mail.sending.title')}>
+          <Note>{t('mail.managersOnly')}</Note>
         </SettingsCard>
       ) : (
         <>
@@ -33,38 +36,37 @@ export default function MailSendingScreen() {
 }
 
 function PausedAlert() {
+  const { t } = useTranslation('settings')
   const policy = useSendPolicy(true)
   if (!policy.data?.paused_at) return null
   return (
     <Callout
       destructive
-      title="Sending is paused for this workspace"
-      description={`${policy.data.pause_reason ? `${policy.data.pause_reason} ` : ''}Paused ${since(policy.data.paused_at)}. New messages wait in the Outbox until the server admin resumes sending.`}
+      title={t('mail.sending.pausedTitle')}
+      description={`${policy.data.pause_reason ? `${policy.data.pause_reason} ` : ''}${t('mail.sending.pausedSince', { since: since(policy.data.paused_at) })}`}
     />
   )
 }
 
 function SendLimitsCard() {
+  const { t } = useTranslation('settings')
   const policy = useSendPolicy(true)
   const cloud = useBillingEnabled()
   return (
     <SettingsCard
-      title="Limits"
-      description={
-        cloud
-          ? 'Limits apply only to mail sent through a shared route: the server’s default route or Direct. Your own relay or email API has no Orbit limits. Recipients are counted, not messages.'
-          : 'Limits apply only to mail sent through a shared route: the server’s default route or Direct. Your own relay or email API has no Orbit limits. A workspace has no limits until your server admin sets them.'
-      }
+      title={t('mail.sending.limitsTitle')}
+      description={cloud ? t('mail.sending.limitsCloud') : t('mail.sending.limitsSelfHosted')}
       flush
     >
       {policy.isPending ? (
         <SettingsRow first>
-          <Note loading>Loading limits…</Note>
+          <Note loading>{t('mail.sending.limitsLoading')}</Note>
         </SettingsRow>
       ) : null}
       {policy.isError ? (
         <SettingsRow first>
-          <Note error>{mailProblem(policy.error, 'The limits could not be loaded.')}</Note>
+          <Note error>{mailProblem(policy.error, t('mail.sending.limitsLoadFailed'))}</Note>
+
         </SettingsRow>
       ) : null}
       {policy.data ? <PolicyRows policy={policy.data} /> : null}

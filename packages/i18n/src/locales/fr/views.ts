@@ -132,6 +132,8 @@ export default {
       contains: 'contient',
       lessThan: 'est inférieur à',
       greaterThan: 'est supérieur à',
+      lessThanShort: 'inférieur à',
+      greaterThanShort: 'supérieur à',
     },
     /** Chip text for the non-removable preset scope, keyed by preset. */
     presets: {
@@ -187,7 +189,16 @@ export default {
       values: 'valeurs',
       optionCount_one: '{{count}} option',
       optionCount_other: '{{count}} options',
+      field: 'Champ',
+      unknownValue: '{{name}} : valeur inconnue',
     },
+    presence: {
+      hasEstimate: 'A une estimation',
+      hasValue: 'A une valeur',
+      noValue: 'Sans valeur',
+    },
+    valueCountTyped_one: '{{count}} valeur',
+    valueCountTyped_other: '{{count}} valeurs',
   },
   filterBar: {
     fullTitle: 'Un filtre peut compter au maximum {{max}} conditions',
@@ -343,6 +354,11 @@ export default {
     },
     milestoneTimeline: 'Chronologie des jalons',
     resetToDefault: 'Rétablir les valeurs par défaut',
+    orderingCurrent: 'Tri : {{order}}',
+    direction: 'Ordre',
+    manualNoDirectionHint: 'Le tri manuel n’a ni ordre croissant ni décroissant.',
+    customFields: 'Champs personnalisés',
+    noCustomFields: 'Aucun champ personnalisé ici pour l’instant. Ajoutez-en dans Paramètres → Champs des tâches.',
   },
   grouping: {
     noAssignee: 'Sans responsable',

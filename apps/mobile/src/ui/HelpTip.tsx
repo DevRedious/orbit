@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react'
 import { Modal, Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { useTranslation } from 'react-i18next'
 
 import { Text } from './Text'
 
@@ -14,6 +15,7 @@ type Anchor = { x: number; y: number; width: number; height: number }
  * is near the top of the screen). A tap anywhere closes it.
  */
 export function HelpTip({ text, label, className, children }: { text: string; /** For screen readers: what the trigger is. */ label?: string; className?: string; children: ReactNode }) {
+  const { t } = useTranslation('common')
   const trigger = useRef<ViewInstance>(null)
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const { width: screenWidth, height: screenHeight } = useWindowDimensions()
@@ -33,7 +35,7 @@ export function HelpTip({ text, label, className, children }: { text: string; /*
         {children}
       </Pressable>
       <Modal visible={anchor !== null} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-        <Pressable accessibilityLabel="Close" onPress={close} className="flex-1">
+        <Pressable accessibilityLabel={t('close')} onPress={close} className="flex-1">
           {anchor ? (
             <View
               style={[{ position: 'absolute', left, width: right - left, alignItems: fromLeft ? 'flex-start' : 'flex-end' }, below ? { top: anchor.y + anchor.height + GAP } : { bottom: screenHeight - anchor.y + GAP }]}

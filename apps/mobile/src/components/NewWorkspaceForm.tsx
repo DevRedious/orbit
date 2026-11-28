@@ -1,12 +1,13 @@
-import { ApiProblem } from '@orbit/api/problem'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { accountTrial, accountTrialKey, newWorkspaceTrialNote } from '../data/billing'
 import { keys } from '../data/keys'
 import { createWorkspace, type WorkspaceRecord } from '../data/orbit'
 import { useAuthOptions } from '../hooks/account'
+import { problemMessage } from '../i18n/problem'
 import { saveWorkspaceId } from '../session'
 import { useSignedIn } from '../session-context'
 import { Button, Input } from '../ui'
@@ -18,6 +19,7 @@ import { Button, Input } from '../ui'
  * not `useOrbit()`. A failure keeps the name for a retry.
  */
 export function NewWorkspaceForm({ onCreated, onCancel }: { /** Inside a workspace: `selectWorkspace`. */ onCreated?: (workspace: WorkspaceRecord) => void; /** Shows Cancel. */ onCancel?: () => void }) {
+  const { t } = useTranslation(['shell', 'common'])
   const { client } = useSignedIn()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
@@ -43,21 +45,21 @@ export function NewWorkspaceForm({ onCreated, onCancel }: { /** Inside a workspa
   return (
     <View className="gap-4">
       <Input
-        label="Workspace name"
+        label={t('onboarding.workspace.name')}
         required
         autoFocus
-        placeholder="Acme Inc."
-        help="A workspace is where your team works together. It holds your projects, tasks, documents and chat. You can invite people and add more workspaces later."
+        placeholder={t('onboarding.workspace.namePlaceholder')}
+        help={`${t('onboarding.workspace.intro')} ${t('onboarding.workspace.later')}`}
         value={name}
         editable={!create.isPending}
         onChangeText={setName}
         returnKeyType="done"
         onSubmitEditing={submit}
         description={trialNote ?? undefined}
-        error={create.isError ? (create.error instanceof ApiProblem ? create.error.detail : 'Workspace creation failed. Try again.') : undefined}
+        error={create.isError ? problemMessage(create.error, t('workspaceSwitcher.createFailed')) : undefined}
       />
-      <Button label={create.isPending ? 'Creating…' : 'Create workspace'} block disabled={!name.trim() || create.isPending} onPress={submit} />
-      {onCancel ? <Button label="Cancel" variant="ghost" block disabled={create.isPending} onPress={onCancel} /> : null}
+      <Button label={create.isPending ? t('workspaceSwitcher.creating') : t('workspaceSwitcher.create')} block disabled={!name.trim() || create.isPending} onPress={submit} />
+      {onCancel ? <Button label={t('common:cancel')} variant="ghost" block disabled={create.isPending} onPress={onCancel} /> : null}
     </View>
   )
 }

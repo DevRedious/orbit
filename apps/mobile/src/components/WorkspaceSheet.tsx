@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ScrollView, View } from 'react-native'
 
 import { useOrbit } from '../orbit-context'
@@ -12,6 +13,7 @@ import { Sheet } from './tasks/Sheet'
  * the same sheet (iOS cannot open a second modal while this one closes). A new workspace becomes the current one.
  */
 export function WorkspaceSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { t } = useTranslation(['shell', 'common'])
   const { colors } = useTheme()
   const { workspace, workspaces, selectWorkspace } = useOrbit()
   const [creating, setCreating] = useState(false)
@@ -22,7 +24,7 @@ export function WorkspaceSheet({ visible, onClose }: { visible: boolean; onClose
     if (visible) setCreating(false)
   }
   return (
-    <Sheet visible={visible} title={creating ? 'New workspace' : 'Workspaces'} onClose={onClose}>
+    <Sheet visible={visible} title={creating ? t('workspaceSwitcher.newWorkspace') : t('mobile.workspaces.title')} onClose={onClose}>
       {creating ? (
         <View className="px-4 pt-2 pb-2">
           <NewWorkspaceForm
@@ -39,7 +41,7 @@ export function WorkspaceSheet({ visible, onClose }: { visible: boolean; onClose
             <ListRow
               key={item.id}
               title={item.name}
-              subtitle={item.role}
+              subtitle={item.role === 'owner' || item.role === 'admin' || item.role === 'member' ? t(`common:role.${item.role}`) : item.role}
               trailing={item.id === workspace.id ? <Icon name="check" size={18} color={colors.primary} /> : undefined}
               onPress={() => {
                 onClose()
@@ -47,7 +49,7 @@ export function WorkspaceSheet({ visible, onClose }: { visible: boolean; onClose
               }}
             />
           ))}
-          <ListRow title="Create workspace" leading={<Icon name="plus" size={18} color={colors.mutedForeground} />} onPress={() => setCreating(true)} />
+          <ListRow title={t('workspaceSwitcher.create')} leading={<Icon name="plus" size={18} color={colors.mutedForeground} />} onPress={() => setCreating(true)} />
         </ScrollView>
       )}
     </Sheet>

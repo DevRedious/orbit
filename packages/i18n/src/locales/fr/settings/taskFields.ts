@@ -3,6 +3,8 @@ import type source from '../../en/settings/taskFields'
 
 export default {
   taskFields: {
+    loadFailedPull: 'Impossible de charger les champs. Tirez pour réessayer.',
+    rowActions: '{{name}}, {{kind}}. Actions',
     builtIn: {
       title: 'Propriétés intégrées',
       description: 'Désactivez une propriété dont l’espace de travail ne se sert pas : les tâches, les filtres et les options d’affichage ne la montrent plus. Les tâches gardent leurs valeurs, qui réapparaissent quand vous la réactivez. Les propriétaires et les administrateurs modifient ce réglage.',

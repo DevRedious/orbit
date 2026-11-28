@@ -1,5 +1,6 @@
 import type { ColorName, Colors, Scheme } from '../theme'
 import { alpha, mix } from './color'
+import i18n from 'i18next'
 
 /**
  * Settings → Appearance → Custom: a personal colour theme, the web's `lib/customTheme.ts`. Four colours, and every
@@ -57,11 +58,11 @@ export const DEFAULT_APP_LOOKS: AppLooks = { docs: NOTION.theme, chat: SLACK.the
 /** The saved choice: colours for the whole app, colours per part of the app, or `null` for Light, System or Dark. */
 export type CustomThemeChoice = CustomTheme | { apps: AppLooks } | null
 
-/** A theme's preset name, `Your colors` when it is not a preset, or `Orbit` for the Light, System or Dark theme. */
+/** A theme's preset name, `Your colors` (translated) when it is not a preset, or `Orbit` for the Light, System or Dark theme. */
 export function themeName(theme: CustomTheme | null): string {
   if (!theme) return 'Orbit'
   const code = serializeCustomTheme(theme)
-  return CUSTOM_THEME_PRESETS.find((preset) => serializeCustomTheme(preset.theme) === code)?.name ?? 'Your colors'
+  return CUSTOM_THEME_PRESETS.find((preset) => serializeCustomTheme(preset.theme) === code)?.name ?? i18n.t('shell:customTheme.yourColors')
 }
 
 /** The part of the app of an Expo Router path (groups such as `(tabs)` are not in it). */

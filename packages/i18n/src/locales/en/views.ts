@@ -129,6 +129,8 @@ export default {
       contains: 'contains',
       lessThan: 'is less than',
       greaterThan: 'is greater than',
+      lessThanShort: 'less than',
+      greaterThanShort: 'greater than',
     },
     /** Chip text for the non-removable preset scope, keyed by preset. */
     presets: {
@@ -184,7 +186,16 @@ export default {
       values: 'values',
       optionCount_one: '{{count}} option',
       optionCount_other: '{{count}} options',
+      field: 'Field',
+      unknownValue: 'Unknown {{name}}',
     },
+    presence: {
+      hasEstimate: 'Has an estimate',
+      hasValue: 'Has a value',
+      noValue: 'No value',
+    },
+    valueCountTyped_one: '{{count}} value',
+    valueCountTyped_other: '{{count}} values',
   },
   filterBar: {
     fullTitle: 'Filters can have at most {{max}} conditions',
@@ -340,6 +351,11 @@ export default {
     },
     milestoneTimeline: 'Milestone timeline',
     resetToDefault: 'Reset to default',
+    orderingCurrent: 'Ordering: {{order}}',
+    direction: 'Direction',
+    manualNoDirectionHint: 'Manual order has no direction.',
+    customFields: 'Custom fields',
+    noCustomFields: 'No custom fields here yet. Add them in Settings → Task fields.',
   },
   grouping: {
     noAssignee: 'No assignee',

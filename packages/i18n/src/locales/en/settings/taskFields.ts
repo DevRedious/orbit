@@ -1,6 +1,8 @@
 /** Task fields (Settings › Task fields): the built-in properties a workspace may turn off, and its custom fields. */
 export default {
   taskFields: {
+    loadFailedPull: 'Fields could not be loaded. Pull to retry.',
+    rowActions: '{{name}}, {{kind}}. Actions',
     builtIn: {
       title: 'Built-in properties',
       description: 'Turn off a property the workspace does not use: tasks, filters and display options stop showing it. Tasks keep their values, and they show again when you turn it back on. Owners and admins change this.',

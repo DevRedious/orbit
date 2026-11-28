@@ -3,6 +3,129 @@ import type source from '../../en/settings/roles'
 
 export default {
   roles: {
+    mobile: {
+      managersOnly: 'Seuls les propriétaires et administrateurs de l’espace de travail peuvent gérer les rôles.',
+      deleteNoMembers: 'Aucun membre n’a ce rôle.',
+      deleteDescription_one: 'Son membre redevient un membre ordinaire.',
+      deleteDescription_other: 'Ses {{count}} membres redeviennent des membres ordinaires.',
+      deleteRole: 'Supprimer le rôle',
+      revokeTitle: 'Révoquer l’accès de {{name}} ?',
+      revokeDescription: '{{name}} perd les permissions détenues directement dans {{project}}. Un rôle ou une permission de l’espace de travail s’applique toujours.',
+      customRoles: 'Rôles personnalisés',
+      description: 'Un rôle personnalisé donne aux membres ordinaires des permissions en plus de celles du rôle Membre. Les propriétaires et administrateurs détiennent déjà toutes les permissions.',
+      newRole: 'Nouveau rôle',
+      empty: 'Aucun rôle personnalisé pour l’instant. Créez-en un, puis attribuez-le à des membres depuis la page Membres.',
+      accessEmpty: 'Aucun membre ne détient de permission directement dans un projet.',
+      saveChanges: 'Enregistrer les modifications',
+      createRole: 'Créer le rôle',
+      nameHelp: '40 caractères au maximum. Propriétaire, Administrateur, Membre et Invité sont déjà pris.',
+      workspacePermissions: 'Permissions de l’espace de travail',
+      workspacePermissionsHint: 'Elles s’appliquent dans tout l’espace de travail, y compris dans chaque projet.',
+      projectPermissionsHint: 'Accordez ces permissions dans certains projets seulement. Une permission activée plus haut s’applique déjà à tous les projets. Un projet sans aucune permission activée est retiré.',
+      removeProject: 'Retirer le projet',
+      editAccessTitle: 'Modifier l’accès de {{name}}',
+      memberHint: 'Uniquement les membres dont le rôle de base est Membre. Les propriétaires et administrateurs détiennent déjà toutes les permissions.',
+      membersLoadFailed: 'Impossible de charger les membres.',
+      noMembers: 'Aucun membre n’a le rôle Membre.',
+      projectHint: 'Le projet dans lequel ces permissions s’appliquent.',
+      noProjects: 'Aucun projet à choisir.',
+      grantPermissionsHint: 'L’enregistrement remplace ce que le membre détient directement dans ce projet. Un rôle ou une permission de l’espace de travail s’applique toujours.',
+    },
+    mobilePermissions: {
+      workspace_update: {
+        label: 'Modifier les paramètres de l’espace de travail',
+        help: 'Renommer l’espace de travail et modifier ses paramètres généraux, de stockage et d’intégration.',
+      },
+      workspace_delete: {
+        label: 'Supprimer l’espace de travail',
+        help: 'Placer l’espace de travail dans la corbeille.',
+      },
+      workspace_transfer: {
+        label: 'Transférer la propriété',
+        help: 'Faire d’un autre membre le propriétaire.',
+      },
+      members_manage: {
+        label: 'Gérer les membres',
+        help: 'Inviter des personnes, révoquer des invitations, changer les rôles et retirer d’autres membres.',
+      },
+      audit_view: {
+        label: 'Consulter le journal d’audit',
+        help: 'Voir qui a modifié quoi dans l’espace de travail.',
+      },
+      api_tokens_manage: {
+        label: 'Gérer les jetons d’API',
+        help: 'Créer et révoquer des jetons d’API et des comptes de service pour les intégrations.',
+      },
+      integrations_manage: {
+        label: 'Gérer les intégrations',
+        help: 'Connecter et configurer GitHub, les webhooks et les autres intégrations.',
+      },
+      teamspaces_delete: {
+        label: 'Supprimer des espaces d’équipe',
+        help: 'Supprimer des espaces d’équipe.',
+      },
+      pages_purge: {
+        label: 'Supprimer définitivement des pages et des tâches (tous les projets)',
+        help: 'Supprimer définitivement les documents des espaces d’équipe, et les tâches de tous les projets.',
+      },
+      views_manage_shared: {
+        label: 'Gérer les vues partagées',
+        help: 'Modifier et supprimer les vues de l’espace de travail créées par d’autres membres.',
+      },
+      comments_moderate: {
+        label: 'Modérer les commentaires',
+        help: 'Supprimer les commentaires de tâches écrits par d’autres membres.',
+      },
+      time_manage: {
+        label: 'Gérer les saisies de temps',
+        help: 'Saisir du temps pour d’autres membres, et modifier ou supprimer le temps qu’ils ont saisi.',
+      },
+      chat_manage: {
+        label: 'Gérer le Chat',
+        help: 'Gérer les catégories du Chat et l’ordre des salons, modifier et archiver les salons d’autres membres, supprimer leurs messages, et gérer les emoji et les stickers.',
+      },
+      mail_manage: {
+        label: 'Gérer Mail',
+        help: 'Gérer les domaines mail de l’espace de travail, les boîtes mail avec leurs adresses et leurs membres, les libellés et les réceptions en échec.',
+      },
+      billing_manage: {
+        label: 'Gérer la facturation',
+        help: 'Souscrire et gérer l’abonnement Orbit Cloud de l’espace de travail.',
+      },
+      storage_manage: {
+        label: 'Gérer le stockage des fichiers',
+        help: 'Connecter le bucket S3 propre à l’espace de travail pour ses fichiers.',
+      },
+      workspace_export: {
+        label: 'Exporter l’espace de travail',
+        help: 'Exporter tout l’espace de travail en archive ZIP et télécharger ses exports.',
+      },
+      workspace_export_personal: {
+        label: 'Exporter les données personnelles',
+        help: 'Exporter vos propres documents privés, salons privés et messages privés, et créer un jeton d’export personnel.',
+      },
+      roles_manage: {
+        label: 'Gérer les rôles',
+        help: 'Créer, modifier et supprimer les rôles personnalisés de l’espace de travail, et les attribuer aux membres.',
+      },
+      projects_view_private: {
+        label: 'Voir les projets privés',
+        help: 'Voir les projets privés dont le membre ne fait pas partie, avec leurs tâches.',
+      },
+      tasks_purge: {
+        label: 'Supprimer définitivement des tâches',
+        help: 'Supprimer pour toujours les tâches d’un projet, sans possibilité de les restaurer.',
+      },
+      projects_manage: {
+        label: 'Gérer les paramètres des projets',
+        help: 'Gérer les paramètres, les membres, les statuts et les étiquettes des projets.',
+      },
+    },
+    projectCount_one: '{{count}} projet',
+    projectCount_other: '{{count}} projets',
+    permissionCount_one: '{{count}} permission',
+    permissionCount_other: '{{count}} permissions',
+    noExtraPermissionsLower: 'aucune permission supplémentaire',
     title: 'Rôles',
     managersOnly: 'Seuls les propriétaires et administrateurs de l’espace de travail peuvent gérer les rôles.',
     description: 'Un rôle personnalisé donne aux membres ordinaires des permissions en plus de celles du rôle Membre. Attribuez un rôle à un membre depuis sa ligne dans Membres.',

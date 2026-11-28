@@ -1,5 +1,36 @@
 /** Importing from another Orbit instance (Settings › Import › Orbit). */
 export default {
+  importMobile: {
+    backToImport: 'Back to import',
+    recentItems: '{{done}} of {{total}} items',
+    orbit: {
+      connect: 'Connect another Orbit',
+      chooseTitle: 'Choose what to import',
+      selectPrivatePages: 'my private pages',
+      selectCustomPages: 'custom pages',
+      phase: {
+        exporting: 'The other instance is exporting…',
+        exportingText: 'It builds a ZIP of everything the token can read. Large workspaces take a few minutes.',
+        downloading: 'Downloading the export…',
+        downloadingText: 'Copying the ZIP from the other instance.',
+        reading: 'Reading the export…',
+        readingText: 'Listing the projects, pages and channels it contains.',
+      },
+      errors: {
+        appKeyMissing: 'Orbit is not ready to import yet. Ask the Orbit administrator to set the app key.',
+        urlInvalid: 'Enter the address of the other Orbit instance, for example https://orbit.example.com.',
+        tokenInvalid: 'The other Orbit instance rejected this token. Check that you copied the whole token and that it was not revoked.',
+        scopeMissing: 'This token cannot export. Create a token with the “Workspace export” or “Personal export” type.',
+        unreachable: 'The other Orbit instance could not be reached. Check the address and try again.',
+        exportTooLarge: 'The export is larger than this server accepts. Ask the administrator to raise the upload limit.',
+        formatUnsupported: 'This file is not an Orbit export, or it comes from a version this server cannot read.',
+        forbidden: 'Only workspace owners and administrators can import a whole workspace. To import only your own private pages and chats, use a “Personal export” token.',
+      },
+    },
+    obsidian: {
+      chooseZip: 'Choose the vault’s .zip file',
+    },
+  },
   orbitImport: {
     title: 'Import from Orbit',
     openRunning: 'Open the running import',
@@ -50,6 +81,8 @@ export default {
       teamspaces: 'Teamspaces',
       privatePagesAria: 'Import my private pages',
       privatePages: 'My private pages',
+      customPagesAria: 'Import the custom pages',
+      customPages: 'Custom pages',
       /** Keyed by channel kind. */
       channelGroups: {
         public: 'Public channels',
@@ -79,6 +112,7 @@ export default {
       channels: 'Channels',
       messages: 'Messages',
       files: 'Files',
+      customPages: 'Custom pages',
       skipped_one: '{{count}} item was imported before and skipped.',
       skipped_other: '{{count}} items were imported before and skipped.',
       unmatchedAria: 'Unmatched people',

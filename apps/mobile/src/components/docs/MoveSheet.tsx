@@ -1,5 +1,6 @@
-import { droppedValuesText, moveDestinations, type MovablePage } from '@orbit/database/moves'
+import { moveDestinations, type MovablePage } from '@orbit/database/moves'
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Platform } from 'react-native'
 
 import { type MoveDestination, pageTitle, spaceLabel } from '../../data/docs'
@@ -15,6 +16,7 @@ import { Sheet, SheetList, SheetNote, SheetSearch } from '../tasks/Sheet'
  * move deletes property values (a row leaving its database).
  */
 export function useMoveSheet(confirm: (request: ConfirmRequest) => void, failed: (what: string) => (error: unknown) => void) {
+  const { t } = useTranslation('docs')
   const moveTo = useMovePageTo()
   const [moving, setMoving] = useState<{ page: MovablePage; opened: number } | null>(null)
   const [visible, setVisible] = useState(false)
@@ -22,10 +24,10 @@ export function useMoveSheet(confirm: (request: ConfirmRequest) => void, failed:
     if (!moving) return
     setVisible(false)
     moveTo.prepare(moving.page.id, destination).then(({ dropped, move }) => {
-      const run = () => void move().catch(failed('Could not move the page.'))
+      const run = () => void move().catch(failed(t('moveFailed')))
       if (dropped === 0) return run()
-      confirm({ title: 'Move this row out of its database?', description: droppedValuesText(dropped), confirmLabel: 'Move', danger: true, onConfirm: run })
-    }, failed('Could not move the page.'))
+      confirm({ title: t('moveDialog.rowOutTitle'), description: t('moveDialog.droppedValues', { count: dropped }), confirmLabel: t('moveDialog.move'), danger: true, onConfirm: run })
+    }, failed(t('moveFailed')))
   }
   const open = (page: MovablePage) => {
     setMoving((current) => ({ page, opened: (current?.opened ?? 0) + 1 }))
@@ -39,8 +41,9 @@ export function useMoveSheet(confirm: (request: ConfirmRequest) => void, failed:
  * last sub-page, or a row of the database).
  */
 function MoveSheet({ visible, moving, opened, onPick, onClose }: { visible: boolean; moving: MovablePage | null; opened: number; onPick: (destination: MoveDestination) => void; onClose: () => void }) {
+  const { t } = useTranslation('docs')
   return (
-    <Sheet visible={visible} title="Move to" onClose={onClose}>
+    <Sheet visible={visible} title={t('pageMenu.moveTo')} onClose={onClose}>
       {moving ? <MoveChoices key={opened} moving={moving} onPick={onPick} /> : null}
     </Sheet>
   )
@@ -48,6 +51,7 @@ function MoveSheet({ visible, moving, opened, onPick, onClose }: { visible: bool
 
 function MoveChoices({ moving, onPick }: { moving: MovablePage; onPick: (destination: MoveDestination) => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['docs', 'common'])
   const pages = usePages()
   const teamspaces = useTeamspaces()
   const [query, setQuery] = useState('')
@@ -66,9 +70,9 @@ function MoveChoices({ moving, onPick }: { moving: MovablePage; onPick: (destina
 
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder="Move to a space, page or database…" autoFocus={Platform.OS !== 'web'} />
+      <SheetSearch value={query} onChange={setQuery} placeholder={t('moveDialog.search')} autoFocus={Platform.OS !== 'web'} />
       <SheetList>
-        {spaces.length > 0 ? <GroupLabel label="Spaces" /> : null}
+        {spaces.length > 0 ? <GroupLabel label={t('moveDialog.spaces')} /> : null}
         {spaces.map((space) => (
           <ListRow
             key={space}
@@ -77,18 +81,18 @@ function MoveChoices({ moving, onPick }: { moving: MovablePage; onPick: (destina
             onPress={() => onPick({ kind: 'space', space })}
           />
         ))}
-        {targets.length > 0 ? <GroupLabel label="Pages and databases" /> : null}
+        {targets.length > 0 ? <GroupLabel label={t('moveDialog.pages')} /> : null}
         {targets.map((page) => (
           <ListRow
             key={page.id}
             title={pageTitle(page)}
             subtitle={parentTitle(page.parent_id)}
             leading={page.icon ? <Text className="w-[18px] text-center text-[16px]">{page.icon}</Text> : <Icon name={page.kind === 'database' ? 'grid' : 'docs'} size={18} color={muted} />}
-            trailing={page.kind === 'database' ? <Text className="text-[12px] text-muted-foreground/70">As a row</Text> : undefined}
+            trailing={page.kind === 'database' ? <Text className="text-[12px] text-muted-foreground/70">{t('moveDialog.asRow')}</Text> : undefined}
             onPress={() => onPick({ kind: 'page', page })}
           />
         ))}
-        {spaces.length === 0 && targets.length === 0 ? <SheetNote>{pages.isPending ? 'Loading…' : 'No pages found'}</SheetNote> : null}
+        {spaces.length === 0 && targets.length === 0 ? <SheetNote>{pages.isPending ? t('common:loadingText') : t('pageLinkDialog.empty')}</SheetNote> : null}
       </SheetList>
     </>
   )

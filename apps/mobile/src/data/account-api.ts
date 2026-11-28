@@ -46,12 +46,14 @@ import {
   revokeInvitation as revokeInvitationRequest,
   revokeSession as revokeSessionRequest,
   saveWorkspaceBucket,
+  setTaskProperties,
   setupTotp,
   transferOwnership as transferOwnershipRequest,
   uploadAvatar,
 } from '@orbit/api/generated/sdk.gen'
 import type {
   AuthOptions,
+  OptionalTaskProperty,
   AuthProblem,
   FcmDeviceRecord,
   OwnedWorkspace,
@@ -66,6 +68,8 @@ import type {
   RolesResponse,
   S3Body,
   SessionRecord,
+  StorageFile,
+  StorageFileUse,
   TotpSetup,
   TwoFactorStatus,
   UserStatus,
@@ -76,11 +80,14 @@ import type {
 } from '@orbit/api/generated/types.gen'
 
 import { ApiProblem } from '@orbit/api/problem'
+import type { resources } from '@orbit/i18n/resources'
+import i18next from 'i18next'
 
 import type { MemberRecord, OrbitClient, User, WorkspaceRecord } from './orbit'
 import type { OAuthConnection } from '@orbit/api/mcp'
 import { STORAGE_FILES_PAGE } from '@orbit/api/storage'
 import { relativeTime } from './format'
+import type { ProjectPermission } from './permissions'
 
 export type { InvitationRecord, MemberProjectGrant, NotificationPrefs, OwnedWorkspace, PasskeyRecord, PushSubscriptionRecord, RoleProjectGrant, RolesResponse, SessionRecord, TotpSetup, TwoFactorStatus, WorkspaceBucketView, WorkspaceRoleRecord, WorkspaceStorage }
 
@@ -142,8 +149,8 @@ export async function changePassword(client: OrbitClient, currentPassword: strin
 
 /** The web's check before the request: the problem to show, or `null` to send it. */
 export function passwordProblem(current: string, next: string, confirm: string): string | null {
-  if (!current || !next || !confirm) return 'Fill in all three fields.'
-  if (next !== confirm) return 'The new password confirmation does not match.'
+  if (!current || !next || !confirm) return i18next.t('profile:password.fillAll')
+  if (next !== confirm) return i18next.t('profile:password.mismatch')
   return null
 }
 
@@ -205,9 +212,8 @@ export async function newRecoveryCodes(client: OrbitClient, password?: string): 
 
 /** `On · 3 recovery codes left` or the web's off wording. */
 export function twoFactorSummary(status: TwoFactorStatus): string {
-  if (!status.totp_enabled) return 'Only your password is needed to sign in.'
-  const left = status.recovery_codes_left
-  return `On · ${left} recovery ${left === 1 ? 'code' : 'codes'} left`
+  if (!status.totp_enabled) return i18next.t('settings:security.authenticator.passwordOnly')
+  return i18next.t('settings:security.authenticator.codesLeft', { count: status.recovery_codes_left })
 }
 
 // ---- sessions
@@ -301,9 +307,11 @@ export const pushNotConfigured = (error: unknown) => error instanceof ApiProblem
 
 /** The web's `ago`: `just now`, `5m ago`, then `on Sep 4`. */
 export function passkeyAgo(iso: string, now: Date = new Date()): string {
+  const diff = now.getTime() - new Date(iso).getTime()
+  // `relativeTime`'s steps: under a minute, then minutes, hours and days for a week, then the date
+  if (diff < 60_000) return i18next.t('settings:security.justNow')
   const relative = relativeTime(iso, now)
-  if (relative === 'now') return 'just now'
-  return /^\d+[mhd]$/.test(relative) ? `${relative} ago` : `on ${relative}`
+  return diff < 7 * 24 * 60 * 60_000 ? i18next.t('settings:security.ago', { time: relative }) : i18next.t('settings:security.on', { date: relative })
 }
 
 /** The MCP clients this person approved. The OAuth routes are not in the OpenAPI contract, so they have no SDK function. */
@@ -332,19 +340,32 @@ export async function saveNotificationPrefs(client: OrbitClient, prefs: Notifica
 }
 
 /** The web's rows, in its order. `chat`: also shown to a guest, who has only chat. */
-export const NOTIFICATION_CHOICES: readonly { field: keyof NotificationPrefs; label: string; chat?: true }[] = [
-  { field: 'direct_messages', label: 'Direct messages', chat: true },
-  { field: 'chat_mentions', label: 'Mentions in chat', chat: true },
-  { field: 'thread_replies', label: 'Replies in threads I follow', chat: true },
-  { field: 'channel_messages', label: 'All messages in channels set to "All messages"', chat: true },
-  { field: 'task_assigned', label: 'Tasks assigned to me' },
-  { field: 'mentions', label: 'Mentions in comments and pages' },
-]
+export const NOTIFICATION_CHOICES: readonly { field: keyof NotificationPrefs; readonly label: string; chat?: true }[] = (
+  [
+    { field: 'direct_messages', chat: true },
+    { field: 'chat_mentions', chat: true },
+    { field: 'thread_replies', chat: true },
+    { field: 'channel_messages', chat: true },
+    { field: 'task_assigned' },
+    { field: 'mentions' },
+    { field: 'github' },
+  ] as const
+).map((choice) => ({
+  ...choice,
+  get label() {
+    return i18next.t(`settings:notifications.preferences.${choice.field}`)
+  },
+}))
 
 // ---- workspace
 
 export async function renameWorkspace(client: OrbitClient, workspace: Pick<WorkspaceRecord, 'id' | 'version'>, name: string): Promise<WorkspaceRecord> {
   return (await renameWorkspaceRequest({ client, path: { workspace_id: workspace.id }, body: { name, expected_version: workspace.version }, throwOnError: true })).data
+}
+
+/** Replaces the built-in task properties the workspace hides (Settings, Task fields). */
+export async function setHiddenTaskProperties(client: OrbitClient, workspaceId: string, hidden: OptionalTaskProperty[]): Promise<WorkspaceRecord> {
+  return (await setTaskProperties({ client, path: { workspace_id: workspaceId }, body: { hidden }, throwOnError: true })).data
 }
 
 /** Moves the workspace to the trash (the owner can restore it for 30 days). */
@@ -385,16 +406,16 @@ export function bucketPollInterval(view: WorkspaceBucketView | undefined): numbe
 
 /** The File storage page's progress line, or `null` when no file waits to move. */
 export function bucketMovingText(view: Pick<WorkspaceBucketView, 'checking' | 'files_to_move' | 'removing'>): string | null {
-  if (view.checking) return 'Checking which files to move…'
+  if (view.checking) return i18next.t('settings:fileStorage.checking')
   if (view.files_to_move <= 0) return null
-  return `${view.files_to_move} ${view.files_to_move === 1 ? 'file' : 'files'} left to move ${view.removing ? "back to Orbit's storage" : 'to your bucket'}.`
+  return i18next.t(view.removing ? 'settings:fileStorage.leftToMoveBack' : 'settings:fileStorage.leftToMove', { count: view.files_to_move })
 }
 
 /** The line shown once a move the admin started (by a save or a removal) is done, or `null` while it runs or
     after it failed. */
 export function bucketMovedText(view: Pick<WorkspaceBucketView, 'checking' | 'files_to_move' | 'removing' | 'move_error'>, started: 'save' | 'remove' | null): string | null {
   if (!started || bucketMovingText(view) || view.removing || view.move_error) return null
-  return started === 'remove' ? "Done. All files are back in Orbit's storage." : 'Done. All files are in your bucket.'
+  return started === 'remove' ? i18next.t('settings:fileStorage.movedBack') : i18next.t('settings:fileStorage.moved')
 }
 
 /** The web's `formatBytes`: `512 B`, `12 KB`, `1.5 MB`, `2 GB`. */
@@ -408,8 +429,36 @@ export function formatBytes(bytes: number): string {
 /** The Storage card's line and how full the bar is (`null` without a quota). */
 export function storageUse(storage: WorkspaceStorage): { label: string; fraction: number | null } {
   const quota = storage.quota_bytes ?? null
-  if (!quota) return { label: `${formatBytes(storage.used_bytes)} · no limit`, fraction: null }
-  return { label: `${formatBytes(storage.used_bytes)} of ${formatBytes(quota)}`, fraction: Math.min(1, storage.used_bytes / quota) }
+  if (!quota) return { label: i18next.t('settings:fileStorage.usedNoLimit', { used: formatBytes(storage.used_bytes) }), fraction: null }
+  return { label: i18next.t('settings:fileStorage.usedOf', { used: formatBytes(storage.used_bytes), quota: formatBytes(quota) }), fraction: Math.min(1, storage.used_bytes / quota) }
+}
+
+/**
+ * The name and the "where" line of a file in the Storage card's largest files, in the UI language: the web's
+ * `storageFileText` (`storageFileLabel` in `@orbit/api/storage` stays English).
+ */
+export function storageFileText(file: StorageFile): { name: string; where: string } {
+  if (file.uses.length === 0) return { name: file.name ?? i18next.t('settings:fileStorage.deletedFile'), where: i18next.t('settings:fileStorage.deletedWhere') }
+  const places = [...new Set(file.uses.map(storageUsePlace))]
+  return { name: file.name ?? i18next.t('settings:fileStorage.privateFile'), where: places.join(', ') }
+}
+
+/** The "11–20 of 34" label of a page of the largest files. */
+export function storagePageText(offset: number, shown: number, total: number): string {
+  return i18next.t('settings:fileStorage.pageRange', { from: offset + 1, to: offset + shown, total })
+}
+
+function storageUsePlace(use: StorageFileUse): string {
+  const title = use.title || i18next.t('settings:fileStorage.untitled')
+  switch (use.kind) {
+    case 'task': return i18next.t('settings:fileStorage.uses.task', { title })
+    case 'page': return i18next.t('settings:fileStorage.uses.page', { title })
+    // a channel name is data
+    case 'channel': return `#${use.title ?? ''}`
+    case 'emoji': return i18next.t('settings:fileStorage.uses.emoji')
+    case 'sticker': return i18next.t('settings:fileStorage.uses.sticker')
+    case 'private': return i18next.t('settings:fileStorage.uses.private')
+  }
 }
 
 // ---- members and invitations
@@ -419,7 +468,10 @@ export async function authOptions(client: OrbitClient): Promise<AuthOptions> {
   return (await authOptionsRequest({ client, throwOnError: true })).data
 }
 
-export const roleLabel = (role: WorkspaceRole | string) => role.charAt(0).toUpperCase() + role.slice(1)
+const ROLES = ['owner', 'admin', 'member', 'guest'] as const
+
+/** A base role's name in the UI language; another value, capitalized. */
+export const roleLabel = (role: WorkspaceRole | string) => ((ROLES as readonly string[]).includes(role) ? i18next.t(`settings:members.roles.${role as (typeof ROLES)[number]}`) : role.charAt(0).toUpperCase() + role.slice(1))
 
 export type MemberAction = { kind: 'role'; role: 'admin' | 'member' } | { kind: 'customRole' } | { kind: 'transfer' } | { kind: 'remove' }
 
@@ -490,12 +542,12 @@ type NamedGrant = RoleProjectGrant & { project_name?: string }
 
 /** A granted project's name: the project list's, else the grant's own, for a project the list does not show. */
 export function grantProjectName(grant: NamedGrant, projects: readonly { id: string; name: string }[]): string {
-  return projects.find((project) => project.id === grant.project_id)?.name ?? grant.project_name ?? 'Unknown project'
+  return projects.find((project) => project.id === grant.project_id)?.name ?? grant.project_name ?? i18next.t('settings:roles.unknownProject')
 }
 
 /** The role list's per-project lines: `Website: Moderate comments, Permanently delete tasks`. */
 export function projectGrantLines(role: Pick<WorkspaceRoleRecord, 'project_grants'>, projects: readonly { id: string; name: string }[]): string[] {
-  return role.project_grants.map((grant) => `${grantProjectName(grant, projects)}: ${grant.permissions.map((permission) => PERMISSION_LABELS[permission].label).join(', ')}`)
+  return role.project_grants.map((grant) => i18next.t('settings:roles.projectGrant', { project: grantProjectName(grant, projects), permissions: grant.permissions.map((permission) => PERMISSION_LABELS[permission].label).join(', ') }))
 }
 
 /** Its members become ordinary members. */
@@ -519,37 +571,31 @@ export async function revokeMemberProjectGrant(client: OrbitClient, workspaceId:
 }
 
 /** What each permission lets a member do, in words; `help` shows behind the info icon. */
-export const PERMISSION_LABELS: Record<Permission, { label: string; help: string }> = {
-  'workspace.update': { label: 'Edit workspace settings', help: 'Rename the workspace and change its general, storage and integration settings.' },
-  'workspace.delete': { label: 'Delete the workspace', help: 'Move the workspace to the trash.' },
-  'workspace.transfer': { label: 'Transfer ownership', help: 'Make another member the owner.' },
-  'members.manage': { label: 'Manage members', help: 'Invite people, revoke invitations, change roles and remove other members.' },
-  'audit.view': { label: 'View the audit log', help: 'See who changed what in the workspace.' },
-  'api_tokens.manage': { label: 'Manage API tokens', help: 'Create and revoke API tokens and service accounts for integrations.' },
-  'integrations.manage': { label: 'Manage integrations', help: 'Connect and set up GitHub, webhooks and other integrations.' },
-  'teamspaces.delete': { label: 'Delete teamspaces', help: 'Delete teamspaces.' },
-  'pages.purge': { label: 'Permanently delete pages and tasks (all projects)', help: "Permanently delete teamspace docs, and the tasks of every project." },
-  'views.manage_shared': { label: 'Manage shared views', help: 'Edit and delete workspace views that other members made.' },
-  'comments.moderate': { label: 'Moderate comments', help: 'Delete task comments that other members wrote.' },
-  'chat.manage': { label: 'Manage chat', help: "Manage chat categories and channel order, edit and archive other members' channels, delete their messages, and manage emoji and stickers." },
-  'mail.manage': { label: 'Manage mail', help: "Manage the workspace's mail domains, mailboxes and their addresses and members, labels and failed receipts." },
-  'billing.manage': { label: 'Manage billing', help: "Subscribe to and manage the workspace's Orbit Cloud plan." },
-  'storage.manage': { label: 'Manage file storage', help: "Connect the workspace's own S3 bucket for its files." },
-  'workspace.export': { label: 'Export the workspace', help: 'Export the whole workspace as a ZIP archive and download its exports.' },
-  'workspace.export_personal': { label: 'Export personal data', help: 'Export your own private docs, private channels and direct messages, and create a personal export token.' },
-  'roles.manage': { label: 'Manage roles', help: "Create, change and delete the workspace's custom roles, and give them to members." },
-  'projects.view_private': { label: 'See private projects', help: 'See private projects that the member does not belong to, with their tasks.' },
-  'tasks.purge': { label: 'Permanently delete tasks', help: "Delete a project's tasks forever, so they cannot be restored." },
-  'projects.manage': { label: 'Manage project settings', help: 'Manage project settings, members, statuses and labels.' },
-}
+/** The catalog key of a permission: `settings:roles.mobilePermissions.<id with _ for .>`. */
+const permissionKey = (permission: ProjectPermission) => permission.replaceAll('.', '_') as keyof (typeof resources)['en']['settings']['roles']['mobilePermissions']
+
+/** What each permission lets a member do, in words (in the UI language); `help` shows behind the info icon. */
+export const PERMISSION_LABELS: Record<ProjectPermission, { readonly label: string; readonly help: string }> = Object.fromEntries(
+  (['workspace.update', 'workspace.delete', 'workspace.transfer', 'members.manage', 'audit.view', 'api_tokens.manage', 'integrations.manage', 'teamspaces.delete', 'pages.purge', 'views.manage_shared', 'comments.moderate', 'time.manage', 'chat.manage', 'mail.manage', 'billing.manage', 'storage.manage', 'workspace.export', 'workspace.export_personal', 'roles.manage', 'projects.view_private', 'tasks.purge', 'projects.manage'] as const).map((permission) => [
+    permission,
+    {
+      get label() {
+        return i18next.t(`settings:roles.mobilePermissions.${permissionKey(permission)}.label`)
+      },
+      get help() {
+        return i18next.t(`settings:roles.mobilePermissions.${permissionKey(permission)}.help`)
+      },
+    },
+  ]),
+) as Record<ProjectPermission, { readonly label: string; readonly help: string }>
 
 /** The role list's line: `3 members · 2 permissions`, and `· 1 project` with project grants. */
 export function roleSummary(role: Pick<WorkspaceRoleRecord, 'member_count' | 'permissions' | 'project_grants'>): string {
-  const members = `${role.member_count} ${role.member_count === 1 ? 'member' : 'members'}`
+  const members = i18next.t('settings:roles.memberCount', { count: role.member_count })
   const count = role.permissions.length
   const projects = role.project_grants.length
-  const grants = projects === 0 ? '' : ` · ${projects} ${projects === 1 ? 'project' : 'projects'}`
-  return `${members} · ${count === 0 && projects === 0 ? 'no extra permissions' : `${count} ${count === 1 ? 'permission' : 'permissions'}`}${grants}`
+  const grants = projects === 0 ? '' : ` · ${i18next.t('settings:roles.projectCount', { count: projects })}`
+  return `${members} · ${count === 0 && projects === 0 ? i18next.t('settings:roles.noExtraPermissionsLower') : i18next.t('settings:roles.permissionCount', { count })}${grants}`
 }
 
 export async function changeRole(client: OrbitClient, workspaceId: string, member: MemberRecord, role: 'admin' | 'member'): Promise<void> {
@@ -580,7 +626,7 @@ export type InviteRole = 'admin' | 'member' | 'guest'
 
 /** Why an invitation cannot be sent yet: a guest needs one or more private channels. */
 export function invitationProblem(role: InviteRole, channelIds: readonly string[]): string | null {
-  return role === 'guest' && channelIds.length === 0 ? 'Choose one or more channels for the guest.' : null
+  return role === 'guest' && channelIds.length === 0 ? i18next.t('settings:members.guestChannels.required') : null
 }
 
 /** Invites `email`. A guest invitation names its private channels; the other roles send none. */

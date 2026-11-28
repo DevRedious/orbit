@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ActivityIndicator, Alert, Image, Pressable, View } from 'react-native'
 
 import { fileSize } from '../../data/tasks'
@@ -24,6 +25,7 @@ export interface ShownFile {
  * session token and opens it in the system preview. `onRemove` adds a remove button (a file waiting in the composer).
  */
 export function Attachments({ files, onRemove }: { files: readonly ShownFile[]; onRemove?: (key: string) => void }) {
+  const { t } = useTranslation('tasks')
   const { session } = useOrbit()
   const [opening, setOpening] = useState<string | null>(null)
   if (files.length === 0) return null
@@ -33,7 +35,7 @@ export function Attachments({ files, onRemove }: { files: readonly ShownFile[]; 
     try {
       await openFile(`${session.server}${file.path}`, file.name, session.token)
     } catch (error) {
-      Alert.alert(`Could not open “${file.name}”`, errorMessage(error))
+      Alert.alert(t('files.openFailed', { name: file.name }), errorMessage(error))
     } finally {
       setOpening(null)
     }
@@ -60,10 +62,11 @@ export function Attachments({ files, onRemove }: { files: readonly ShownFile[]; 
 
 function Thumbnail({ file, opening, onPress, onRemove }: { file: ShownFile; opening: boolean; onPress: () => void; onRemove?: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('shell')
   const { session } = useOrbit()
   return (
     <View>
-      <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open ${file.name}`} onPress={onPress} className="size-24 rounded-md overflow-hidden border border-border bg-muted">
+      <Pressable accessibilityRole="imagebutton" accessibilityLabel={t('attachments.openFile', { name: file.name })} onPress={onPress} className="size-24 rounded-md overflow-hidden border border-border bg-muted">
         {file.path ? (
           <Image source={{ uri: `${session.server}${file.path}`, headers: { Authorization: `Bearer ${session.token}` } }} resizeMode="cover" className="size-full" accessibilityIgnoresInvertColors />
         ) : null}
@@ -76,11 +79,12 @@ function Thumbnail({ file, opening, onPress, onRemove }: { file: ShownFile; open
 
 function FileChip({ file, opening, onPress, onRemove }: { file: ShownFile; opening: boolean; onPress: () => void; onRemove?: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('shell')
   return (
     <View className="self-start max-w-full">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open ${file.name}`}
+        accessibilityLabel={t('attachments.openFile', { name: file.name })}
         onPress={onPress}
         className={`min-h-9 flex-row items-center gap-2 pl-2.5 rounded-md border border-border bg-card active:bg-muted ${onRemove ? 'pr-8' : 'pr-2.5'}`}
       >
@@ -97,10 +101,11 @@ function FileChip({ file, opening, onPress, onRemove }: { file: ShownFile; openi
 
 function DeletedChip({ name }: { name: string }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['tasks', 'shell'])
   return (
-    <View accessibilityLabel={`Deleted file ${name}`} className="self-start max-w-full min-h-9 flex-row items-center gap-2 px-2.5 rounded-md border border-dashed border-border">
+    <View accessibilityLabel={t('tasks:files.deletedNamed', { name })} className="self-start max-w-full min-h-9 flex-row items-center gap-2 px-2.5 rounded-md border border-dashed border-border">
       <Icon name="documentDownload" size={16} color={colors.mutedForeground} />
-      <Text className="font-noto-medium text-[13px] text-muted-foreground">Deleted file</Text>
+      <Text className="font-noto-medium text-[13px] text-muted-foreground">{t('shell:attachments.deletedFile')}</Text>
       <Text numberOfLines={1} className="text-[12px] text-muted-foreground shrink">{name}</Text>
     </View>
   )
@@ -109,10 +114,12 @@ function DeletedChip({ name }: { name: string }) {
 /** Sits over the corner of a thumbnail, or (`center`) at the end of a file chip; a sibling, never inside the open button. */
 function RemoveButton({ name, onPress, center = false }: { name: string; onPress: () => void; center?: boolean }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('shell')
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Remove ${name}`}
+      accessibilityLabel={t('attachments.remove', { name })}
+
       hitSlop={8}
       onPress={onPress}
       className={`absolute size-5 rounded-full items-center justify-center bg-popover border border-border ${center ? 'top-2 right-2' : 'top-1 right-1'}`}

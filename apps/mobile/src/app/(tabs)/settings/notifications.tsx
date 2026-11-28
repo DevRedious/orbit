@@ -1,10 +1,13 @@
+import i18next from 'i18next'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AppState, Linking, Platform, View } from 'react-native'
 
 import { ACCOUNT_NAV, Badge, Note, RowIcon, RowText, SettingsCard, SettingsRow, SettingsShell, Toggle } from '../../../components/settings/Shell'
 import { NOTIFICATION_CHOICES } from '../../../data/account-api'
 import { shortDate } from '../../../data/format'
 import { useApnsDevices, useFcmDevices, useNotificationPrefs, usePushDevices, useRemovePushDevice, useSaveNotificationPrefs, useSendTestPush } from '../../../hooks/account'
+import { problemMessage } from '../../../i18n/problem'
 import { type ThisDevice as ThisDeviceState, useRemovePhoneDevice, useThisDevice, useTurnOnPush } from '../../../push'
 import { useIsGuest } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
@@ -15,7 +18,11 @@ import { Button, Text } from '../../../ui'
  * lists the browsers and the phones that get them, from the server. Other devices (how long this browser window waits) and
  * Sounds (this browser's notification sounds) are settings of a browser, kept in its storage, so the app leaves them out.
  */
+/** An API error in the UI language, or the error's own text. */
+const failure = (error: unknown) => problemMessage(error, errorMessage(error))
+
 export default function NotificationsScreen() {
+  const { t } = useTranslation(['settings', 'common'])
   const prefs = useNotificationPrefs()
   const save = useSaveNotificationPrefs()
   const current = prefs.data
@@ -29,21 +36,21 @@ export default function NotificationsScreen() {
 
   return (
     <SettingsShell title="Account settings" nav={ACCOUNT_NAV} onRefresh={() => Promise.all([prefs.refetch(), devices.refetch(), apns.refetch(), fcm.refetch(), here.refetch()])}>
-      <SettingsCard title="This device" description="Get a notification here when you are not looking at Orbit.">
+      <SettingsCard title={t('notifications.thisDevice.title')} description={t('notifications.thisDevice.description')}>
         <ThisDevice />
       </SettingsCard>
-      <SettingsCard title="Devices" flush>
+      <SettingsCard title={t('notifications.devices')} flush>
         <Devices />
       </SettingsCard>
-      <SettingsCard title="Notify me about" description="These apply to all your devices.">
+      <SettingsCard title={t('notifications.notifyAbout.title')} description={t('notifications.notifyAbout.description')}>
         {!current ? (
           prefs.isError ? (
             <View className="gap-2 items-start">
-              <Note error>Your choices could not be loaded.</Note>
-              <Button label="Retry" variant="ghost" onPress={() => void prefs.refetch()} />
+              <Note error>{t('notifications.preferencesFailed')}</Note>
+              <Button label={t('common:retry')} variant="ghost" onPress={() => void prefs.refetch()} />
             </View>
           ) : (
-            <Note loading>Loading…</Note>
+            <Note loading>{t('loading')}</Note>
           )
         ) : (
           <View className="gap-4">
@@ -51,12 +58,12 @@ export default function NotificationsScreen() {
               {choices.map(({ field, label }, index) => (
                 <View key={field} className={`flex-row items-center justify-between gap-4 border-border ${index === 0 ? 'pt-0 border-t-0' : 'pt-3 border-t'} ${index === choices.length - 1 ? 'pb-0' : 'pb-3'}`}>
                   <Text className="font-noto-medium text-[14px] flex-1">{label}</Text>
-                  <Toggle label={label} value={current[field]} onChange={(checked) => save.mutate({ ...current, [field]: checked })} />
+                  <Toggle label={label} value={current[field] ?? true} onChange={(checked) => save.mutate({ ...current, [field]: checked })} />
                 </View>
               ))}
             </View>
-            <Text className="text-[12px] text-muted-foreground">Do not disturb turns all of these off. Muted channels never notify.</Text>
-            {save.isError ? <Note error>Could not save your choice. {errorMessage(save.error)}</Note> : null}
+            <Text className="text-[12px] text-muted-foreground">{t('notifications.doNotDisturb')}</Text>
+            {save.isError ? <Note error>{`${t('notifications.mobile.saveFailed')} ${failure(save.error)}`}</Note> : null}
           </View>
         )}
       </SettingsCard>
@@ -68,19 +75,19 @@ const PARAGRAPH = 'text-[14px] leading-[21px] text-muted-foreground'
 
 const android = Platform.OS === 'android'
 
-const STATE_TEXT: Record<Exclude<ThisDeviceState['state'], 'unsupported'>, string> = {
-  on: 'Notifications are on for this device.',
-  off: 'Notifications are off on this device.',
-  denied: android
-    ? 'Notifications are off for Orbit in the Android settings. Turn them on there, then come back.'
-    : 'Notifications are off for Orbit in iOS Settings. Turn on Allow Notifications there, then come back.',
-  not_configured: android
-    ? 'This server cannot send notifications to the Android app. To get them on this phone, open Orbit in Chrome and turn on notifications there.'
-    : 'For now, the app gets notifications only from Orbit Cloud. To get them on this iPhone from this server, open Orbit in Safari, add it to the Home Screen, and turn on notifications there.',
+/** What this phone's state means, in the UI language. */
+function stateText(state: Exclude<ThisDeviceState['state'], 'unsupported'>): string {
+  switch (state) {
+    case 'on': return i18next.t('settings:notifications.on')
+    case 'off': return i18next.t('settings:notifications.off')
+    case 'denied': return i18next.t(android ? 'settings:notifications.mobile.deniedAndroid' : 'settings:notifications.mobile.deniedIos')
+    case 'not_configured': return i18next.t(android ? 'settings:notifications.mobile.notConfiguredAndroid' : 'settings:notifications.mobile.notConfiguredIos')
+  }
 }
 
 /** Whether this phone gets notifications, with the button that changes it, as the web's This device. */
 function ThisDevice() {
+  const { t } = useTranslation(['settings', 'common'])
   const device = useThisDevice({ refresh: true })
   const turnOn = useTurnOnPush()
   const test = useSendTestPush()
@@ -100,40 +107,40 @@ function ThisDevice() {
     if (device.isError) {
       return (
         <View className="gap-2 items-start">
-          <Note error>Could not check this device. {errorMessage(device.error)}</Note>
-          <Button label="Retry" variant="ghost" onPress={() => void device.refetch()} />
+          <Note error>{`${t('notifications.mobile.checkFailed')} ${failure(device.error)}`}</Note>
+          <Button label={t('common:retry')} variant="ghost" onPress={() => void device.refetch()} />
         </View>
       )
     }
-    return <Note>Checking this device…</Note>
+    return <Note>{t('notifications.checking')}</Note>
   }
   if (state.state === 'unsupported') {
     return (
       <Text className={PARAGRAPH}>
         {state.reason === 'expo-go'
           ? android
-            ? 'Expo Go cannot get Orbit notifications. Install a build of the Orbit app to get them here.'
-            : 'Expo Go cannot get Orbit notifications. Install Orbit from TestFlight or the App Store to get them here.'
-          : 'This app gets notifications on iPhone, iPad and Android only. Turn them on in Orbit in a browser to be notified there.'}
+            ? t('notifications.mobile.expoGoAndroid')
+            : t('notifications.mobile.expoGoIos')
+          : t('notifications.mobile.unsupportedPlatform')}
       </Text>
     )
   }
 
   const sendTest = () =>
     test.mutate(undefined, {
-      onSuccess: (count) => setSent(`Sent to ${count} ${count === 1 ? 'device' : 'devices'}.`),
-      onError: (error) => setSent(`Could not send the test notification. ${errorMessage(error)}`),
+      onSuccess: (count) => setSent(t('notifications.mobile.testSent', { count })),
+      onError: (error) => setSent(`${t('notifications.mobile.testFailed')} ${failure(error)}`),
     })
 
   return (
     <View className="gap-3">
-      <Text className={PARAGRAPH}>{STATE_TEXT[state.state]}</Text>
+      <Text className={PARAGRAPH}>{stateText(state.state)}</Text>
       <View className="flex-row flex-wrap items-center gap-2">
-        {state.state === 'off' ? <Button label="Turn on notifications" loading={turnOn.isPending} onPress={() => turnOn.mutate()} /> : null}
-        {state.state === 'denied' ? <Button label="Open Settings" variant="outline" onPress={() => void Linking.openSettings()} /> : null}
-        {state.state === 'on' ? <Button label="Send a test notification" variant="outline" loading={test.isPending} onPress={sendTest} /> : null}
+        {state.state === 'off' ? <Button label={t('notifications.turnOn')} loading={turnOn.isPending} onPress={() => turnOn.mutate()} /> : null}
+        {state.state === 'denied' ? <Button label={t('notifications.mobile.openSettings')} variant="outline" onPress={() => void Linking.openSettings()} /> : null}
+        {state.state === 'on' ? <Button label={t('notifications.sendTest')} variant="outline" loading={test.isPending} onPress={sendTest} /> : null}
       </View>
-      {turnOn.isError ? <Note error>Could not turn on notifications. {errorMessage(turnOn.error)}</Note> : null}
+      {turnOn.isError ? <Note error>{`${t('notifications.mobile.enableFailed')} ${failure(turnOn.error)}`}</Note> : null}
       {sent ? <Note error={test.isError}>{sent}</Note> : null}
     </View>
   )
@@ -141,6 +148,7 @@ function ThisDevice() {
 
 /** The web's Devices card: the browsers and the phones that get notifications, each with Remove. */
 function Devices() {
+  const { t } = useTranslation(['settings', 'common'])
   const browsers = usePushDevices()
   const apns = useApnsDevices()
   const fcm = useFcmDevices()
@@ -158,28 +166,28 @@ function Devices() {
   const removeError = removeBrowser.error ?? removePhone.error
   return (
     <>
-      {pending ? <SettingsRow first><Note loading>Loading devices…</Note></SettingsRow> : null}
+      {pending ? <SettingsRow first><Note loading>{t('notifications.devicesLoading')}</Note></SettingsRow> : null}
       {failed ? (
         <SettingsRow first>
-          <Note error>Devices could not be loaded.</Note>
-          <Button label="Retry" variant="ghost" onPress={() => void Promise.all([browsers.refetch(), apns.refetch(), fcm.refetch()])} />
+          <Note error>{t('notifications.devicesFailed')}</Note>
+          <Button label={t('common:retry')} variant="ghost" onPress={() => void Promise.all([browsers.refetch(), apns.refetch(), fcm.refetch()])} />
         </SettingsRow>
       ) : null}
       {!pending && !failed && list.length === 0 ? (
         <SettingsRow first>
-          <Text className="flex-1 text-[14px] leading-[21px] text-muted-foreground">No device gets notifications yet.</Text>
+          <Text className="flex-1 text-[14px] leading-[21px] text-muted-foreground">{t('notifications.noDevices')}</Text>
         </SettingsRow>
       ) : null}
       {!pending && !failed
         ? list.map((device, index) => (
             <SettingsRow key={device.id} first={index === 0}>
               <RowIcon icon={device.mobile ? 'mobile' : 'monitor'} />
-              <RowText title={device.label} subtitle={`Added ${shortDate(device.created_at)}`} badges={device.id === hereId ? <Badge label="This device" /> : undefined} />
-              <Button label="Remove" variant="ghost" disabled={removeBrowser.isPending || removePhone.isPending} onPress={device.remove} />
+              <RowText title={device.label} subtitle={t('notifications.added', { date: shortDate(device.created_at) })} badges={device.id === hereId ? <Badge label={t('notifications.thisDeviceBadge')} /> : undefined} />
+              <Button label={t('remove')} variant="ghost" disabled={removeBrowser.isPending || removePhone.isPending} onPress={device.remove} />
             </SettingsRow>
           ))
         : null}
-      {removeError ? <SettingsRow><Note error>The device could not be removed. {errorMessage(removeError)}</Note></SettingsRow> : null}
+      {removeError ? <SettingsRow><Note error>{`${t('notifications.mobile.removeFailed')} ${failure(removeError)}`}</Note></SettingsRow> : null}
     </>
   )
 }

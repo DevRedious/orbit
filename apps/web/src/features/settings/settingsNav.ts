@@ -1,7 +1,7 @@
 import { useContext, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ParseKeys } from 'i18next'
-import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, UserTag } from 'reicon-react'
+import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor } from 'reicon-react'
 import type { Permission } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
@@ -58,6 +58,10 @@ const AREAS: Record<SettingsAreaName, AreaDef> = {
         ],
       },
       {
+        label: 'nav.sections.tasks',
+        items: [{ to: '/settings/task-fields', label: 'nav.items.taskFields', icon: TaskSquare }],
+      },
+      {
         label: 'nav.sections.chat',
         items: [
           { to: '/settings/emoji', label: 'nav.items.emoji', icon: SmileCircle, permission: 'chat.manage' },
@@ -72,7 +76,11 @@ const AREAS: Record<SettingsAreaName, AreaDef> = {
           { to: '/settings/mail/providers', label: 'nav.items.mailProviders', icon: Routing, permission: 'mail.manage', mail: true },
           { to: '/settings/mail/mailboxes', label: 'nav.items.mailboxes', icon: DirectInbox, permission: 'mail.manage', mail: true },
           { to: '/settings/mail/labels', label: 'nav.items.mailLabels', icon: Tag, permission: 'mail.manage', mail: true },
+          { to: '/settings/mail/sending', label: 'nav.items.mailSending', icon: Send2, permission: 'mail.manage', mail: true },
+          { to: '/settings/mail/suppressions', label: 'nav.items.mailSuppressions', icon: ShieldCross, permission: 'mail.manage', mail: true },
           { to: '/settings/mail/failed', label: 'nav.items.failedMail', icon: SmsTracking, permission: 'mail.manage', mail: true },
+          // every member's own: signatures, undo send, snippets, vacation reply
+          { to: '/settings/mail/me', label: 'nav.items.mailPreferences', icon: Mail, mail: true },
         ],
       },
       {
@@ -84,6 +92,7 @@ const AREAS: Record<SettingsAreaName, AreaDef> = {
           // every member but a guest may create a personal export token there
           { to: '/settings/api-tokens', label: 'nav.items.apiTokens', icon: Key, permission: 'workspace.export_personal' },
           { to: '/settings/webhooks', label: 'nav.items.webhooks', icon: Global, permission: 'integrations.manage' },
+          { to: '/settings/custom-pages', label: 'nav.items.customPages', icon: Monitor, permission: 'workspace.update' },
         ],
       },
       {
@@ -107,6 +116,7 @@ const AREAS: Record<SettingsAreaName, AreaDef> = {
           { to: '/profile', label: 'nav.items.profile', icon: User, end: true },
           { to: '/profile/security', label: 'nav.items.security', icon: Lock },
           { to: '/profile/sessions', label: 'nav.items.sessions', icon: ShieldCheck },
+          { to: '/profile/github', label: 'nav.items.github', icon: Link2 },
           { to: '/profile/blocked', label: 'nav.items.blocked', icon: UserBlock },
         ],
       },
@@ -138,9 +148,14 @@ const AREAS: Record<SettingsAreaName, AreaDef> = {
           { to: '/admin', label: 'nav.items.general', icon: Settings, end: true },
           { to: '/admin/users', label: 'nav.items.users', icon: Users },
           { to: '/admin/email', label: 'nav.items.email', icon: Mail },
-          { to: '/admin/mail', label: 'nav.items.inboundMail', icon: DirectInbox },
           { to: '/admin/sign-in-providers', label: 'nav.items.signInProviders', icon: Login },
           { to: '/admin/limits', label: 'nav.items.limits', icon: Chart },
+        ],
+      },
+      {
+        label: 'nav.sections.apps',
+        items: [
+          { to: '/admin/mail', label: 'nav.items.mail', icon: DirectInbox },
         ],
       },
       {
@@ -168,6 +183,22 @@ const AREAS: Record<SettingsAreaName, AreaDef> = {
 export const phonePath = (item: SettingsNavItem) => (item.end ? `${item.to}/general` : item.to)
 
 const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`)
+
+/** Admin → Limits has its own sidebar menu: one page for each kind of limit. */
+export const ADMIN_LIMITS_ITEMS: Array<Omit<SettingsNavItem, 'label'> & { label: SettingsKey }> = [
+  { to: '/admin/limits/workspaces', label: 'nav.items.limitsWorkspaces', icon: Users },
+  { to: '/admin/limits/email', label: 'nav.items.limitsEmail', icon: Mail, mail: true },
+]
+
+/** The path opens a page of Admin → Limits. */
+export const isAdminLimitsPath = (pathname: string) => under(pathname, '/admin/limits')
+
+/** The Limits pages this server has: Email only while Mail is on. */
+export function useAdminLimitsItems(): SettingsNavItem[] {
+  const { t } = useTranslation('settings')
+  const mail = useMailEnabled()
+  return ADMIN_LIMITS_ITEMS.filter((item) => !item.mail || mail).map((item) => ({ ...item, label: t(item.label) }))
+}
 
 /** The settings area a route belongs to; the sidebar shows that area's links instead of the app links. */
 export function settingsAreaOf(pathname: string): SettingsAreaName | null {

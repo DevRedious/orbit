@@ -1,7 +1,10 @@
+import { daysUntilPurge } from '@orbit/api/trash'
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, ScrollView, View } from 'react-native'
 
+import { i18n } from '../../i18n'
 import { alpha, useTheme } from '../../theme'
 import { EmptyState, IconButton, LoadingView, PaneHeader, SafeAreaView, Text } from '../../ui'
 
@@ -10,16 +13,17 @@ const backToTrash = () => (router.canGoBack() ? router.back() : router.navigate(
 /** A read-only preview of a trashed record: back to the trash, the red trash banner, then the record. */
 export function TrashPreview({ title, banner, error, loading, gone, children }: { title: string; banner?: ReactNode; error?: string | null; loading?: boolean; gone?: 'task' | 'project'; children?: ReactNode }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <PaneHeader className="min-h-12 px-3">
-        <IconButton icon="back" label="Back to trash" color={alpha(colors.mutedForeground, 0.7)} onPress={backToTrash} />
+        <IconButton icon="back" label={t('trash.back')} color={alpha(colors.mutedForeground, 0.7)} onPress={backToTrash} />
         <Text numberOfLines={1} className="font-noto-semibold text-[13px] flex-1 min-w-0">
-          {title ? `Trash / ${title}` : 'Trash'}
+          {title ? t('trash.breadcrumb', { title }) : t('trash.title')}
         </Text>
       </PaneHeader>
       {gone ? (
-        <EmptyState icon="trash" title={`This ${gone} is not in the trash`} description="It was restored or deleted forever." />
+        <EmptyState icon="trash" title={gone === 'task' ? t('trash.goneTask') : t('trash.goneProject')} description={t('trash.goneDescription')} />
       ) : loading ? (
         <LoadingView />
       ) : (
@@ -43,11 +47,25 @@ export function TrashBanner({ text, children }: { text: string; children: ReactN
   )
 }
 
+/**
+ * "Ana moved this task to Trash Nov 6. It will be permanently deleted in 26 days." — `trashedNotice` of
+ * `@orbit/api/trash` in the current language.
+ */
+export function trashNotice(kind: 'task' | 'project', deletedBy: string | undefined, deletedAt: string, now = Date.now()): string {
+  const day = new Date(deletedAt).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' })
+  const days = daysUntilPurge(deletedAt, now)
+  const when = days === 0 ? i18n.t('tasks:trash.purgeToday') : i18n.t('tasks:trash.purgeInDays', { count: days })
+  const name = deletedBy ?? i18n.t('tasks:someone')
+  return kind === 'task' ? i18n.t('tasks:trash.noticeTask', { name, day, when }) : i18n.t('tasks:trash.noticeProject', { name, day, when })
+}
+
 /** The native confirm before Delete forever. */
+
 export function confirmDeleteForever(name: string, description: string, onConfirm: () => void) {
-  Alert.alert(`Delete “${name}” forever?`, description, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Delete forever', style: 'destructive', onPress: onConfirm },
+  Alert.alert(i18n.t('tasks:trash.purgeTitle', { name }), description, [
+    { text: i18n.t('tasks:cancel'), style: 'cancel' },
+    { text: i18n.t('tasks:trash.deleteForever'), style: 'destructive', onPress: onConfirm },
+
   ])
 }
 

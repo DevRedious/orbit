@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
 import { Select } from '../components/settings/Shell'
@@ -20,14 +21,17 @@ const CLOUD_SERVER = 'https://app.orbit.so'
 const ENV_SERVER = process.env.EXPO_PUBLIC_ORBIT_SERVER
 const CUSTOM_DEFAULT = ENV_SERVER && normalizeServer(ENV_SERVER) !== CLOUD_SERVER ? ENV_SERVER : ''
 type ServerKind = 'cloud' | 'custom'
-const SERVER_OPTIONS = [
-  { value: 'cloud', label: 'Orbit Cloud' },
-  { value: 'custom', label: 'Custom' },
-] as const satisfies readonly { value: ServerKind; label: string }[]
+// Orbit Cloud is the product's name: only Custom is translated
+const serverOptions = (custom: string) =>
+  [
+    { value: 'cloud', label: 'Orbit Cloud' },
+    { value: 'custom', label: custom },
+  ] as const satisfies readonly { value: ServerKind; label: string }[]
 // The development seed user (`just seed`), as on the web sign-in page.
 const DEV_USER = __DEV__ ? { email: 'test@example.com', password: 'password' } : { email: '', password: '' }
 
 export default function SignInScreen() {
+  const { t } = useTranslation(['auth', 'shell'])
   const { state, signIn } = useSession()
   const { colors } = useTheme()
   const [step, setStep] = useState<Step>({ name: 'credentials' })
@@ -40,6 +44,8 @@ export default function SignInScreen() {
   const [linkPassword, setLinkPassword] = useState('')
   const [busy, setBusy] = useState<'password' | 'passkey' | Provider | null>(null)
   const [error, setError] = useState(state.status === 'signed_out' ? state.error : undefined)
+  // a passkey or provider error shows under its button, not under the password field it has nothing to do with
+  const [errorFromButton, setErrorFromButton] = useState(false)
   const current = looksLikeServer(server) ? normalizeServer(server) : null
   // asks the typed server which providers it offers once typing pauses
   const typedServer = useDebounced(current, 600)
@@ -58,6 +64,7 @@ export default function SignInScreen() {
   const run = async (kind: 'password' | 'passkey' | Provider, action: () => Promise<void>) => {
     setBusy(kind)
     setError(undefined)
+    setErrorFromButton(kind !== 'password')
     try {
       await action()
     } catch (cause) {
@@ -101,6 +108,8 @@ export default function SignInScreen() {
     setStep({ name: 'credentials' })
     setCode('')
     setLinkPassword('')
+    // the only message here is a provider sign-in that must start over
+    setErrorFromButton(true)
     setError(message)
   }
 
@@ -123,12 +132,12 @@ export default function SignInScreen() {
 
   const credentials = step.name === 'credentials'
   const linking = step.name === 'password' ? providerLabel(step.challenge.provider, options.data?.oidc_name) : null
-  const title = credentials ? 'Orbit' : linking ? `Connect ${linking}` : 'Two-factor code'
+  const title = credentials ? 'Orbit' : linking ? t('linkPassword.title', { provider: linking }) : t('mobile.twoFactorTitle')
   const subtitle = credentials
-    ? 'Sign in to your tasks, docs, mail and chat.'
+    ? t('login.description')
     : step.name === 'password'
-      ? `An Orbit account for ${step.challenge.email} already exists. Enter its password to connect your ${linking} account. You only do this once.`
-      : 'Enter the 6-digit code from your authenticator app, or a recovery code.'
+      ? t('linkPassword.description', { email: step.challenge.email, provider: linking ?? '' })
+      : t('twoFactor.hint')
 
   return (
     <View
@@ -148,15 +157,15 @@ export default function SignInScreen() {
             {step.name === 'credentials' ? (
               <>
                 <View className="gap-2">
-                  <Text className="font-noto-medium text-[14px] leading-[19.25px]">Server</Text>
-                  <Select label="Server" value={serverKind} options={SERVER_OPTIONS} onChange={setServerKind} />
+                  <Text className="font-noto-medium text-[14px] leading-[19.25px]">{t('mobile.server')}</Text>
+                  <Select label={t('mobile.server')} value={serverKind} options={serverOptions(t('mobile.customServer'))} onChange={setServerKind} />
                 </View>
                 {serverKind === 'custom' ? (
-                  <Input label="Server address" required placeholder="orbit.example.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" textContentType="URL" value={customServer} onChangeText={setCustomServer} />
+                  <Input label={t('mobile.serverAddress')} required placeholder="orbit.example.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" textContentType="URL" value={customServer} onChangeText={setCustomServer} />
                 ) : null}
-                <Input label="Email" required placeholder="you@example.com" autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" value={email} onChangeText={setEmail} />
+                <Input label={t('fields.email')} required placeholder="you@example.com" autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" value={email} onChangeText={setEmail} />
                 <Input
-                  label="Password"
+                  label={t('fields.password')}
                   required
                   secureTextEntry
                   autoComplete="current-password"
@@ -165,26 +174,26 @@ export default function SignInScreen() {
                   onChangeText={setPassword}
                   returnKeyType="go"
                   onSubmitEditing={() => server && email && password && submitCredentials()}
-                  error={error}
+                  error={errorFromButton ? undefined : error}
                 />
                 {server.trim() ? (
                   <Text accessibilityRole="link" onPress={() => void Linking.openURL(`${normalizeServer(server)}/recovery`)} className="self-end text-[13px] text-muted-foreground">
-                    Forgot password?
+                    {t('login.forgotPassword')}
                   </Text>
                 ) : null}
-                <Button label="Sign in" size="lg" block loading={busy === 'password'} disabled={busy !== null || !server || !email || !password} onPress={submitCredentials} />
+                <Button label={t('login.submit')} size="lg" block loading={busy === 'password'} disabled={busy !== null || !server || !email || !password} onPress={submitCredentials} />
                 {passkeys || providers.length > 0 ? (
                   <>
                     <View className="flex-row items-center gap-3">
                       <View className="h-px flex-1 bg-border" />
-                      <Text className="text-[12px] text-muted-foreground">or</Text>
+                      <Text className="text-[12px] text-muted-foreground">{t('mobile.or')}</Text>
                       <View className="h-px flex-1 bg-border" />
                     </View>
-                    {passkeys ? <Button label="Sign in with a passkey" variant="outline" size="lg" block loading={busy === 'passkey'} disabled={busy !== null} onPress={() => void continueWithPasskey()} /> : null}
+                    {passkeys ? <Button label={t('login.passkey')} variant="outline" size="lg" block loading={busy === 'passkey'} disabled={busy !== null} onPress={() => void continueWithPasskey()} /> : null}
                     {providers.map((provider) => (
                       <Button
                         key={provider}
-                        label={`Continue with ${providerLabel(provider, options.data?.oidc_name)}`}
+                        label={t('providers.continueWith', { provider: providerLabel(provider, options.data?.oidc_name) })}
                         icon={provider}
                         variant="outline"
                         size="lg"
@@ -194,13 +203,14 @@ export default function SignInScreen() {
                         onPress={() => void continueWith(provider)}
                       />
                     ))}
+                    {errorFromButton && error ? <Text className="text-[14px] leading-[21px] text-destructive">{error}</Text> : null}
                   </>
                 ) : null}
               </>
             ) : step.name === 'password' ? (
               <>
                 <Input
-                  label="Password"
+                  label={t('fields.password')}
                   required
                   secureTextEntry
                   autoComplete="current-password"
@@ -213,14 +223,14 @@ export default function SignInScreen() {
                   error={error}
                 />
                 <View className="gap-3">
-                  <Button label="Connect and sign in" size="lg" block loading={busy !== null} disabled={!linkPassword} onPress={() => submitLink(step)} />
-                  <Button label="Back" variant="outline" size="lg" block disabled={busy !== null} onPress={() => back()} />
+                  <Button label={t('linkPassword.submit')} size="lg" block loading={busy !== null} disabled={!linkPassword} onPress={() => submitLink(step)} />
+                  <Button label={t('back')} variant="outline" size="lg" block disabled={busy !== null} onPress={() => back()} />
                 </View>
               </>
             ) : (
               <>
                 <Input
-                  label="Code"
+                  label={t('mobile.code')}
                   required
                   placeholder="123456"
                   autoCapitalize="none"
@@ -234,9 +244,9 @@ export default function SignInScreen() {
                   error={error}
                 />
                 <View className="gap-3">
-                  <Button label="Verify" size="lg" block loading={busy !== null} disabled={!code.trim()} onPress={() => submitCode(step)} />
+                  <Button label={t('twoFactor.submit')} size="lg" block loading={busy !== null} disabled={!code.trim()} onPress={() => submitCode(step)} />
                   <Button
-                    label="Back"
+                    label={t('back')}
                     variant="outline"
                     size="lg"
                     block
@@ -249,15 +259,14 @@ export default function SignInScreen() {
           </View>
         </View>
         <Text className="mt-4 w-full max-w-115 self-center text-center text-[12px] leading-[18px] text-muted-foreground">
-          By signing in, you agree to the{' '}
-          <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(TERMS_OF_SERVICE_URL).catch(() => undefined)} className="text-[12px] leading-[18px] text-muted-foreground underline">
-            Terms of service
-          </Text>{' '}
-          and the{' '}
-          <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => undefined)} className="text-[12px] leading-[18px] text-muted-foreground underline">
-            Privacy policy
-          </Text>
-          .
+          <Trans
+            t={t}
+            i18nKey="mobile.agreement"
+            components={{
+              terms: <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(TERMS_OF_SERVICE_URL).catch(() => undefined)} className="text-[12px] leading-[18px] text-muted-foreground underline" />,
+              privacy: <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL).catch(() => undefined)} className="text-[12px] leading-[18px] text-muted-foreground underline" />,
+            }}
+          />
         </Text>
       </ScrollView>
     </View>

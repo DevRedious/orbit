@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest } from '../../../../components/settings/Dialog'
 import { AdminShell, FieldLabel, Note, OptionHint, OptionText, Segmented, Select, SetByEnvironment, SettingsCard, SettingsRow, Toggle } from '../../../../components/settings/Shell'
 import {
+  adminProblem,
   BACKUP_SCHEDULE_OPTIONS,
   type CompressionStatus,
   compressionText,
@@ -18,22 +20,22 @@ import {
   type StorageView,
 } from '../../../../data/admin-api'
 import { useInstanceSettings, useRemoveS3, useSaveS3, useSaveStorageOptions, useStartImageCompression } from '../../../../hooks/admin'
-import { errorMessage } from '../../../../session-context'
 import { Button, Input, LabelTip, Spinner, Text } from '../../../../ui'
 
 /** The web's Admin → Storage: an S3 bucket for attachments and backups, what goes there, and image compression. */
 export default function AdminStorageScreen() {
+  const { t } = useTranslation('admin')
   const settings = useInstanceSettings()
   const storage = settings.data?.storage
   const environment = settings.data?.environment
   return (
     <AdminShell onRefresh={() => settings.refetch()}>
-      {settings.isPending ? <SettingsCard title="Storage"><Note loading>Loading settings…</Note></SettingsCard> : null}
+      {settings.isPending ? <SettingsCard title={t('storage.title')}><Note loading>{t('loadingSettings')}</Note></SettingsCard> : null}
       {settings.isError ? (
-        <SettingsCard title="Storage">
+        <SettingsCard title={t('storage.title')}>
           <View className="flex-row items-center gap-2">
-            <Note error>Settings could not be loaded.</Note>
-            <Button label="Retry" variant="ghost" onPress={() => void settings.refetch()} />
+            <Note error>{t('settingsFailed')}</Note>
+            <Button label={t('retry')} variant="ghost" onPress={() => void settings.refetch()} />
           </View>
         </SettingsCard>
       ) : null}
@@ -49,6 +51,7 @@ export default function AdminStorageScreen() {
 }
 
 function BucketCard({ s3, locked }: { s3: S3View | null; locked: boolean }) {
+  const { t } = useTranslation(['admin', 'settings'])
   const save = useSaveS3()
   const remove = useRemoveS3()
   const [draft, setDraft] = useState(() => s3Draft(s3))
@@ -67,54 +70,54 @@ function BucketCard({ s3, locked }: { s3: S3View | null; locked: boolean }) {
 
   return (
     <SettingsCard
-      title="S3 bucket"
-      description="An S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …) for attachments and backups. Orbit writes, reads and deletes a test file before it saves."
+      title={t('storage.bucket.title')}
+      description={t('storage.bucket.description')}
     >
       <View className="gap-4">
-        <Input label="Endpoint" required placeholder="https://s3.eu-central-1.amazonaws.com" keyboardType="url" {...plain} editable={!locked} value={draft.endpoint} onChangeText={set('endpoint')} />
-        <Input label="Region" placeholder="us-east-1" {...plain} editable={!locked} value={draft.region} onChangeText={set('region')} />
-        <Input label="Bucket" required placeholder="orbit-files" {...plain} editable={!locked} value={draft.bucket} onChangeText={set('bucket')} />
-        <Input label="Prefix" placeholder="orbit" {...plain} editable={!locked} value={draft.prefix} onChangeText={set('prefix')} />
-        <Input label="Access key ID" required autoComplete="off" {...plain} editable={!locked} value={draft.access_key_id} onChangeText={set('access_key_id')} />
+        <Input label={t('settings:s3.endpoint')} required placeholder="https://s3.eu-central-1.amazonaws.com" keyboardType="url" {...plain} editable={!locked} value={draft.endpoint} onChangeText={set('endpoint')} />
+        <Input label={t('settings:s3.region')} placeholder="us-east-1" {...plain} editable={!locked} value={draft.region} onChangeText={set('region')} />
+        <Input label={t('settings:s3.bucket')} required placeholder="orbit-files" {...plain} editable={!locked} value={draft.bucket} onChangeText={set('bucket')} />
+        <Input label={t('settings:s3.prefix')} placeholder="orbit" {...plain} editable={!locked} value={draft.prefix} onChangeText={set('prefix')} />
+        <Input label={t('settings:s3.accessKey')} required autoComplete="off" {...plain} editable={!locked} value={draft.access_key_id} onChangeText={set('access_key_id')} />
         <Input
-          label="Secret access key"
+          label={t('settings:s3.secretKey')}
           required={!s3}
           secureTextEntry
           autoComplete="new-password"
           {...plain}
-          placeholder={s3 ? 'Saved. Leave empty to keep it.' : undefined}
+          placeholder={s3 ? t('savedSecret') : undefined}
           editable={!locked}
           value={draft.secret_access_key}
           onChangeText={set('secret_access_key')}
         />
         {/* the web's switch with its label after it */}
         <View className="flex-row items-center gap-2">
-          <Toggle label="Path-style URLs" value={draft.path_style} disabled={locked} onChange={(path_style) => edit({ path_style })} />
-          <View className="flex-1"><LabelTip label="Path-style URLs" text="For MinIO and some other S3-compatible services." className="text-[13px] leading-[18px] text-foreground" /></View>
+          <Toggle label={t('storage.bucket.mobile.pathStyle')} value={draft.path_style} disabled={locked} onChange={(path_style) => edit({ path_style })} />
+          <View className="flex-1"><LabelTip label={t('storage.bucket.mobile.pathStyle')} text={t('settings:s3.pathStyleHint')} className="text-[13px] leading-[18px] text-foreground" /></View>
         </View>
         {locked ? <SetByEnvironment variable="ORBIT_S3_*" /> : null}
-        {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
-        {remove.isError ? <Note error>{errorMessage(remove.error)}</Note> : null}
-        {save.isSuccess ? <Note>Bucket saved.</Note> : null}
-        {tried && !ready ? <Note error>Fill in the required fields.</Note> : null}
+        {save.isError ? <Note error>{adminProblem(save.error)}</Note> : null}
+        {remove.isError ? <Note error>{adminProblem(remove.error)}</Note> : null}
+        {save.isSuccess ? <Note>{t('storage.bucket.mobile.saved')}</Note> : null}
+        {tried && !ready ? <Note error>{t('storage.bucket.mobile.required')}</Note> : null}
         <View className="flex-row flex-wrap gap-2">
           {s3 ? (
             <Button
-              label="Remove"
+              label={t('remove')}
               variant="destructive"
               disabled={locked || remove.isPending}
               onPress={() =>
                 setConfirm({
-                  title: 'Remove the bucket?',
-                  description: 'Orbit stops using it. Backups already in the bucket stay there.',
-                  confirmLabel: 'Remove',
+                  title: t('storage.bucket.removeTitle'),
+                  description: t('storage.bucket.removeDescription'),
+                  confirmLabel: t('remove'),
                   danger: true,
                   onConfirm: () => remove.mutate(undefined, stored),
                 })
               }
             />
           ) : null}
-          <Button label={save.isPending ? 'Testing bucket…' : 'Save bucket'} disabled={locked || save.isPending} onPress={() => (ready ? save.mutate(s3Body(draft), stored) : setTried(true))} />
+          <Button label={save.isPending ? t('settings:s3.testing') : t('settings:s3.save')} disabled={locked || save.isPending} onPress={() => (ready ? save.mutate(s3Body(draft), stored) : setTried(true))} />
         </View>
       </View>
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
@@ -123,6 +126,7 @@ function BucketCard({ s3, locked }: { s3: S3View | null; locked: boolean }) {
 }
 
 function UsageCard({ storage, environment }: { storage: StorageView; environment: EnvironmentView }) {
+  const { t } = useTranslation('admin')
   const save = useSaveStorageOptions()
   const ready = Boolean(storage.s3)
   const moving = movingText(storage)
@@ -136,10 +140,10 @@ function UsageCard({ storage, environment }: { storage: StorageView; environment
     },
   })
   return (
-    <SettingsCard title="Usage" description="What Orbit keeps in the bucket, and how often it backs up by itself." flush>
+    <SettingsCard title={t('storage.usage.title')} description={t('storage.usage.description')} flush>
       <SettingsRow first>
-        <OptionText title="Files in S3" help={ready ? 'All uploaded files: task and comment attachments, doc and chat files, custom emoji, stickers, mail attachments and profile pictures. On: new files go to the bucket and existing files move there in the background. Off: they move back to this server.' : undefined}>
-          {ready ? null : <OptionHint>Save a bucket above first.</OptionHint>}
+        <OptionText title={t('storage.usage.attachments')} help={ready ? t('storage.usage.attachmentsHint') : undefined}>
+          {ready ? null : <OptionHint>{t('storage.usage.saveBucketFirst')}</OptionHint>}
           {moving ? (
             <View accessibilityRole="text" className="flex-row items-center gap-1.5">
               {/* the spinner stops when moving failed; Orbit only tries again later */}
@@ -148,36 +152,36 @@ function UsageCard({ storage, environment }: { storage: StorageView; environment
             </View>
           ) : null}
           {moved ? <OptionHint>{moved}</OptionHint> : null}
-          {storage.move_error ? <OptionHint error>Moving files stopped: {storage.move_error} Orbit tries again every ten minutes.</OptionHint> : null}
+          {storage.move_error ? <OptionHint error>{t('storage.usage.moveError', { error: storage.move_error })}</OptionHint> : null}
           {environment.attachments_in_s3 ? <SetByEnvironment variable="ORBIT_S3_ATTACHMENTS" /> : null}
         </OptionText>
         <Toggle
-          label="Files in S3"
+          label={t('storage.usage.attachments')}
           value={storage.attachments_in_s3}
           disabled={environment.attachments_in_s3 || (!ready && !storage.attachments_in_s3) || save.isPending}
           onChange={(attachments_in_s3) => change({ attachments_in_s3 })}
         />
       </SettingsRow>
       <SettingsRow>
-        <OptionText title="Backups in S3" help={ready ? 'On: each new backup is uploaded to the bucket and removed from this server, so a lost server loses no backups.' : undefined}>
-          {ready ? null : <OptionHint>Save a bucket above first.</OptionHint>}
+        <OptionText title={t('storage.usage.backups')} help={ready ? t('storage.usage.backupsHint') : undefined}>
+          {ready ? null : <OptionHint>{t('storage.usage.saveBucketFirst')}</OptionHint>}
           {environment.backups_in_s3 ? <SetByEnvironment variable="ORBIT_S3_BACKUPS" /> : null}
         </OptionText>
-        <Toggle label="Backups in S3" value={storage.backups_in_s3} disabled={environment.backups_in_s3 || (!ready && !storage.backups_in_s3) || save.isPending} onChange={(backups_in_s3) => change({ backups_in_s3 })} />
+        <Toggle label={t('storage.usage.backups')} value={storage.backups_in_s3} disabled={environment.backups_in_s3 || (!ready && !storage.backups_in_s3) || save.isPending} onChange={(backups_in_s3) => change({ backups_in_s3 })} />
       </SettingsRow>
       <View className="gap-2 border-t border-border px-4 py-3">
-        <OptionText title="Automatic backups" help="Orbit keeps the newest backup of each of the last 7 days and 4 weeks.">
+        <OptionText title={t('storage.usage.automatic')} help={t('storage.usage.automaticHint')}>
           {environment.backup_schedule ? <SetByEnvironment variable="ORBIT_AUTOMATIC_BACKUPS" /> : null}
         </OptionText>
-        <Segmented label="Automatic backups" value={storage.backup_schedule} options={BACKUP_SCHEDULE_OPTIONS} disabled={environment.backup_schedule} onChange={(backup_schedule) => (save.isPending ? undefined : change({ backup_schedule }))} />
+        <Segmented label={t('storage.usage.automatic')} value={storage.backup_schedule} options={BACKUP_SCHEDULE_OPTIONS} disabled={environment.backup_schedule} onChange={(backup_schedule) => (save.isPending ? undefined : change({ backup_schedule }))} />
       </View>
       {ready ? (
         <View className="gap-2 border-t border-border px-4 py-3">
-          <OptionText title="Keep deleted files in S3" help="A deleted or replaced attachment file (for example an image original after Compress images) stays in the bucket this long, then Orbit deletes it. Backups do not contain S3 files: restoring a backup older than this can miss files. The default, 40 days, covers all kept backups.">
+          <OptionText title={t('storage.usage.keepDeleted')} help={t('storage.usage.keepDeletedHint')}>
             {environment.s3_keep_deleted_days ? <SetByEnvironment variable="ORBIT_S3_KEEP_DELETED_DAYS" /> : null}
           </OptionText>
           <Select
-            label="Keep deleted files in S3"
+            label={t('storage.usage.keepDeleted')}
             value={String(storage.s3_keep_deleted_days)}
             options={keepDeletedOptions(storage.s3_keep_deleted_days)}
             disabled={environment.s3_keep_deleted_days || save.isPending}
@@ -185,25 +189,26 @@ function UsageCard({ storage, environment }: { storage: StorageView; environment
           />
         </View>
       ) : null}
-      {save.isError ? <View className="border-t border-border px-4 py-3"><Note error>{errorMessage(save.error)}</Note></View> : null}
+      {save.isError ? <View className="border-t border-border px-4 py-3"><Note error>{adminProblem(save.error)}</Note></View> : null}
     </SettingsCard>
   )
 }
 
 /** Makes images that were uploaded before the client shrank them smaller, on this server and in S3. */
 function ImagesCard({ status }: { status: CompressionStatus }) {
+  const { t } = useTranslation('admin')
   const start = useStartImageCompression()
   const progress = compressionText(status)
   return (
-    <SettingsCard title="Images" description="Large images keep their original size if they were uploaded before Orbit made images smaller on upload." flush>
+    <SettingsCard title={t('storage.images.title')} description={t('storage.images.description')} flush>
       <View className="gap-3 px-4 py-3">
-        <OptionText title="Compress images" help="Scales JPEG, PNG and WebP images of 512 KB or more to at most 2560 px and saves them as WebP. The originals are replaced; GIFs and other files stay as they are.">
+        <OptionText title={t('storage.images.compress')} help={t('storage.images.compressHint')}>
           {progress ? <OptionHint>{progress}</OptionHint> : null}
-          {status.error ? <OptionHint error>Compression stopped: {status.error}</OptionHint> : null}
-          {start.isError ? <OptionHint error>{errorMessage(start.error)}</OptionHint> : null}
+          {status.error ? <OptionHint error>{t('storage.images.error', { error: status.error })}</OptionHint> : null}
+          {start.isError ? <OptionHint error>{adminProblem(start.error)}</OptionHint> : null}
         </OptionText>
         <View className="flex-row justify-end">
-          <Button label={status.running ? 'Compressing…' : 'Compress images'} variant="outline" disabled={status.running || start.isPending} onPress={() => start.mutate()} />
+          <Button label={status.running ? t('storage.images.compressing') : t('storage.images.compress')} variant="outline" disabled={status.running || start.isPending} onPress={() => start.mutate()} />
         </View>
       </View>
     </SettingsCard>

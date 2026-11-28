@@ -5,12 +5,15 @@ import type { MailProviderKind, MailProviderSecretsBody, MailProviderSettings, M
 import { Modal } from '@/components/common/Modal'
 import { Button } from '@/components/ui/button'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { InfoTip } from '@/components/common/InfoTip'
+import { TagInput } from '@/components/common/TagInput'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCreateProvider, useUpdateProvider } from '@/features/mail/api/mutations'
 import type { ProviderScope } from '@/features/mail/api/queries'
-import { mailProblem, PROVIDER_LABELS } from './mailSettingsLib'
+import { defaultMxHosts, mailProblem, PROVIDER_LABELS } from './mailSettingsLib'
+import { ProviderLinks } from './ProviderLinks'
 
 const RECOMMENDED: MailProviderKind = 'postshiba'
 const KINDS = Object.keys(PROVIDER_LABELS) as MailProviderKind[]
@@ -22,27 +25,24 @@ const MAILGUN_REGIONS = [
 
 type SettingsKey = ParseKeys<'settings'>
 
-/** The secrets each kind needs from its provider; Orbit makes Cloudflare's and Postmark's. `hint` is a key, or literal when `literalHint`. */
-const SECRET_FIELDS: Record<MailProviderKind, { name: keyof MailProviderSecretsBody; label: SettingsKey; hint?: SettingsKey; literalHint?: string }[]> = {
+/** The secrets each kind needs from its provider; Orbit makes Cloudflare's and Postmark's. `label` and `hint` are keys. */
+const SECRET_FIELDS: Record<MailProviderKind, { name: keyof MailProviderSecretsBody; label: SettingsKey; hint?: SettingsKey }[]> = {
   postshiba: [
     { name: 'api_key', label: 'mail.providerForm.secrets.apiKey', hint: 'mail.providerForm.secrets.postshibaApiKeyHint' },
     { name: 'webhook_secret', label: 'mail.providerForm.secrets.inboxSigningSecret', hint: 'mail.providerForm.secrets.inboxSigningSecretHint' },
   ],
   cloudflare: [],
   postmark: [],
-  mailgun: [{ name: 'signing_key', label: 'mail.providerForm.secrets.mailgunSigningKey' }],
+  mailgun: [{ name: 'signing_key', label: 'mail.providerForm.secrets.mailgunSigningKey', hint: 'mail.providerForm.secrets.mailgunSigningKeyHint' }],
   resend: [
     { name: 'api_key', label: 'mail.providerForm.secrets.apiKey', hint: 'mail.providerForm.secrets.resendApiKeyHint' },
-    { name: 'webhook_secret', label: 'mail.providerForm.secrets.webhookSigningSecret', literalHint: 'whsec_…' },
+    { name: 'webhook_secret', label: 'mail.providerForm.secrets.webhookSigningSecret', hint: 'mail.providerForm.secrets.resendWebhookSecretHint' },
   ],
   ses: [
     { name: 'access_key_id', label: 'mail.providerForm.secrets.accessKeyId', hint: 'mail.providerForm.secrets.accessKeyIdHint' },
     { name: 'secret_access_key', label: 'mail.providerForm.secrets.secretAccessKey' },
   ],
 }
-
-const hostsText = (hosts: string[]) => hosts.join(', ')
-const hostsList = (text: string) => text.split(/[\s,]+/).map((host) => host.trim()).filter(Boolean)
 
 /** Add a provider (kind, name, its secrets and settings), or change one: secrets left empty stay as they are. */
 export function ProviderForm({
@@ -68,7 +68,7 @@ export function ProviderForm({
   const [name, setName] = useState(provider?.name ?? '')
   const [secrets, setSecrets] = useState<MailProviderSecretsBody>({})
   const [settings, setSettings] = useState<MailProviderSettings>(provider?.settings ?? { mx_hosts: [] })
-  const [mx, setMx] = useState(hostsText(provider?.settings.mx_hosts ?? []))
+  const [mx, setMx] = useState<string[]>(provider?.settings.mx_hosts ?? [])
   const saving = create.isPending || update.isPending
   const error = create.error ?? update.error
   const fields = SECRET_FIELDS[kind]
@@ -80,7 +80,7 @@ export function ProviderForm({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (saving) return
-    const body = { name: name.trim() || PROVIDER_LABELS[kind], settings: { ...settings, mx_hosts: hostsList(mx) } }
+    const body = { name: name.trim() || PROVIDER_LABELS[kind], settings: { ...settings, mx_hosts: mx } }
     if (provider) {
       update.mutate(
         { providerId: provider.id, body: { ...body, secrets: secretsTouched ? secrets : null } },
@@ -118,12 +118,16 @@ export function ProviderForm({
             <Input id={`${ids}-name`} autoComplete="off" placeholder={PROVIDER_LABELS[kind]} value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
         </div>
+        <ProviderLinks kind={kind} purpose="receive" />
         {fields.length === 0 && !provider ? (
           <p className="m-0 text-[0.8125rem] text-muted-foreground">{t('mail.providerForm.orbitMakesSecret')}</p>
         ) : null}
         {fields.map((field) => (
           <Field key={field.name}>
-            <FieldLabel htmlFor={`${ids}-${field.name}`}>{t(field.label)}</FieldLabel>
+            <FieldLabel htmlFor={`${ids}-${field.name}`}>
+              {t(field.label)}
+              {field.hint ? <InfoTip text={t(field.hint)} /> : null}
+            </FieldLabel>
             <Input
               id={`${ids}-${field.name}`}
               type="password"
@@ -132,7 +136,7 @@ export function ProviderForm({
               value={secrets[field.name] ?? ''}
               onChange={(event) => setSecrets((current) => ({ ...current, [field.name]: event.target.value }))}
             />
-            {field.hint || field.literalHint ? <FieldDescription>{field.hint ? t(field.hint) : field.literalHint}</FieldDescription> : null}
+            <ProviderLinks kind={kind} purpose="receive" field={field.name} />
           </Field>
         ))}
         {kind === 'mailgun' ? (
@@ -167,9 +171,11 @@ export function ProviderForm({
           </div>
         ) : null}
         <Field>
-          <FieldLabel htmlFor={`${ids}-mx`}>{t('mail.providerForm.mxHosts')}</FieldLabel>
-          <Input id={`${ids}-mx`} autoComplete="off" placeholder={kind === 'resend' ? t('mail.providerForm.mxResend') : t('mail.providerForm.mxDefault')} value={mx} onChange={(event) => setMx(event.target.value)} />
-          <FieldDescription>{t('mail.providerForm.mxHint')}</FieldDescription>
+          <FieldLabel htmlFor={`${ids}-mx`}>
+            {t('mail.providerForm.mxHosts')}
+            <InfoTip text={t('mail.providerForm.mxHint')} />
+          </FieldLabel>
+          <TagInput id={`${ids}-mx`} placeholder={kind === 'resend' ? t('mail.providerForm.mxResend') : t('mail.providerForm.mxDefault', { hosts: defaultMxHosts(kind, settings.region).join(', ') })} values={mx} onChange={setMx} />
         </Field>
         {error ? <p role="alert" className="text-sm text-destructive">{mailProblem(error, t('mail.providerForm.saveFailed'))}</p> : null}
         <DialogFooter>

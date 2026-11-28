@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { type Href, router } from 'expo-router'
+import * as WebBrowser from 'expo-web-browser'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { relativeTime } from '../../data/format'
@@ -9,26 +11,28 @@ import { keys } from '../../data/keys'
 import * as api from '../../data/orbit'
 import { dueLabel, identifier } from '../../data/tasks'
 import { useOrbit } from '../../orbit-context'
-import { usePages, usePeople, useProjects, useStatuses, useUnreadNotifications } from '../../queries'
+import { useCustomPages, usePages, usePeople, useProjects, useStatuses, useUnreadNotifications } from '../../queries'
 import { alpha, useTheme } from '../../theme'
 import { Icon, PullRefresh, SafeAreaView, StatusIcon, Text } from '../../ui'
 
 /** Most rows a card shows: Home is a short brief, the full lists live in Tasks, Activity and Docs. */
 const CARD_LIMIT = 7
 
-function greetingFor(hour: number): string {
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
+function greetingFor(hour: number): 'morning' | 'afternoon' | 'evening' {
+  if (hour < 12) return 'morning'
+  if (hour < 18) return 'afternoon'
+  return 'evening'
 }
 
 export default function HomeScreen() {
+  const { t } = useTranslation(['shell', 'tasks'])
   const { client, user, workspaceId } = useOrbit()
   const { colors } = useTheme()
   const projects = useProjects()
   const statuses = useStatuses()
   const people = usePeople()
   const pages = usePages()
+  const customPages = useCustomPages()
   const unread = useUnreadNotifications()
   // the web's cards: the first rows of the "My week" and "Overdue" task pages
   const week = useQuery({
@@ -42,11 +46,12 @@ export default function HomeScreen() {
   const now = new Date()
   const firstName = user.display_name.split(' ')[0] ?? user.display_name
 
-  const queries = [week, overdue, unread, pages, projects, statuses]
+  const queries = [week, overdue, unread, pages, projects, statuses, customPages]
   const refresh = () => Promise.all(queries.map((query) => query.refetch()))
   const weekTasks = week.data?.items ?? []
-  const weekCount = `${weekTasks.length}${week.data?.more ? '+' : ''}`
   const unreadItems = unread.data ?? []
+  // a page whose origin left the operator's list is not shown, as on the web
+  const shownPages = customPages.data?.items.filter((page) => !customPages.data.blocked.includes(page.id)) ?? []
   const recentDocs = [...(pages.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, CARD_LIMIT)
   const statusOf = (task: api.TaskRecord) => statuses.data?.find((status) => status.id === task.status_id)
   const taskRow = (task: api.TaskRecord, index: number, list: readonly api.TaskRecord[]) => {
@@ -58,7 +63,7 @@ export default function HomeScreen() {
         <Text numberOfLines={1} className="text-[13px] flex-1">
           {task.title}
         </Text>
-        {due ? <Meta destructive={due === 'Overdue'}>{due}</Meta> : null}
+        {due ? <Meta destructive={due === t('tasks:preset.overdue')}>{due}</Meta> : null}
       </CardRow>
     )
   }
@@ -71,33 +76,33 @@ export default function HomeScreen() {
       >
         <View>
           <Text className="font-noto-semibold text-[24px] leading-[28px] tracking-[-0.6px] mb-1.5">
-            {greetingFor(now.getHours())}, {firstName}
+            {t(`home.greeting.${greetingFor(now.getHours())}`, { name: firstName })}
           </Text>
           <Text className="text-[13px] text-muted-foreground">
             <Text onPress={() => router.navigate('/tasks?view=my_week')} className="text-[13px] text-muted-foreground">
-              {weekCount} {weekCount === '1' ? 'task' : 'tasks'} due this week
+              {week.data?.more ? t('home.dueThisWeekMore', { count: weekTasks.length }) : t('home.dueThisWeek', { count: weekTasks.length })}
             </Text>
             {' · '}
             <Text onPress={() => router.navigate('/activity')} className="text-[13px] text-muted-foreground">
-              {unreadItems.length} unread {unreadItems.length === 1 ? 'notification' : 'notifications'}
+              {t('home.unreadNotifications', { count: unreadItems.length })}
             </Text>
           </Text>
         </View>
 
         <View className="gap-4">
           {overdue.data && overdue.data.items.length > 0 ? (
-            <HomeCard title="Overdue" href="/tasks?view=overdue">
+            <HomeCard title={t('home.overdue')} href="/tasks?view=overdue">
               {overdue.data.items.map(taskRow)}
             </HomeCard>
           ) : null}
 
-          <HomeCard title="Due this week" href="/tasks?view=my_week">
-            {weekTasks.length === 0 ? <CardEmpty>Nothing due this week.</CardEmpty> : weekTasks.map(taskRow)}
+          <HomeCard title={t('home.dueThisWeekTitle')} href="/tasks?view=my_week">
+            {weekTasks.length === 0 ? <CardEmpty>{t('home.nothingDue')}</CardEmpty> : weekTasks.map(taskRow)}
           </HomeCard>
 
-          <HomeCard title="Unread in Inbox" href="/activity">
+          <HomeCard title={t('home.unreadInInbox')} href="/activity">
             {unreadItems.length === 0 ? (
-              <CardEmpty>You are all caught up.</CardEmpty>
+              <CardEmpty>{t('home.caughtUp')}</CardEmpty>
             ) : (
               unreadItems.slice(0, CARD_LIMIT).map((notification, index, list) => {
                 const page = pages.data?.find((item) => item.id === notification.page_id)
@@ -115,15 +120,30 @@ export default function HomeScreen() {
             )}
           </HomeCard>
 
-          <HomeCard title="Recently updated docs" href="/docs">
+          {/* the workspace's own dashboards and tools: the web frames them, the app opens them in the in-app browser */}
+          {shownPages.length > 0 ? (
+            <HomeCard title={t('sidebar.pages')}>
+              {shownPages.map((page, index, list) => (
+                <CardRow key={page.id} onPress={() => void WebBrowser.openBrowserAsync(page.url).catch(() => undefined)} last={index === list.length - 1}>
+                  {page.icon ? <Text className="text-[16px]">{page.icon}</Text> : <Icon name="monitor" size={16} color={alpha(colors.mutedForeground, 0.7)} />}
+                  <Text numberOfLines={1} className="text-[13px] flex-1">
+                    {page.name}
+                  </Text>
+                  <Icon name="arrowUpRight" size={14} color={alpha(colors.mutedForeground, 0.7)} />
+                </CardRow>
+              ))}
+            </HomeCard>
+          ) : null}
+
+          <HomeCard title={t('home.recentDocs')} href="/docs">
             {recentDocs.length === 0 ? (
-              <CardEmpty>No docs yet.</CardEmpty>
+              <CardEmpty>{t('home.noDocs')}</CardEmpty>
             ) : (
               recentDocs.map((page, index) => (
                 <CardRow key={page.id} href={`/docs/${page.id}`} last={index === recentDocs.length - 1}>
                   {page.icon ? <Text className="text-[16px]">{page.icon}</Text> : <Icon name="docs" size={16} color={alpha(colors.mutedForeground, 0.7)} />}
                   <Text numberOfLines={1} className="text-[13px] flex-1">
-                    {page.title.trim() || 'Untitled'}
+                    {page.title.trim() || t('home.untitled')}
                   </Text>
                   <Meta>{relativeTime(page.updated_at, now)}</Meta>
                 </CardRow>
@@ -136,31 +156,32 @@ export default function HomeScreen() {
   )
 }
 
-/** A card with a muted title and "View all" on the card surface, the rows on an inset background panel. */
-function HomeCard({ title, href, children }: { title: string; href: Href; children: ReactNode }) {
+/** A card with a muted title and "View all" (with `href`) on the card surface, the rows on an inset background panel. */
+function HomeCard({ title, href, children }: { title: string; href?: Href; children: ReactNode }) {
+  const { t } = useTranslation('shell')
   return (
     <View className="rounded-lg bg-card shadow-[0_0_0_1px_var(--color-border)]">
       <View className="min-h-12 flex-row items-center py-2 pr-2 pl-4">
         <Text className="font-noto-medium text-[14px] flex-1 text-muted-foreground">{title}</Text>
-        <Pressable
+        {href ? <Pressable
           accessibilityRole="link"
-          accessibilityLabel={`View all: ${title}`}
+          accessibilityLabel={t('mobile.home.viewAllOf', { title })}
           onPress={() => router.navigate(href)}
           className="h-8 px-2.5 rounded-lg justify-center active:bg-muted"
         >
-          <Text className="font-noto-medium text-[14px] text-muted-foreground">View all</Text>
-        </Pressable>
+          <Text className="font-noto-medium text-[14px] text-muted-foreground">{t('home.viewAll')}</Text>
+        </Pressable> : null}
       </View>
       <View className="rounded-lg overflow-hidden bg-background shadow-[0_0_0_1px_var(--color-muted)]">{children}</View>
     </View>
   )
 }
 
-function CardRow({ href, last, children }: { href: Href; last: boolean; children: ReactNode }) {
+function CardRow({ href, onPress, last, children }: { href?: Href; onPress?: () => void; last: boolean; children: ReactNode }) {
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => router.navigate(href)}
+      onPress={onPress ?? (() => href && router.navigate(href))}
       className={`min-h-10 flex-row items-center gap-2.5 px-3 py-1.5 border-border active:bg-foreground/2 ${last ? 'border-b-0' : 'border-b'}`}
     >
       {children}

@@ -14,7 +14,7 @@ import { ColorDot } from '@/components/common/ColorDot'
 import { PriorityIcon } from '@/features/tasks/components/PriorityIcon'
 import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
 import { useTaskCandidates } from '@/features/tasks/useTaskCandidates'
-import { FIELD_META, MAX_FILTER_VALUES, NO_PARENT, chosenValues, fieldPlural, isDateValue, listValue, taskValueLabel, unlistedOptions, valueOptions, type FilterOptions, type Glyph } from '../filterFields'
+import { MAX_FILTER_VALUES, NO_PARENT, chosenValues, fieldMeta, isDateValue, isFilterNumber, listValue, taskValueLabel, targetOf, unlistedOptions, valueOptions, type FilterOptions, type Glyph } from '../filterFields'
 import type { Condition, DateValue } from '../viewState'
 
 export interface FilterValuePickerProps {
@@ -27,11 +27,23 @@ export interface FilterValuePickerProps {
 }
 
 export function FilterValuePicker(props: FilterValuePickerProps) {
-  const kind = FIELD_META[props.condition.field].kind
-  if (kind === 'text') return <TextValue {...props} />
-  if (kind === 'date') return <DateValuePicker {...props} />
-  if (kind === 'task') return <TaskValue {...props} />
-  return <ListValue {...props} />
+  const { t } = useTranslation('views')
+  switch (fieldMeta(props.condition, props.options).kind) {
+    case 'text':
+      return <TextValue {...props} />
+    case 'date':
+      return <DateValuePicker {...props} />
+    case 'task':
+      return <TaskValue {...props} />
+    case 'number':
+      return <NumberValue {...props} />
+    case 'boolean':
+      return <BooleanValue {...props} />
+    case 'missing':
+      return <p className="w-60 p-3 text-xs text-muted-foreground">{t('valuePicker.fieldDeleted')}</p>
+    case 'list':
+      return <ListValue {...props} />
+  }
 }
 
 /** The value's own mark: status ring, priority bars, label/project dot, avatar, or a plain icon. */
@@ -55,14 +67,14 @@ export function ValueGlyph({ glyph, size = 14 }: { glyph: Glyph; size?: number }
 function ListValue({ condition, options, onChange }: FilterValuePickerProps) {
   const { t } = useTranslation('views')
   const selected = chosenValues(condition, options)
-  const items = fieldPlural(condition.field)
+  const items = fieldMeta(condition, options).plural
   const full = selected.length >= MAX_FILTER_VALUES
   const toggle = (value: string) => {
     if (selected.includes(value)) onChange({ ...condition, value: selected.filter((item) => item !== value) })
     else if (!full) onChange({ ...condition, value: [...selected, value] })
   }
   // chosen values the list lacks (a member picked by ID, a deleted label) come first, so they can be unchecked
-  const rows = [...unlistedOptions(condition, options), ...valueOptions(condition.field, options)]
+  const rows = [...unlistedOptions(condition, options), ...valueOptions(condition, options)]
   return (
     <Command label={t('valuePicker.search', { items })} className="w-64">
       <CommandInput autoFocus aria-label={t('valuePicker.search', { items })} placeholder={t('valuePicker.searchPlaceholder', { items })} />
@@ -170,6 +182,7 @@ function PresetButton({ className, ...props }: ComponentProps<typeof Button>) {
 
 function DateValuePicker({ condition, onChange, onDone }: FilterValuePickerProps) {
   const { t } = useTranslation('views')
+  const target = targetOf(condition)
   const range = condition.operator === 'between'
   const [draftRange, setDraftRange] = useState<DateRange | undefined>(undefined)
   const commit = (next: Condition) => {
@@ -187,16 +200,16 @@ function DateValuePicker({ condition, onChange, onDone }: FilterValuePickerProps
           <PresetButton
             key={preset.key}
             aria-pressed={sameValue(preset.value, condition.value)}
-            onClick={() => commit({ field: condition.field, operator: condition.operator, value: preset.value })}
+            onClick={() => commit({ ...target, operator: condition.operator, value: preset.value })}
           >
             {preset.label}
           </PresetButton>
         ))}
-        {condition.field === 'due_date' ? (
+        {condition.field === 'due_date' || condition.field === 'custom_field' ? (
           <>
             <Separator className="my-1" />
-            <PresetButton onClick={() => commit({ field: 'due_date', operator: 'is_empty' })}>{t('valuePicker.noDueDate')}</PresetButton>
-            <PresetButton onClick={() => commit({ field: 'due_date', operator: 'is_not_empty' })}>{t('valuePicker.hasDueDate')}</PresetButton>
+            <PresetButton onClick={() => commit({ ...target, operator: 'is_empty' })}>{condition.field === 'due_date' ? t('valuePicker.noDueDate') : t('valuePicker.noDate')}</PresetButton>
+            <PresetButton onClick={() => commit({ ...target, operator: 'is_not_empty' })}>{condition.field === 'due_date' ? t('valuePicker.hasDueDate') : t('valuePicker.hasDate')}</PresetButton>
           </>
         ) : null}
       </div>
@@ -208,7 +221,7 @@ function DateValuePicker({ condition, onChange, onDone }: FilterValuePickerProps
             onSelect={(next) => {
               setDraftRange(next)
               if (next?.from && next.to && next.from.getTime() !== next.to.getTime()) {
-                commit({ field: condition.field, operator: 'between', value: [toAbsolute(next.from), toAbsolute(next.to)] })
+                commit({ ...target, operator: 'between', value: [toAbsolute(next.from), toAbsolute(next.to)] })
               }
             }}
           />
@@ -218,7 +231,7 @@ function DateValuePicker({ condition, onChange, onDone }: FilterValuePickerProps
             selected={selectedDay}
             defaultMonth={selectedDay}
             onSelect={(day) => {
-              if (day) commit({ field: condition.field, operator: condition.operator, value: toAbsolute(day) })
+              if (day) commit({ ...target, operator: condition.operator, value: toAbsolute(day) })
             }}
           />
         )}
@@ -227,24 +240,25 @@ function DateValuePicker({ condition, onChange, onDone }: FilterValuePickerProps
   )
 }
 
-function TextValue({ condition, onChange, onDone }: FilterValuePickerProps) {
+function TextValue({ condition, options, onChange, onDone }: FilterValuePickerProps) {
   const { t } = useTranslation('views')
   const [text, setText] = useState(typeof condition.value === 'string' ? condition.value : '')
   const trimmed = text.trim()
+  const field = condition.field === 'custom_field' ? fieldMeta(condition, options).label : null
   return (
     <form
       className="flex w-72 items-center gap-2 p-2"
       onSubmit={(event) => {
         event.preventDefault()
         if (!trimmed) return
-        onChange({ field: condition.field, operator: 'contains', value: trimmed })
+        onChange({ ...targetOf(condition), operator: 'contains', value: trimmed })
         onDone()
       }}
     >
       <Input
         autoFocus
-        aria-label={t('valuePicker.textContains')}
-        placeholder={t('valuePicker.textContainsPlaceholder')}
+        aria-label={field === null ? t('valuePicker.textContains') : t('valuePicker.fieldContains', { field })}
+        placeholder={field === null ? t('valuePicker.textContainsPlaceholder') : t('valuePicker.fieldContainsPlaceholder', { field })}
         maxLength={200}
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -252,5 +266,72 @@ function TextValue({ condition, onChange, onDone }: FilterValuePickerProps) {
       />
       <Button type="submit" size="sm" disabled={!trimmed}>{t('valuePicker.apply')}</Button>
     </form>
+  )
+}
+
+const numberText = (value: unknown) => (isFilterNumber(value) ? String(value) : '')
+
+/** The number of a number input; null while it is blank or not a number. */
+function parseNumber(text: string): number | null {
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const number = Number(trimmed.replace(/,/g, ''))
+  return Number.isFinite(number) ? number : null
+}
+
+/** A number field: one number, or the two inclusive bounds of `between`. Enter applies. */
+function NumberValue({ condition, options, onChange, onDone }: FilterValuePickerProps) {
+  const { t } = useTranslation('views')
+  const range = condition.operator === 'between'
+  const bounds = Array.isArray(condition.value) ? condition.value : []
+  const [first, setFirst] = useState(numberText(range ? bounds[0] : condition.value))
+  const [second, setSecond] = useState(numberText(bounds[1]))
+  const label = fieldMeta(condition, options).label
+  const low = parseNumber(first)
+  const high = parseNumber(second)
+  const valid = low !== null && (!range || high !== null)
+  return (
+    <form
+      className="flex w-72 items-center gap-2 p-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (low === null) return
+        if (!range) onChange({ ...targetOf(condition), operator: condition.operator, value: low })
+        else if (high !== null) onChange({ ...targetOf(condition), operator: 'between', value: [Math.min(low, high), Math.max(low, high)] })
+        else return
+        onDone()
+      }}
+    >
+      <Input autoFocus inputMode="decimal" aria-label={range ? t('valuePicker.numberFromAria', { field: label }) : label} placeholder={range ? t('valuePicker.numberFrom') : t('valuePicker.number')} value={first} onChange={(event) => setFirst(event.target.value)} className="h-8 min-w-0 flex-1" />
+      {range ? (
+        <>
+          <span aria-hidden className="text-xs text-muted-foreground">–</span>
+          <Input inputMode="decimal" aria-label={t('valuePicker.numberToAria', { field: label })} placeholder={t('valuePicker.numberTo')} value={second} onChange={(event) => setSecond(event.target.value)} className="h-8 min-w-0 flex-1" />
+        </>
+      ) : null}
+      <Button type="submit" size="sm" disabled={!valid}>{t('valuePicker.apply')}</Button>
+    </form>
+  )
+}
+
+/** A checkbox field: checked or not checked. */
+function BooleanValue({ condition, onChange, onDone }: FilterValuePickerProps) {
+  const { t } = useTranslation('views')
+  const choices = [{ label: t('filter.checked'), value: true }, { label: t('filter.notChecked'), value: false }]
+  return (
+    <div role="group" aria-label={t('valuePicker.checkboxValue')} className="flex w-44 flex-col gap-px p-1">
+      {choices.map((choice) => (
+        <PresetButton
+          key={choice.label}
+          aria-pressed={condition.value === choice.value}
+          onClick={() => {
+            onChange({ ...targetOf(condition), operator: 'is', value: choice.value })
+            onDone()
+          }}
+        >
+          {choice.label}
+        </PresetButton>
+      ))}
+    </div>
   )
 }

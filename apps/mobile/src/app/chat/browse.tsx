@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { ChatPane } from '../../components/chat/Pane'
@@ -12,6 +13,7 @@ import { Button, EmptyState, Icon, Input, LoadingView, Text } from '../../ui'
 
 /** Browse channels: the public channels you are not in, to open or join. Joined ones are in the chat list. */
 export default function BrowseChannelsScreen() {
+  const { t } = useTranslation('chat')
   const { user } = useOrbit()
   const { colors } = useTheme()
   const conversations = useConversations()
@@ -26,27 +28,27 @@ export default function BrowseChannelsScreen() {
 
   const join = async (id: string) => {
     setJoining(id)
-    const joined = await run('Could not join the channel', (client, workspaceId) => chat.joinChannel(client, workspaceId, id))
+    const joined = await run(t('mobile.errors.joinChannel'), (client, workspaceId) => chat.joinChannel(client, workspaceId, id))
     setJoining(null)
     if (joined) router.replace(`/chat/${id}`)
   }
 
   return (
-    <ChatPane title="Browse channels">
+    <ChatPane title={t('sidebar.browseChannels')}>
       <View className="px-3 pb-2">
-        <Input placeholder="Search channels" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Search channels" />
+        <Input placeholder={t('mobile.browse.search')} value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('mobile.browse.search')} />
       </View>
       {!conversations.data ? (
         <LoadingView />
       ) : channels.length === 0 ? (
-        <EmptyState icon="hashtag" title={text ? 'No channels found' : 'You are in every channel'} description={text ? 'Try another name.' : 'New public channels show here.'} />
+        <EmptyState icon="hashtag" title={text ? t('mobile.browse.noMatchTitle') : t('mobile.browse.allJoinedTitle')} description={text ? t('mobile.browse.noMatchDescription') : t('mobile.browse.allJoinedDescription')} />
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="px-2">
           {channels.map((channel) => (
             <View key={channel.id} className="flex-row items-center gap-2 rounded-md">
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel={`Open #${channel.name}`}
+                accessibilityLabel={t('mobile.open', { name: `#${channel.name}` })}
                 onPress={() => router.push(`/chat/${channel.id}`)}
                 className="flex-1 flex-row items-center gap-2 p-2 rounded-md active:bg-muted/60"
               >
@@ -56,11 +58,11 @@ export default function BrowseChannelsScreen() {
                     {channel.name}
                   </Text>
                   <Text numberOfLines={1} className="text-[12px] text-muted-foreground">
-                    {channel.topic || `${channel.member_ids.length} ${channel.member_ids.length === 1 ? 'member' : 'members'}`}
+                    {channel.topic || t('dialogs.browse.members', { count: channel.member_ids.length })}
                   </Text>
                 </View>
               </Pressable>
-              <Button label="Join" size="sm" variant="outline" loading={joining === channel.id} onPress={() => void join(channel.id)} />
+              <Button label={t('dialogs.browse.join')} size="sm" variant="outline" loading={joining === channel.id} onPress={() => void join(channel.id)} />
             </View>
           ))}
         </ScrollView>

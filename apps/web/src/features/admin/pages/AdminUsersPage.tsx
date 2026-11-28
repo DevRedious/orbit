@@ -21,6 +21,7 @@ import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { i18n } from '@/i18n'
 import { problemMessage } from '@/i18n/problem'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
+import { writeClipboard } from '@/lib/clipboard'
 
 /** Orbit Cloud emails the person about a changed email, a password reset and a two-factor reset, so they need a mail server. */
 function NoMailServer() {
@@ -255,7 +256,7 @@ function RecoveryLinkDialog({ user, url, expiresAt, onClose }: { user: AdminUser
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url)
+      await writeClipboard(url)
       setCopied(true)
       toast(t('recoveryLink.copied'))
     } catch {

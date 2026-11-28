@@ -3,6 +3,7 @@ import { isComputed } from '@orbit/database/meta'
 import type { OptionColor, Property, Row, ViewContext } from '@orbit/database/types'
 import { cellOf, displayText, options } from '@orbit/database/values'
 import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Linking, Pressable, View } from 'react-native'
 
 import { PILL_COLORS } from '../../data/database'
@@ -46,14 +47,15 @@ export function ChoiceRow({ label, checked, onPress, children }: { label: string
 /** The row title with its icon and the "has text" mark, as the title cell. */
 export function RowTitle({ row, className = 'text-[14px]' }: { row: Row; className?: string }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   return (
     <View className="flex-row items-center gap-1.5 min-w-0">
       {row.icon ? <Text className="text-[14px]">{row.icon}</Text> : null}
       <Text numberOfLines={2} className={`font-noto-medium shrink ${className} ${row.title ? 'text-foreground' : 'text-muted-foreground'}`}>
-        {row.title || 'Untitled'}
+        {row.title || t('common:untitled')}
       </Text>
       {row.has_content ? (
-        <View accessibilityLabel="Has text">
+        <View accessibilityLabel={t('cells.hasText')}>
           <Icon name="docs" size={13} color={colors.mutedForeground} />
         </View>
       ) : null}
@@ -67,6 +69,7 @@ export function RowTitle({ row, className = 'text-[14px]' }: { row: Row; classNa
  */
 export function CellValue({ property, row, ctx, chip = false }: { property: Property; row: Row; ctx: ViewContext; chip?: boolean }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   if (property.type === 'button') return <ButtonCell property={property} row={row} />
   if (property.type === 'formula') return <FormulaValue property={property} row={row} ctx={ctx} chip={chip} />
   if (property.type === 'relation') return <RelationValue property={property} row={row} ctx={ctx} />
@@ -96,7 +99,7 @@ export function CellValue({ property, row, ctx, chip = false }: { property: Prop
               <View key={id} className="flex-row items-center gap-1.5">
                 <Avatar id={id} name={name ?? '?'} size={18} />
                 <Text numberOfLines={1} className={`text-[13px] ${isComputed(property.type) ? 'text-muted-foreground' : 'text-foreground'}`}>
-                  {name ?? 'Former member'}
+                  {name ?? t('form.formerMember')}
                 </Text>
               </View>
             )

@@ -1,20 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { Dialog } from '../../../../../components/settings/Dialog'
 import { AdminShell, Badge, Note, OptionHint, OptionText, RowIcon, RowText, Segmented, SettingsCard, SettingsRow, Toggle } from '../../../../../components/settings/Shell'
-import { type BackupItem, type BackupItemKind, backupItemSubtitle, type RestoredItem, restoredRoute, restoredText, restoreItemBody } from '../../../../../data/admin-api'
+import { adminProblem, type BackupItem, type BackupItemKind, backupItemSubtitle, type RestoredItem, restoredRoute, restoredText, restoreItemBody } from '../../../../../data/admin-api'
 import { useBackupItems, useBackups, useBackupWorkspaces, useRestoreBackupItem } from '../../../../../hooks/admin'
 import { useOrbit } from '../../../../../orbit-context'
-import { errorMessage } from '../../../../../session-context'
 import { useTheme } from '../../../../../theme'
 import { Button, Icon, Input, Spinner } from '../../../../../ui'
-
-const KIND_OPTIONS: readonly { value: BackupItemKind; label: string }[] = [
-  { value: 'page', label: 'Pages' },
-  { value: 'task', label: 'Tasks' },
-]
 
 /**
  * At `backup/<id>`, not `backups/<id>`: the repo ignores every `backups/` folder.
@@ -23,6 +18,11 @@ const KIND_OPTIONS: readonly { value: BackupItemKind; label: string }[] = [
  * live workspace. Only workspaces that still exist can receive one.
  */
 export default function AdminBackupBrowseScreen() {
+  const { t, i18n } = useTranslation(['admin', 'common'])
+  const kindOptions: readonly { value: BackupItemKind; label: string }[] = [
+    { value: 'page', label: t('backupBrowse.page.tab') },
+    { value: 'task', label: t('backupBrowse.task.tab') },
+  ]
   const { id: backupId } = useLocalSearchParams<{ id: string }>()
   const { colors } = useTheme()
   const { workspaceId: currentWorkspaceId, workspaces: memberOf, selectWorkspace } = useOrbit()
@@ -63,32 +63,32 @@ export default function AdminBackupBrowseScreen() {
   return (
     <AdminShell onRefresh={() => (workspaces.isError ? workspaces.refetch() : items.refetch())}>
       <SettingsCard
-        title={backup ? `Backup from ${new Date(backup.created_at).toLocaleString()}` : 'Backup'}
-        description="Restores a copy. Current data does not change. Comments and history are not restored."
+        title={backup ? t('backupBrowse.title', { date: new Date(backup.created_at).toLocaleString(i18n.language) }) : t('backupBrowse.mobile.backup')}
+        description={t('backupBrowse.description')}
         flush
       >
         {workspaces.isPending ? (
           <View className="p-4 flex-row items-center gap-2.5">
             <Spinner color={colors.mutedForeground} />
             <View className="flex-1">
-              <Note>Opening the backup… The first open of a backup in S3 can take a while.</Note>
+              <Note>{t('backupBrowse.mobile.opening')}</Note>
             </View>
           </View>
         ) : null}
         {workspaces.isError ? (
           <View className="p-4 flex-row items-center gap-2">
             <View className="flex-1">
-              <Note error>{errorMessage(workspaces.error)}</Note>
+              <Note error>{adminProblem(workspaces.error)}</Note>
             </View>
-            <Button label="Retry" variant="ghost" onPress={() => void workspaces.refetch()} />
+            <Button label={t('retry')} variant="ghost" onPress={() => void workspaces.refetch()} />
           </View>
         ) : null}
-        {workspaces.data && workspaces.data.length === 0 ? <View className="p-4"><Note>This backup has no workspaces.</Note></View> : null}
+        {workspaces.data && workspaces.data.length === 0 ? <View className="p-4"><Note>{t('backupBrowse.noWorkspaces')}</Note></View> : null}
         {workspaces.data?.map((workspace, index) => (
           <SettingsRow key={workspace.id} first={index === 0} label={workspace.name} onPress={workspace.live ? () => setChosen(workspace.id) : undefined}>
             <View className={`flex-1 flex-row items-center gap-3 ${workspace.live ? 'opacity-100' : 'opacity-50'}`}>
               <RowIcon icon="home" />
-              <RowText title={workspace.name} badges={workspace.live ? undefined : <Badge label="Deleted" tone="secondary" />} />
+              <RowText title={workspace.name} badges={workspace.live ? undefined : <Badge label={t('deleted')} tone="secondary" />} />
               {workspace.id === workspaceId ? <Icon name="check" size={16} color={colors.foreground} /> : null}
             </View>
           </SettingsRow>
@@ -96,38 +96,38 @@ export default function AdminBackupBrowseScreen() {
       </SettingsCard>
 
       {workspaceId ? (
-        <SettingsCard title={live.find((workspace) => workspace.id === workspaceId)?.name ?? 'Workspace'} flush>
+        <SettingsCard title={live.find((workspace) => workspace.id === workspaceId)?.name ?? t('backupBrowse.workspace')} flush>
           <View className="p-4 gap-3 border-b border-border">
-            <Segmented label="Kind" value={kind} options={KIND_OPTIONS} onChange={setKind} />
-            <Input value={query} onChangeText={setQuery} placeholder={kind === 'page' ? 'Search pages' : 'Search tasks'} autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
+            <Segmented label={t('backupBrowse.mobile.kind')} value={kind} options={kindOptions} onChange={setKind} />
+            <Input value={query} onChangeText={setQuery} placeholder={kind === 'page' ? t('backupBrowse.page.search') : t('backupBrowse.task.search')} autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
             {restored ? (
               <View className="flex-row items-center gap-2">
                 <View className="flex-1">
                   <Note>{restoredText(restored.item)}</Note>
                 </View>
-                {restoredHref ? <Button label="Open" size="sm" variant="outline" onPress={openRestored} /> : null}
+                {restoredHref ? <Button label={t('backupBrowse.open')} size="sm" variant="outline" onPress={openRestored} /> : null}
               </View>
             ) : null}
-            {restore.isError ? <Note error>{errorMessage(restore.error)}</Note> : null}
+            {restore.isError ? <Note error>{adminProblem(restore.error)}</Note> : null}
           </View>
-          {items.isPending ? <View className="p-4"><Note loading>Loading…</Note></View> : null}
+          {items.isPending ? <View className="p-4"><Note loading>{t('common:loadingText')}</Note></View> : null}
           {items.isError ? (
             <View className="p-4 flex-row items-center gap-2">
               <View className="flex-1">
-                <Note error>{errorMessage(items.error)}</Note>
+                <Note error>{adminProblem(items.error)}</Note>
               </View>
-              <Button label="Retry" variant="ghost" onPress={() => void items.refetch()} />
+              <Button label={t('retry')} variant="ghost" onPress={() => void items.refetch()} />
             </View>
           ) : null}
-          {items.data && items.data.length === 0 ? <View className="p-4"><Note>{search ? 'Nothing matches this search.' : kind === 'page' ? 'No pages in this backup.' : 'No tasks in this backup.'}</Note></View> : null}
+          {items.data && items.data.length === 0 ? <View className="p-4"><Note>{search ? t('backupBrowse.mobile.noMatch') : kind === 'page' ? t('backupBrowse.mobile.noPages') : t('backupBrowse.mobile.noTasks')}</Note></View> : null}
           {items.data?.map((item, index) => {
             const restoring = restore.isPending && restore.variables?.body.id === item.id
             return (
               <SettingsRow key={item.id} first={index === 0}>
                 <RowIcon icon={item.kind === 'page' ? 'docs' : 'tasks'} />
-                <RowText title={item.title || 'Untitled'} subtitle={backupItemSubtitle(item)} badges={item.deleted ? <Badge label="In trash" tone="secondary" /> : null} />
+                <RowText title={item.title || t('backupBrowse.untitled')} subtitle={backupItemSubtitle(item)} badges={item.deleted ? <Badge label={t('backupBrowse.inTrash')} tone="secondary" /> : null} />
                 <Button
-                  label={restoring ? 'Restoring…' : 'Restore copy'}
+                  label={restoring ? t('backupBrowse.restoring') : t('backupBrowse.restore')}
                   size="sm"
                   variant="outline"
                   disabled={restore.isPending}
@@ -144,14 +144,14 @@ export default function AdminBackupBrowseScreen() {
 
       <Dialog
         visible={confirming !== null}
-        title={`Restore a copy of ${confirming?.title || 'Untitled'}?`}
-        description={`A new ${confirming?.kind === 'task' ? 'task' : 'page'} is created from the backup. Current data does not change.`}
+        title={t('backupBrowse.mobile.restoreTitle', { title: confirming?.title || t('backupBrowse.untitled') })}
+        description={confirming?.kind === 'task' ? t('backupBrowse.mobile.restoreTask') : t('backupBrowse.mobile.restorePage')}
         onClose={() => setConfirming(null)}
         footer={
           <>
-            <Button label="Cancel" variant="outline" onPress={() => setConfirming(null)} />
+            <Button label={t('cancel')} variant="outline" onPress={() => setConfirming(null)} />
             <Button
-              label="Restore copy"
+              label={t('backupBrowse.restore')}
               onPress={() => {
                 const item = confirming
                 setConfirming(null)
@@ -163,10 +163,10 @@ export default function AdminBackupBrowseScreen() {
       >
         {confirming?.kind === 'page' && confirming.child_count > 0 ? (
           <View className="flex-row items-center gap-3">
-            <OptionText title="Include sub-pages">
-              <OptionHint>{`${confirming.child_count} ${confirming.child_count === 1 ? 'sub-page' : 'sub-pages'}`}</OptionHint>
+            <OptionText title={t('backupBrowse.includeSubPages')}>
+              <OptionHint>{t('backupBrowse.subPages', { count: confirming.child_count })}</OptionHint>
             </OptionText>
-            <Toggle label="Include sub-pages" value={includeChildren} onChange={setIncludeChildren} />
+            <Toggle label={t('backupBrowse.includeSubPages')} value={includeChildren} onChange={setIncludeChildren} />
           </View>
         ) : null}
       </Dialog>

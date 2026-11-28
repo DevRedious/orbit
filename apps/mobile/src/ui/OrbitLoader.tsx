@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Animated, Easing, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
 
 import { useReduceMotion } from './useReduceMotion'
 
@@ -29,6 +30,7 @@ function chase(at: number): number {
  * stage) goes on where the last one was.
  */
 export function OrbitLoader() {
+  const { t } = useTranslation('common')
   const reduceMotion = useReduceMotion()
   const clock = useRef(new Animated.Value(0)).current
   const start = useRef((Date.now() % CYCLE) / CYCLE).current
@@ -41,7 +43,7 @@ export function OrbitLoader() {
   }, [clock, reduceMotion])
 
   return (
-    <View accessibilityRole="progressbar" accessibilityLabel="Loading" style={{ width: 11 * PX, height: 11 * PX }}>
+    <View accessibilityRole="progressbar" accessibilityLabel={t('loading')} style={{ width: 11 * PX, height: 11 * PX }}>
       {SHADOW.map(([x, y, w, h]) => <View key={`${x}-${y}`} style={[rect(x, y, w, h), { backgroundColor: DIM }]} />)}
       {SIDES.map(([x, y, w, h], index) => {
         const phase = (at: number) => chase((((at + start - index / 4) % 1) + 1) % 1)

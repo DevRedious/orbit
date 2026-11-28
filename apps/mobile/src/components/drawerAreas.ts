@@ -1,9 +1,20 @@
+import i18next from 'i18next'
+
 /** The settings areas (the web's `settingsAreaOf`). */
 export type SettingsArea = 'workspace' | 'account' | 'admin'
-/** The areas whose links replace the app links in the drawer: a settings area or Tasks. */
-export type DrawerArea = SettingsArea | 'tasks'
+/** The areas whose links replace the app links in the drawer: a settings area, Tasks, or Mail's folders. */
+export type DrawerArea = SettingsArea | 'tasks' | 'mail'
 
-export const DRAWER_AREA_TITLES: Record<DrawerArea, string> = { workspace: 'Settings', account: 'Account settings', admin: 'Admin', tasks: 'Tasks' }
+const AREA_TITLE_KEYS = {
+  workspace: 'settings:nav.areas.settings',
+  account: 'settings:nav.areas.profile',
+  admin: 'settings:nav.areas.admin',
+  tasks: 'shell:nav.tasks',
+  mail: 'shell:nav.mail',
+} as const satisfies Record<DrawerArea, string>
+
+/** An area's title in the drawer's Back row, in the UI language. */
+export const drawerAreaTitle = (area: DrawerArea): string => i18next.t(AREA_TITLE_KEYS[area])
 
 interface AreaLink {
   href: string
@@ -12,12 +23,13 @@ interface AreaLink {
 const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`)
 
 /**
- * The area a route belongs to: Tasks for the task routes, else the settings area of the link whose route is the
+ * The area a route belongs to: Tasks or Mail for their routes, else the settings area of the link whose route is the
  * longest prefix of it, so `/settings/admin/jobs` is Admin and `/settings/profile` is Account settings, while any other
  * page under `/settings` is the workspace's.
  */
 export function drawerAreaOf(pathname: string, areas: Record<SettingsArea, readonly AreaLink[]>): DrawerArea | null {
   if (under(pathname, '/tasks')) return 'tasks'
+  if (under(pathname, '/mail')) return 'mail'
   let found: SettingsArea | null = null
   let length = -1
   for (const [area, links] of Object.entries(areas) as [SettingsArea, readonly AreaLink[]][]) {
@@ -32,29 +44,37 @@ export function drawerAreaOf(pathname: string, areas: Record<SettingsArea, reado
 }
 
 /** The web's section labels (`settingsNav.ts`); a link not listed here sits in its area's first section. */
-const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] }[]> = {
+type SectionKey = 'workspace' | 'tasks' | 'chat' | 'mail' | 'integrations' | 'advanced' | 'account' | 'preferences' | 'instance' | 'apps' | 'data' | 'monitoring'
+
+const SECTIONS: Record<SettingsArea, { key: SectionKey; hrefs?: readonly string[] }[]> = {
   workspace: [
-    { label: 'Workspace' },
-    { label: 'Chat', hrefs: ['/settings/emoji', '/settings/stickers', '/settings/reports'] },
-    { label: 'Integrations', hrefs: ['/settings/file-storage', '/settings/github', '/settings/workspace-agentic', '/settings/api-tokens', '/settings/webhooks'] },
-    { label: 'Advanced', hrefs: ['/settings/import', '/settings/export', '/settings/danger-zone'] },
+    { key: 'workspace' },
+    { key: 'tasks', hrefs: ['/settings/task-fields'] },
+    { key: 'chat', hrefs: ['/settings/emoji', '/settings/stickers', '/settings/reports'] },
+    {
+      key: 'mail',
+      hrefs: ['/settings/mail/domains', '/settings/mail/providers', '/settings/mail/mailboxes', '/settings/mail/labels', '/settings/mail/sending', '/settings/mail/suppressions', '/settings/mail/failed', '/settings/mail/me'],
+    },
+    { key: 'integrations', hrefs: ['/settings/file-storage', '/settings/github', '/settings/workspace-agentic', '/settings/api-tokens', '/settings/webhooks'] },
+    { key: 'advanced', hrefs: ['/settings/import', '/settings/export', '/settings/danger-zone'] },
   ],
   account: [
-    { label: 'Account' },
-    { label: 'Preferences', hrefs: ['/settings/appearance', '/settings/notifications'] },
-    { label: 'Advanced', hrefs: ['/settings/agentic'] },
+    { key: 'account' },
+    { key: 'preferences', hrefs: ['/settings/appearance', '/settings/notifications'] },
+    { key: 'advanced', hrefs: ['/settings/agentic'] },
   ],
   admin: [
-    { label: 'Instance' },
-    { label: 'Data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
-    { label: 'Monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
+    { key: 'instance' },
+    { key: 'apps', hrefs: ['/settings/admin/mail'] },
+    { key: 'data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
+    { key: 'monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
   ],
 }
 
-/** An area's links grouped under the web's section labels, in the web's section order; empty sections are left out. */
+/** An area's links grouped under the web's section labels (in the UI language), in the web's section order; empty sections are left out. */
 export function drawerSections<T extends AreaLink>(area: SettingsArea, links: readonly T[]): { label: string; items: T[] }[] {
   const sections = SECTIONS[area]
-  const groups = sections.map((section) => ({ label: section.label, items: [] as T[] }))
+  const groups = sections.map((section) => ({ label: i18next.t(`settings:nav.sections.${section.key}`), items: [] as T[] }))
   for (const link of links) {
     const index = sections.findIndex((section) => section.hrefs?.includes(link.href))
     groups[Math.max(index, 0)].items.push(link)
@@ -62,13 +82,13 @@ export function drawerSections<T extends AreaLink>(area: SettingsArea, links: re
   return groups.filter((group) => group.items.length > 0)
 }
 
-/** The task presets of the URL's `view` (the web's `TASK_PRESETS`). */
+/** The task presets of the URL's `view` (the web's `TASK_PRESETS`); the label is `shell:sidebar.presets.<view>`. */
 export const TASK_PRESETS = [
-  { view: 'mine', label: 'My tasks', icon: 'tasks' },
-  { view: 'current_week', label: 'This week', icon: 'calendar' },
-  { view: 'my_week', label: 'My week', icon: 'calendarTick' },
-  { view: 'overdue', label: 'Overdue', icon: 'danger' },
-  { view: 'due_soon', label: 'Due soon', icon: 'timer' },
+  { view: 'mine', icon: 'tasks' },
+  { view: 'current_week', icon: 'calendar' },
+  { view: 'my_week', icon: 'calendarTick' },
+  { view: 'overdue', icon: 'danger' },
+  { view: 'due_soon', icon: 'timer' },
 ] as const
 
 type TaskQuery = { view?: string | null; project?: string | null }

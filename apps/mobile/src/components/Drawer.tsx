@@ -1,25 +1,32 @@
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
 import { createContext, Fragment, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Animated, Easing, Modal, PanResponder, type PanResponderGestureState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { NativeText as RNText } from '../ui/scaled'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { useAuthOptions } from '../hooks/account'
+import { useGithubSettings } from '../hooks/workspace-settings'
 import { useOrbit } from '../orbit-context'
+import { useMailBadge, useMailCounts, useMailEnabled, useMailMe, useOutbound, useStartDraft } from '../hooks/mail'
+import { type MailTab, parseTab, shownTabs, TAB_INFO } from '../data/mail'
 import { useChatBadge, useProjects } from '../queries'
 import { splitAlpha } from '../data/color'
 import { customSidebarTheme } from '../data/custom-theme'
 import { alpha, cssColors, mix, useButtonStyle, useCustomTheme, useTheme } from '../theme'
 import { ColorScope } from '../theme/ColorScope'
-import { CountBadge, Icon, type IconName, useReduceMotion } from '../ui'
+import { Button, CountBadge, Icon, type IconName, useReduceMotion } from '../ui'
 import { NewProjectSheet } from './NewProjectSheet'
 import { ActionSheet } from './settings/Dialog'
 import { useProjectOrder } from '../hooks/tasks'
+import { useUpdateStatus } from '../hooks/admin'
+import * as WebBrowser from 'expo-web-browser'
 import { moveProject, orderProjects } from '@orbit/api/projectOrder'
-import { DRAWER_AREA_TITLES, type DrawerArea, drawerAreaOf, drawerSections, TASK_PRESETS, tasksHref } from './drawerAreas'
+import { type DrawerArea, drawerAreaTitle, drawerAreaOf, drawerSections, TASK_PRESETS, tasksHref } from './drawerAreas'
 import { ACCOUNT_NAV, ADMIN_NAV, allowedNav, WORKSPACE_NAV } from './settings/Shell'
 import { guestSettings, isGuestRole } from '../data/guest'
+import { ProjectMark } from '../ui/ProjectMark'
 
 const DrawerContext = createContext<(() => void) | null>(null)
 
@@ -114,7 +121,9 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
 interface NavLink {
   label: string
   icon: IconName
-  /** A project's colour: a dot replaces the icon tile. */
+  /** A project's colour and icon: its mark replaces the icon tile. */
+  project?: { color: string; icon_url?: string | null }
+  /** A mail label's colour: a dot replaces the icon tile. */
   color?: string
   /** A private project: a lock follows the label. */
   locked?: boolean
@@ -147,16 +156,17 @@ function Drawer({
   // the custom theme colours the drawer with its sidebar colour (the web's `appSidebarTheme`)
   const custom = useCustomTheme()
   const sidebarTheme = useMemo(() => (custom ? customSidebarTheme(custom) : null), [custom])
+  const { t } = useTranslation('shell')
   const panel = <DrawerPanel mounted={mounted} width={width} onClose={onClose} />
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <View className="flex-1" {...panHandlers}>
       <Animated.View style={{ position: 'absolute', inset: 0, backgroundColor: alpha(cssColors.black, 0.5), opacity: progress }}>
-        <Pressable accessibilityLabel="Close menu" className="flex-1" onPress={onClose} />
+        <Pressable accessibilityLabel={t('mobile.drawer.closeMenu')} className="flex-1" onPress={onClose} />
       </Animated.View>
       {/* Animated: only the slide; the look is the web's classes on the inner view */}
       <Animated.View
-        accessibilityLabel="Navigation"
+        accessibilityLabel={t('nav.navigation')}
         style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width, transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [width, 0] }) }] }}
       >
         {sidebarTheme ? (
@@ -177,6 +187,7 @@ function Drawer({
  * instead of the app links; Back shows the app links again without leaving the page.
  */
 function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: number; onClose: () => void }) {
+  const { t } = useTranslation(['shell', 'settings'])
   const { colors } = useTheme()
   const { user, workspace } = useOrbit()
   const cloud = useAuthOptions().data?.billing_enabled ?? false
@@ -184,13 +195,16 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   const pathname = usePathname()
   const { view, project } = useGlobalSearchParams<{ view?: string; project?: string }>()
   const chatBadge = useChatBadge()
+  const mailEnabled = useMailEnabled()
+  const mailBadge = useMailBadge()
   // a guest has Chat and its account settings only
   const guest = isGuestRole(workspace.role)
   const reduceMotion = useReduceMotion()
 
   const navs = areaNavs()
   const routeArea = drawerAreaOf(pathname, navs)
-  const pageArea = guest && routeArea === 'tasks' ? null : routeArea
+  // a guest has no Tasks or Mail; with Mail off, its folders do not show
+  const pageArea = (guest && (routeArea === 'tasks' || routeArea === 'mail')) || (routeArea === 'mail' && !mailEnabled) ? null : routeArea
   // the area whose Back was pressed: the app links show until the page moves to another area or the drawer closes
   const [mainMenuFor, setMainMenuFor] = useState<DrawerArea | null>(null)
   if (!mounted && mainMenuFor) setMainMenuFor(null)
@@ -221,8 +235,8 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   const onSettings = pathname === '/settings' || pathname.startsWith('/settings/')
   const onAdmin = pathname.startsWith('/settings/admin')
   const workspaceLinks: NavLink[] = [
-    { label: 'Home', icon: 'home', href: '/', active: pathname === '/' },
-    { label: 'Tasks', icon: 'tasks', href: tasksHref({ project }, {}), active: onTasks && !view },
+    { label: t('nav.home'), icon: 'home', href: '/', active: pathname === '/' },
+    { label: t('nav.tasks'), icon: 'tasks', href: tasksHref({ project }, {}), active: onTasks && !view },
   ]
 
   return (
@@ -232,12 +246,12 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
       {guest ? null : <View className="px-1 pb-3">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Search"
+          accessibilityLabel={t('sidebar.search')}
           onPress={() => go('/tasks?search=1')}
           className="h-8 flex-row items-center gap-2.5 rounded-md bg-neutral-100 pr-1.5 pl-2.5 active:bg-neutral-200 dark:border dark:border-sidebar-tint/10 dark:bg-sidebar-tint/6 dark:active:bg-sidebar-tint/10"
         >
           <Icon name="search" size={16} color={alpha(colors.mutedForeground, 0.9)} />
-          <RNText className="font-noto-medium text-[13px] text-muted-foreground">Search</RNText>
+          <RNText className="font-noto-medium text-[13px] text-muted-foreground">{t('sidebar.search')}</RNText>
         </Pressable>
       </View>}
 
@@ -245,10 +259,12 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
         <ScrollView className="-mx-1 flex-1" contentContainerClassName="grow gap-0.5 px-1 pb-2">
           {area === 'tasks' ? (
             <TasksArea view={view} project={project} onTasks={pathname === '/tasks'} onBack={backToApp} go={go} />
+          ) : area === 'mail' ? (
+            <MailArea onList={pathname === '/mail'} onBack={backToApp} go={go} />
           ) : area ? (
             <>
-              <BackRow label={DRAWER_AREA_TITLES[area]} onPress={backToApp} />
-              {drawerSections(area, allowedNav(navs[area], workspace.permissions, cloud, guest)).map((section) => (
+              <BackRow label={drawerAreaTitle(area)} onPress={backToApp} />
+              {drawerSections(area, allowedNav(navs[area], workspace.permissions, cloud, mailEnabled, guest)).map((section) => (
                 <Fragment key={section.label}>
                   <Section label={section.label} />
                   {section.items.map((item) => (
@@ -259,12 +275,13 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
             </>
           ) : guest ? (
             <>
-              <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
-              <NavRow link={{ label: 'Settings', icon: 'settings', href: guestSettings, active: onSettings && !onAdmin }} onPress={() => go(guestSettings)} />
+              <NavRow link={{ label: t('nav.chat'), icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
+              <NavRow link={{ label: t('nav.settings'), icon: 'settings', href: guestSettings, active: onSettings && !onAdmin }} onPress={() => go(guestSettings)} />
               {user.installation_admin ? (
                 <>
                   <View className="flex-1" />
-                  <NavRow link={{ label: 'Admin', icon: 'admin', href: '/settings/admin', active: onAdmin }} tone="neutral" onPress={() => go('/settings/admin')} />
+                  <NavRow link={{ label: t('nav.admin'), icon: 'admin', href: '/settings/admin', active: onAdmin }} tone="neutral" onPress={() => go('/settings/admin')} />
+                  <UpdateRow />
                 </>
               ) : null}
             </>
@@ -273,15 +290,17 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
               {workspaceLinks.map((link) => (
                 <NavRow key={link.label} link={link} onPress={() => go(link.href)} />
               ))}
-              <NavRow link={{ label: 'Docs', icon: 'docs', href: '/docs', active: pathname.startsWith('/docs') }} onPress={() => go('/docs')} />
-              <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
-              <Section label="Manage" />
-              <NavRow link={{ label: 'Settings', icon: 'settings', href: '/settings', active: onSettings && !onAdmin }} onPress={() => setOpenedArea('workspace')} />
+              <NavRow link={{ label: t('nav.docs'), icon: 'docs', href: '/docs', active: pathname.startsWith('/docs') }} onPress={() => go('/docs')} />
+              <NavRow link={{ label: t('nav.chat'), icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
+              {mailEnabled ? <NavRow link={{ label: t('nav.mail'), icon: 'mail', href: '/mail', active: pathname.startsWith('/mail'), badge: mailBadge }} onPress={() => go('/mail')} /> : null}
+              <Section label={t('sidebar.manage')} />
+              <NavRow link={{ label: t('nav.settings'), icon: 'settings', href: '/settings', active: onSettings && !onAdmin }} onPress={() => setOpenedArea('workspace')} />
               {user.installation_admin ? (
                 <>
                   {/* the installation, not the workspace: it sits apart at the bottom */}
                   <View className="flex-1" />
-                  <NavRow link={{ label: 'Admin', icon: 'admin', href: '/settings/admin', active: onAdmin }} tone="neutral" onPress={() => setOpenedArea('admin')} />
+                  <NavRow link={{ label: t('nav.admin'), icon: 'admin', href: '/settings/admin', active: onAdmin }} tone="neutral" onPress={() => setOpenedArea('admin')} />
+                  <UpdateRow />
                 </>
               ) : null}
             </>
@@ -298,8 +317,10 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
  * keeps the project and a project keeps the preset. The web's Favorite views are left out: the app has no saved views.
  */
 function TasksArea({ view, project, onTasks, onBack, go }: { view?: string; project?: string; onTasks: boolean; onBack: () => void; go: (href: Href) => void }) {
+  const { t } = useTranslation(['shell', 'tasks'])
   const { order, save } = useProjectOrder()
   const projects = orderProjects(useProjects().data ?? [], order)
+  const connected = useGithubSettings(projects.length > 0).data?.connected_projects ?? []
   const [creating, setCreating] = useState(false)
   // the project whose Move up / Move down sheet is open (long press, as the Docs teamspaces)
   const [moving, setMoving] = useState<{ id: string; name: string } | null>(null)
@@ -313,30 +334,32 @@ function TasksArea({ view, project, onTasks, onBack, go }: { view?: string; proj
   const row = (link: NavLink) => <NavRow key={String(link.href)} link={link} onPress={() => go(link.href)} />
   return (
     <>
-      <BackRow label={DRAWER_AREA_TITLES.tasks} onPress={onBack} />
-      {row({ label: 'All tasks', icon: 'tasks', href: tasksHref(current, { view: null }), active: onTasks && !view })}
+      <BackRow label={drawerAreaTitle('tasks')} onPress={onBack} />
+      {row({ label: t('sidebar.allTasks'), icon: 'tasks', href: tasksHref(current, { view: null }), active: onTasks && !view })}
       {/* the app's task list is its views page, like the main menu's Views row */}
-      <NavRow link={{ label: 'Views', icon: 'layer', href: '/tasks', active: false }} onPress={() => go('/tasks')} />
-      <Section label="My work" />
-      {TASK_PRESETS.map((preset) => row({ label: preset.label, icon: preset.icon, href: tasksHref(current, { view: preset.view }), active: onTasks && view === preset.view }))}
+      <NavRow link={{ label: t('sidebar.views'), icon: 'layer', href: '/tasks', active: false }} onPress={() => go('/tasks')} />
+      <Section label={t('sidebar.myWork')} />
+      {TASK_PRESETS.map((preset) => row({ label: t(`sidebar.presets.${preset.view}`), icon: preset.icon, href: tasksHref(current, { view: preset.view }), active: onTasks && view === preset.view }))}
       {projects.length > 0 ? (
         <>
-          <Section label="Projects" />
-          {row({ label: 'All projects', icon: 'folder', href: tasksHref(current, { project: null }), active: onTasks && !project })}
+          <Section label={t('sidebar.projects')} />
+          {row({ label: t('sidebar.allProjects'), icon: 'folder', href: tasksHref(current, { project: null }), active: onTasks && !project })}
           {projects.map((item) => {
-            const link: NavLink = { label: item.name, icon: 'folder', color: item.color, locked: item.private, href: tasksHref(current, { project: item.id }), active: onTasks && project === item.id }
+            const link: NavLink = { label: item.name, icon: 'folder', project: item, locked: item.private, href: tasksHref(current, { project: item.id }), active: onTasks && project === item.id }
             return <NavRow key={item.id} link={link} onPress={() => go(link.href)} onLongPress={() => setMoving({ id: item.id, name: item.name })} />
           })}
+          {/* the open project's pull requests, when it has a GitHub repository (the web's hover link on the project) */}
+          {project && connected.includes(project) ? row({ label: t('sidebar.pullRequests'), icon: 'code', href: `/tasks/project/${project}/pulls`, active: false }) : null}
         </>
-      ) : <Section label="Projects" />}
-      <NavRow link={{ label: 'New project', icon: 'plus', href: '/tasks', active: false }} onPress={() => setCreating(true)} />
-      <NavRow link={{ label: 'Trash', icon: 'trash', href: '/tasks/trash', active: false }} onPress={() => go('/tasks/trash')} />
+      ) : <Section label={t('sidebar.projects')} />}
+      <NavRow link={{ label: t('sidebar.newProject'), icon: 'plus', href: '/tasks', active: false }} onPress={() => setCreating(true)} />
+      <NavRow link={{ label: t('sidebar.trash'), icon: 'trash', href: '/tasks/trash', active: false }} onPress={() => go('/tasks/trash')} />
       <ActionSheet
         visible={moving !== null}
         title={moving?.name}
         actions={[
-          { label: 'Move up', icon: 'arrowUp', disabled: movingIndex <= 0, onPress: () => move(movingIndex - 1) },
-          { label: 'Move down', icon: 'arrowDown', disabled: movingIndex < 0 || movingIndex >= ids.length - 1, onPress: () => move(movingIndex + 1) },
+          { label: t('tasks:milestones.moveUp'), icon: 'arrowUp', disabled: movingIndex <= 0, onPress: () => move(movingIndex - 1) },
+          { label: t('tasks:milestones.moveDown'), icon: 'arrowDown', disabled: movingIndex < 0 || movingIndex >= ids.length - 1, onPress: () => move(movingIndex + 1) },
         ]}
         onClose={() => setMoving(null)}
       />
@@ -344,6 +367,70 @@ function TasksArea({ view, project, onTasks, onBack, go }: { view?: string; proj
         setCreating(false)
         go(tasksHref(current, { project: created.id }))
       }} />
+    </>
+  )
+}
+
+/** The open mail list as a URL: a tab (Inbox without one), kept to one mailbox, or a label. */
+function mailHref(params: { tab?: MailTab; mailbox?: string; label?: string }): Href {
+  const query = new URLSearchParams()
+  if (params.tab && params.tab !== 'inbox') query.set('tab', params.tab)
+  if (params.mailbox) query.set('mailbox', params.mailbox)
+  if (params.label) query.set('label', params.label)
+  const search = query.toString()
+  return (search ? `/mail?${search}` : '/mail') as Href
+}
+
+/**
+ * The Mail area (the web's `FolderRail` in the sidebar): Compose, the inbox of every mailbox, Starred, the folders, each
+ * mailbox with its unread count (when there are several) and the labels. With a mailbox open, the folders are that
+ * mailbox's. The last row opens the mailbox settings, or the mail preferences of a member.
+ */
+function MailArea({ onList, onBack, go }: { onList: boolean; onBack: () => void; go: (href: Href) => void }) {
+  const { t } = useTranslation('mail')
+  const params = useGlobalSearchParams<{ tab?: string; mailbox?: string; label?: string }>()
+  const tab = parseTab(params.tab)
+  const me = useMailMe()
+  const counts = useMailCounts()
+  const outbox = useOutbound('outbox')
+  const start = useStartDraft()
+  const mailboxes = me.data?.mailboxes ?? []
+  const labels = me.data?.labels ?? []
+  const scope = params.mailbox
+  const unread = (mailboxId: string | undefined, folder: 'inbox' | 'spam') =>
+    (counts.data?.mailboxes ?? []).filter((entry) => !mailboxId || entry.mailbox_id === mailboxId).reduce((sum, entry) => sum + entry[folder], 0)
+  const onTab = (entry: MailTab) => onList && !params.label && tab === entry
+  const folders = shownTabs((outbox.data?.length ?? 0) > 0 || tab === 'outbox').filter((entry) => entry !== 'inbox' && entry !== 'starred')
+  const settings = me.data?.can_manage ? { label: t('rail.mailboxSettings'), href: '/settings/mail/mailboxes' as Href } : { label: t('rail.mailPreferences'), href: '/settings/mail/me' as Href }
+  const row = (link: NavLink) => <NavRow key={String(link.href)} link={link} onPress={() => go(link.href)} />
+  return (
+    <>
+      <BackRow label={drawerAreaTitle('mail')} onPress={onBack} />
+      {/* the web rail's main action: a new message */}
+      {mailboxes.length > 0 ? (
+        <View className="mb-2">
+          <Button label={t('rail.compose')} icon="edit" block loading={start.isPending} onPress={() => start.mutate({ mode: 'new' })} />
+        </View>
+      ) : null}
+      {row({ label: t('folders.inbox'), icon: TAB_INFO.inbox.icon, href: mailHref({}), active: onTab('inbox') && !scope, badge: unread(undefined, 'inbox') })}
+      {row({ label: t('views.starred'), icon: TAB_INFO.starred.icon, href: mailHref({ tab: 'starred' }), active: onTab('starred') })}
+      {folders.map((entry) =>
+        row({ label: TAB_INFO[entry].label, icon: TAB_INFO[entry].icon, href: mailHref({ tab: entry, mailbox: scope }), active: onTab(entry), badge: entry === 'spam' ? unread(scope, 'spam') : undefined }),
+      )}
+      {mailboxes.length > 1 ? <Section label={t('rail.mailboxes')} /> : null}
+      {mailboxes.length > 1
+        ? mailboxes.map((mailbox) =>
+            row({ label: mailbox.name, icon: 'directboxDefault', href: mailHref({ mailbox: mailbox.id }), active: onTab('inbox') && scope === mailbox.id, badge: unread(mailbox.id, 'inbox') }),
+          )
+        : null}
+      {labels.length > 0 ? <Section label={t('rail.labels')} /> : null}
+      {labels.map((label) => row({ label: label.name, icon: 'tag', color: label.color, href: mailHref({ label: label.id }), active: onList && params.label === label.id }))}
+      {me.data ? (
+        <>
+          <View className="min-h-3 flex-1" />
+          <NavRow link={{ label: settings.label, icon: 'settings', href: settings.href, active: false }} onPress={() => go(settings.href)} />
+        </>
+      ) : null}
     </>
   )
 }
@@ -369,12 +456,13 @@ function SlideIn({ from, children }: { from: SlideFrom | null; children: ReactNo
  * No tile, a fill while pressed.
  */
 function BackRow({ label, onPress }: { label: string; onPress: () => void }) {
+  const { t } = useTranslation('shell')
   const { colors, scheme } = useTheme()
   const flat = useButtonStyle() === 'flat'
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Back to the main menu"
+      accessibilityLabel={t('sidebar.backToMainMenu')}
       onPress={onPress}
       className={`mb-1 flex-row items-center gap-2.5 rounded-md pr-2.5 active:bg-neutral-100 dark:active:bg-white/6 ${flat ? 'h-8 pl-2.5' : 'h-9 pl-1'}`}
     >
@@ -392,38 +480,58 @@ function BackRow({ label, onPress }: { label: string; onPress: () => void }) {
  * The web `SidebarNavItem`: a 36px row with a 30px icon tile; the current row's tile turns pink. The Flat style has no
  * tile: an 18px icon on a 32px row, and the current row is filled.
  */
-function NavRow({ link, onPress, onLongPress, tone = 'brand' }: { link: NavLink; onPress?: () => void; onLongPress?: () => void; tone?: TileTone }) {
+/** Installation admins of a self-hosted server only: a newer Orbit release is out. Opens its GitHub release page. */
+function UpdateRow() {
+  // Orbit Cloud does not check for updates: ask only a self-hosted server
+  const { t } = useTranslation('shell')
+  const options = useAuthOptions().data
+  const update = useUpdateStatus(options !== undefined && !options.billing_enabled).data
+  if (!update?.latest_version || !update.release_url) return null
+  const url = update.release_url
+  return <NavRow accent link={{ label: t('sidebar.updateTo', { version: update.latest_version }), icon: 'download', href: url as Href, active: false }} onPress={() => void WebBrowser.openBrowserAsync(url).catch(() => undefined)} />
+}
+
+/** `accent`: a pink row with the pink tile, for something the user must notice (an Orbit update). */
+function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false }: { link: NavLink; onPress?: () => void; onLongPress?: () => void; tone?: TileTone; accent?: boolean }) {
+  const { t } = useTranslation('shell')
   const { colors } = useTheme()
   const flat = useButtonStyle() === 'flat'
-  const shape = flat ? `h-8 rounded-md pl-2.5 ${link.active ? 'bg-black/5 dark:bg-white/6' : 'active:bg-black/4 dark:active:bg-white/5'}` : 'h-9 pl-1'
+  const named = link.locked ? t('sidebar.privateProject', { name: link.label }) : link.label
+  const shape = accent
+    ? `${flat ? 'h-8' : 'h-9'} mt-1 rounded-md border border-primary/30 bg-primary/10 pl-1 active:bg-primary/16`
+    : flat ? `h-8 rounded-md pl-2.5 ${link.active ? 'bg-black/5 dark:bg-white/6' : 'active:bg-black/4 dark:active:bg-white/5'}` : 'h-9 pl-1'
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${link.label}${link.locked ? ', private' : ''}${link.badge ? `, ${link.badge} unread` : link.dot ? ', unread' : ''}`}
+      accessibilityLabel={link.badge ? t('nav.unreadCount', { label: named, count: link.badge }) : link.dot ? t('nav.unread', { label: named }) : named}
       accessibilityState={{ selected: link.active }}
       disabled={!onPress}
       onPress={onPress}
       onLongPress={onLongPress}
-      accessibilityHint={onLongPress ? 'Long press to move' : undefined}
+      accessibilityHint={onLongPress ? t('mobile.drawer.longPressToMove') : undefined}
       className={`flex-row items-center gap-2.5 pr-2.5 ${shape}`}
     >
       {({ pressed }) => (
         <>
           {link.color ? (
+            <View className={`items-center justify-center ${flat ? 'w-[18px]' : 'w-[30px]'}`}>
+              <View className="size-2 rounded-full" style={{ backgroundColor: link.color }} />
+            </View>
+          ) : link.project ? (
             // the web's `dotIcon`: the project's colour where the icon would be, as wide as the icon or tile
             <View className={`items-center justify-center ${flat ? 'w-[18px]' : 'w-[30px]'}`}>
-              <View className="size-2.5 rounded-[3px]" style={{ backgroundColor: link.color }} />
+              <ProjectMark project={link.project} className="size-2.5 rounded-[3px]" />
             </View>
-          ) : flat ? (
+          ) : flat && !accent ? (
             <Icon name={link.icon} size={18} color={alpha(link.active || pressed ? colors.sidebarNavActive : colors.sidebarNav, 0.9)} />
           ) : (
-            <Tile icon={link.icon} active={link.active} pressed={pressed} tone={tone} />
+            <Tile icon={link.icon} active={link.active || accent} pressed={pressed} tone={tone} />
           )}
-          <RNText numberOfLines={1} className={`flex-1 font-noto-medium text-[13px] ${link.active || pressed ? 'text-sidebar-nav-active' : 'text-sidebar-nav'}`}>
+          <RNText numberOfLines={1} className={`flex-1 font-noto-medium text-[13px] ${accent ? 'text-primary' : link.active || pressed ? 'text-sidebar-nav-active' : 'text-sidebar-nav'}`}>
             {link.label}
           </RNText>
           {link.locked ? <Icon name="lock" size={12} color={alpha(colors.sidebarNav, 0.7)} /> : null}
-          {link.badge ? <CountBadge count={link.badge} /> : link.dot ? <View className="mr-1 size-2 rounded-full bg-primary" /> : null}
+          {link.badge ? <CountBadge count={link.badge} /> : link.dot || accent ? <View className="mr-1 size-2 rounded-full bg-primary" /> : null}
         </>
       )}
     </Pressable>

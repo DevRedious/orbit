@@ -2,10 +2,12 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDeferredValue, useRef } from 'react'
 import { Alert } from 'react-native'
+import i18next from 'i18next'
 
 import { keys } from '../data/keys'
 import * as api from '../data/orbit'
 import * as taskApi from '../data/task-api'
+import * as timeApi from '../data/time'
 import { isVersionConflict, optimisticTask, parentErrorMessage, replaceTask, type TaskPatch } from '../data/tasks'
 import { useOrbit } from '../orbit-context'
 import { errorMessage } from '../session-context'
@@ -17,6 +19,7 @@ import { errorMessage } from '../session-context'
 export const taskKeys = {
   relations: (workspaceId: string, taskId: string) => [...keys.task(workspaceId, taskId), 'relations'] as const,
   attachments: (workspaceId: string, taskId: string) => [...keys.task(workspaceId, taskId), 'attachments'] as const,
+  time: (workspaceId: string, taskId: string) => [...keys.task(workspaceId, taskId), 'time'] as const,
   commentAttachments: (workspaceId: string, taskId: string, commentId: string) => [...keys.comments(workspaceId, taskId), commentId, 'attachments'] as const,
   subIssues: (workspaceId: string, parentId: string) => [...keys.tasks(workspaceId), 'sub-issues', parentId] as const,
   search: (workspaceId: string, query: string) => [...keys.tasks(workspaceId), 'search', query] as const,
@@ -104,10 +107,10 @@ export function useTaskWrite(taskId: string) {
     onError: (error, patch, previous) => {
       if (previous) setTask(previous)
       void queryClient.invalidateQueries({ queryKey: taskKey })
-      if (isVersionConflict(error)) Alert.alert('Task changed', 'Someone else changed this task. Showing the latest version; try again.')
-      else if ('parent_task_id' in patch) Alert.alert('Could not change the parent', parentErrorMessage(error))
-      else if ('duplicate_of_id' in patch) Alert.alert(patch.duplicate_of_id ? 'Couldn’t mark as duplicate' : 'Couldn’t unmark as duplicate', errorMessage(error))
-      else Alert.alert('Task update failed', errorMessage(error))
+      if (isVersionConflict(error)) Alert.alert(i18next.t('shell:mobile.alerts.tasks.changed'), i18next.t('shell:mobile.alerts.tasks.changedShowingLatest'))
+      else if ('parent_task_id' in patch) Alert.alert(i18next.t('shell:mobile.alerts.tasks.parentFailed'), parentErrorMessage(error))
+      else if ('duplicate_of_id' in patch) Alert.alert(patch.duplicate_of_id ? i18next.t('shell:mobile.alerts.tasks.markDuplicateFailed') : i18next.t('shell:mobile.alerts.tasks.unmarkDuplicateFailed'), errorMessage(error))
+      else Alert.alert(i18next.t('shell:mobile.alerts.tasks.updateFailed'), errorMessage(error))
     },
     onSuccess: (updated) => {
       // while later taps are on their way, keep what they show and take only the new version
@@ -146,12 +149,12 @@ export function useRelationWrites(taskId: string) {
   const add = useMutation({
     mutationFn: (body: { type: taskApi.NewTaskRelationType; task_id: string }) => taskApi.addRelation(client, workspaceId, taskId, body),
     onSuccess: refresh,
-    onError: (error) => Alert.alert('Couldn’t add the relation', errorMessage(error)),
+    onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.addRelationFailed'), errorMessage(error)),
   })
   const remove = useMutation({
     mutationFn: (relationId: string) => taskApi.removeRelation(client, workspaceId, taskId, relationId),
     onSuccess: refresh,
-    onError: (error) => Alert.alert('Couldn’t remove the relation', errorMessage(error)),
+    onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.removeRelationFailed'), errorMessage(error)),
   })
   return { add, remove }
 }
@@ -170,6 +173,19 @@ export function useCreateTask() {
  * Create, edit, reorder and delete of a project's milestones. Each refreshes the list; a delete also refreshes the
  * tasks, which lose the milestone. The caller shows the errors (`milestoneErrorMessage`).
  */
+/** Uploads (an image) or removes (`null`) a project's icon; the project list shows it at once. */
+export function useSetProjectIcon(projectId: string) {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (file: Parameters<typeof taskApi.setProjectIcon>[3]) => taskApi.setProjectIcon(client, workspaceId, projectId, file),
+    onSuccess: (record: api.ProjectRecord) => {
+      queryClient.setQueryData(keys.projects(workspaceId), (current: api.ProjectRecord[] | undefined) => current?.map((project) => (project.id === record.id ? record : project)))
+      void queryClient.invalidateQueries({ queryKey: keys.projects(workspaceId) })
+    },
+  })
+}
+
 export function useMilestoneWrites(projectId: string) {
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
@@ -232,7 +248,7 @@ export function useAdoptSubIssue(parentId: string) {
       void queryClient.invalidateQueries({ queryKey: keys.task(workspaceId, parentId) })
     },
     onError: (error) =>
-      isVersionConflict(error) ? Alert.alert('Task changed', 'Someone else changed that task. Try again.') : Alert.alert('Could not change the parent', parentErrorMessage(error)),
+      isVersionConflict(error) ? Alert.alert(i18next.t('shell:mobile.alerts.tasks.changed'), i18next.t('shell:mobile.alerts.tasks.changedTryAgain')) : Alert.alert(i18next.t('shell:mobile.alerts.tasks.parentFailed'), parentErrorMessage(error)),
   })
 }
 
@@ -300,9 +316,42 @@ export function useProjectOrder() {
     },
     onError: (error, _ids, snapshot) => {
       queryClient.setQueryData(key, snapshot?.previous)
-      Alert.alert('Could not reorder the projects.', errorMessage(error))
+      Alert.alert(i18next.t('shell:mobile.alerts.tasks.reorderProjectsFailed'), errorMessage(error))
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   })
   return { order: order.data ?? [], save }
+}
+
+/** The time logged on the task: its entries, its total and its sub-issues' total. */
+export function useTaskTime(taskId: string) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: taskKeys.time(workspaceId, taskId), queryFn: () => timeApi.taskTime(client, workspaceId, taskId) })
+}
+
+/** Log, edit and delete time entries. Each refreshes every task detail, as a parent's sub-issue total changes too. */
+export function useTimeEntryWrites(taskId: string) {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['task', workspaceId] })
+  return {
+    create: useMutation({
+      mutationFn: (draft: timeApi.TimeEntryDraft) => timeApi.createTimeEntry(client, workspaceId, taskId, draft),
+      onSuccess: refresh,
+      onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.logTimeFailed'), errorMessage(error)),
+    }),
+    update: useMutation({
+      mutationFn: ({ entry, draft }: { entry: timeApi.TimeEntry; draft: timeApi.TimeEntryDraft }) => timeApi.updateTimeEntry(client, workspaceId, entry, draft),
+      onSuccess: refresh,
+      onError: (error) => {
+        refresh()
+        Alert.alert(i18next.t('shell:mobile.alerts.tasks.saveTimeEntryFailed'), errorMessage(error))
+      },
+    }),
+    remove: useMutation({
+      mutationFn: (entryId: string) => timeApi.deleteTimeEntry(client, workspaceId, entryId),
+      onSuccess: refresh,
+      onError: (error) => Alert.alert(i18next.t('shell:mobile.alerts.tasks.deleteTimeEntryFailed'), errorMessage(error)),
+    }),
+  }
 }

@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { recurrenceLabel } from '@orbit/api/recurrence'
+import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { openURL } from 'expo-linking'
 import { router, useLocalSearchParams } from 'expo-router'
 import { type ReactNode, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { TextInput } from '../../../ui/scaled'
 
@@ -26,11 +28,19 @@ import {
 } from '../../../components/tasks/pickers'
 import { DuplicateBanner, RelationsSection, SubIssuesSection } from '../../../components/tasks/sections'
 import { Sheet, useSheet } from '../../../components/tasks/Sheet'
+import { TaskFieldSheet, useProjectTaskFields, useSetTaskFieldValue, useTaskFieldValues } from '../../../components/tasks/TaskFields'
+import { TaskPulls } from '../../../components/tasks/TaskPulls'
+import { TimeEntryCard, TimeEntryForm } from '../../../components/tasks/TimeTracking'
+import { formatDuration } from '@orbit/api/duration'
+import { fieldValueText, timeTrackingField } from '@orbit/api/taskFields'
 import { activityRows, buildFeed, type ActivityRow, type CommentThread, foldRun } from '../../../data/activity'
 import { relativeAgo } from '../../../data/format'
+import { i18n } from '../../../i18n'
 import { keys } from '../../../data/keys'
 import { markdownToText } from '../../../data/markdown'
 import { mentionedUserIds } from '../../../data/mentions'
+import { canInProject } from '../../../data/permissions'
+import { createTimeEntry, takeSpend, timeTotalLabel, todayLocal, type TimeEntry } from '../../../data/time'
 import { linkTaskIdsInMarkdown } from '../../../data/taskIds'
 import * as api from '../../../data/orbit'
 import * as taskApi from '../../../data/task-api'
@@ -55,50 +65,62 @@ import {
   splitInlineFiles,
   subIssueBody,
 } from '../../../data/tasks'
-import { useAdoptSubIssue, useCommentAttachments, useCreateTask, useRelationWrites, useSubIssues, useTaskAttachments, useTaskRelations, useTaskWrite } from '../../../hooks/tasks'
+import { useAdoptSubIssue, useCommentAttachments, useCreateTask, useRelationWrites, useSubIssues, useTaskAttachments, useTaskRelations, useTaskTime, useTaskWrite, useTimeEntryWrites } from '../../../hooks/tasks'
 import { useOrbit } from '../../../orbit-context'
 import { useCycles, useLabels, useMentionPeople, useMilestones, usePeople, useProjects, useSeesProject, useStatuses } from '../../../queries'
 import { errorMessage } from '../../../session-context'
 import { alpha, useTheme } from '../../../theme'
 import { Avatar, Button, ErrorView, Icon, IconButton, type IconName, KeyboardSpace, LoadingView, PaneHeader, PriorityIcon, PullRefresh, SafeAreaView, StatusIcon, Text } from '../../../ui'
+import { ProjectMark } from '../../../ui/ProjectMark'
 
 /** The one sheet of the page and what it shows. */
 type TaskSheet =
   | { kind: 'status' | 'priority' | 'assignees' | 'labels' | 'due' | 'repeat' | 'milestone' | 'cycle' | 'estimate' | 'source' | 'parent-menu' | 'relation-menu' | 'attach' }
   | { kind: 'pick-task'; purpose: 'parent' | 'sub-issue' | RelationKind }
+  | { kind: 'log-time' }
+  | { kind: 'time-menu' | 'edit-time'; entry: TimeEntry }
+  | { kind: 'field'; fieldId: string; title: string }
 
 function sheetTitle(sheet: TaskSheet | null, subject: string): string {
   if (!sheet) return ''
   switch (sheet.kind) {
     case 'status':
-      return 'Status'
+      return i18n.t('tasks:menu.status')
     case 'priority':
-      return 'Priority'
+      return i18n.t('tasks:menu.priority')
     case 'assignees':
-      return 'Assignees'
+      return i18n.t('tasks:assignee.title')
     case 'labels':
-      return 'Labels'
+      return i18n.t('tasks:labels.title')
     case 'due':
-      return 'Due date'
+      return i18n.t('tasks:menu.dueDate')
     case 'repeat':
-      return 'Repeat'
+      return i18n.t('tasks:recurrence.title')
     case 'milestone':
-      return 'Milestone'
+      return i18n.t('tasks:milestone.label')
     case 'cycle':
-      return 'Cycle'
+      return i18n.t('tasks:cycle.label')
     case 'estimate':
-      return 'Estimate'
+      return i18n.t('tasks:estimate.label')
+    case 'field':
+      return sheet.title
     case 'source':
-      return 'Source'
+      return i18n.t('tasks:detail.source')
     case 'parent-menu':
-      return 'Parent'
+      return i18n.t('tasks:newTaskDialog.parent')
     case 'relation-menu':
-      return 'Add relation'
+      return i18n.t('tasks:relations.add.menu')
     case 'attach':
-      return 'Attach'
+      return i18n.t('tasks:attach')
+    case 'log-time':
+      return i18n.t('tasks:time.log')
+    case 'time-menu':
+      return i18n.t('tasks:time.loggedTitle', { duration: formatDuration(sheet.entry.minutes) })
+    case 'edit-time':
+      return i18n.t('tasks:time.editEntry')
     case 'pick-task':
-      if (sheet.purpose === 'parent') return `Set parent of ${subject}…`
-      if (sheet.purpose === 'sub-issue') return `Add a sub-issue to ${subject}…`
+      if (sheet.purpose === 'parent') return i18n.t('tasks:parent.pickerTitle', { subject })
+      if (sheet.purpose === 'sub-issue') return i18n.t('tasks:subIssues.addExistingTitle', { identifier: subject })
       return relationPickerTitle(sheet.purpose, subject)
   }
 }
@@ -110,7 +132,8 @@ let draftFileCount = 0
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { client, workspaceId, user, session } = useOrbit()
+  const { t } = useTranslation('tasks')
+  const { client, workspace, workspaceId, user, session } = useOrbit()
   const queryClient = useQueryClient()
   const { colors } = useTheme()
   const projects = useProjects()
@@ -139,6 +162,8 @@ export default function TaskScreen() {
   const relations = useTaskRelations(id)
   const subIssues = useSubIssues(id)
   const attachments = useTaskAttachments(id)
+  const time = useTaskTime(id)
+  const timeWrites = useTimeEntryWrites(id)
   const commentFiles = useCommentAttachments(id, comments.data ?? [])
   const write = useTaskWrite(id)
   const seesProject = useSeesProject(task.data?.project_id ?? null)
@@ -148,15 +173,26 @@ export default function TaskScreen() {
 
   const mentionable = useMentionPeople()
   const sendComment = useMutation({
-    // a typed task ID goes as a link to the task, as the web's "#" inserts it
-    mutationFn: (body: string) =>
-      api.addComment(client, workspaceId, id, linkTaskIdsInMarkdown(body, (projects.data ?? []).map((project) => project.key), session.server), mentionedUserIds(body, mentionable)),
+    // a typed task ID goes as a link to the task, as the web's "#" inserts it; a `/spend 1h` line also logs the time
+    // while the project tracks time, and a comment of only that line logs the time without a comment
+    mutationFn: async (text: string) => {
+      const { body, spend } = tracksTime ? takeSpend(text) : { body: text, spend: null }
+      // the local day, as the Log time form sends: the server's default is the profile's timezone
+      const time = spend ? { minutes: spend.minutes, worked_on: spend.workedOn ?? todayLocal() } : undefined
+      if (time && !body) {
+        await createTimeEntry(client, workspaceId, id, { ...time, note: '', billable: false })
+        return null
+      }
+      return api.addComment(client, workspaceId, id, linkTaskIdsInMarkdown(body, (projects.data ?? []).map((project) => project.key), session.server), mentionedUserIds(body, mentionable), time)
+    },
     onSuccess: (comment) => {
       setDraft('')
       setDraftFiles([])
-      queryClient.setQueryData<api.CommentRecord[]>(keys.comments(workspaceId, id), (list) => (list ? [...list, comment] : [comment]))
+      if (comment) queryClient.setQueryData<api.CommentRecord[]>(keys.comments(workspaceId, id), (list) => (list ? [...list, comment] : [comment]))
     },
-    onError: (error) => Alert.alert('Could not add the comment', errorMessage(error)),
+    onError: (error) => Alert.alert(t('comments.addFailedTitle'), errorMessage(error)),
+    // every task detail, as useTimeEntryWrites does: a parent's sub-issue total changes too
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['task', workspaceId] }),
   })
 
   const trash = useMutation({
@@ -165,14 +201,18 @@ export default function TaskScreen() {
       void queryClient.invalidateQueries({ queryKey: keys.tasks(workspaceId) })
       close()
     },
-    onError: (error) => Alert.alert('Task deletion failed', errorMessage(error)),
+    onError: (error) => Alert.alert(t('detail.deleteFailedTitle'), errorMessage(error)),
   })
 
   const close = () => (router.canGoBack() ? router.back() : router.navigate('/tasks'))
-  const nameOf = (userId: string) => people.find((person) => person.id === userId)?.name ?? 'Unknown'
+  const nameOf = (userId: string) => people.find((person) => person.id === userId)?.name ?? t('unknownPerson')
   const current = task.data
   const project = projects.data?.find((item) => item.id === current?.project_id)
   const milestones = useMilestones(current?.project_id ?? null)
+  const fields = useProjectTaskFields(current?.project_id ?? null).data ?? []
+  const tracksTime = timeTrackingField(fields) !== undefined
+  const fieldValues = useTaskFieldValues(id).data ?? []
+  const setFieldValue = useSetTaskFieldValue(id)
   const cycles = useCycles(current?.project_id ?? null)
 
   const feed = useMemo(() => {
@@ -187,11 +227,11 @@ export default function TaskScreen() {
       cycles: (cycles.data ?? []).map((cycle) => ({ id: cycle.id, name: cycleLabel(cycle) })),
       identifierOf: (taskId) => {
         const other = known.find((item) => item.id === taskId)
-        return other ? identifier(other, projects.data ?? []) : 'another task'
+        return other ? identifier(other, projects.data ?? []) : t('activity.anotherTask')
       },
     })
-    return buildFeed(rows, comments.data)
-  }, [activity.data, comments.data, cycles.data, labels.data, milestones.data, people, projects.data, queryClient, statuses.data, workspaceId])
+    return buildFeed(rows, comments.data, time.data?.items)
+  }, [activity.data, comments.data, time.data, cycles.data, labels.data, milestones.data, people, projects.data, queryClient, statuses.data, workspaceId, t])
 
   /** Uploads each picked file at once, as the web composer does; the comment links them when it is sent. */
   const attach = async (source: FileSource) => {
@@ -200,7 +240,7 @@ export default function TaskScreen() {
       picked = await pickFiles(source)
     } catch (error) {
       sheets.close()
-      return Alert.alert('Could not open the picker', errorMessage(error))
+      return Alert.alert(t('files.pickerFailed'), errorMessage(error))
     }
     sheets.close()
     for (const file of picked) {
@@ -210,7 +250,7 @@ export default function TaskScreen() {
         (record) => setDraftFiles((list) => list.map((item) => (item.key === key ? { ...item, path: attachmentPath(record) } : item))),
         (error: unknown) => {
           setDraftFiles((list) => list.filter((item) => item.key !== key))
-          Alert.alert(`Could not upload “${file.name}”`, errorMessage(error))
+          Alert.alert(t('files.uploadFailedTitle', { name: file.name }), errorMessage(error))
         },
       )
     }
@@ -218,11 +258,11 @@ export default function TaskScreen() {
 
   const header = (
     <PaneHeader className="min-h-12 px-3">
-      <IconButton icon="back" label="Back to tasks" color={alpha(colors.mutedForeground, 0.7)} onPress={close} />
+      <IconButton icon="back" label={t('backToTasks')} color={alpha(colors.mutedForeground, 0.7)} onPress={close} />
       <View className="flex-1 flex-row items-center gap-1.5 min-w-0">
         {project ? (
           <Pressable accessibilityRole="link" onPress={() => router.navigate('/tasks')} className="flex-row items-center gap-1.5 shrink">
-            <View className="size-1.5 rounded-full" style={{ backgroundColor: project.color }} />
+            <ProjectMark project={project} className="size-1.5 rounded-full" iconSize={14} />
             <Text numberOfLines={1} className="font-noto-medium text-[12px] leading-[16px] shrink">
               {project.name}
             </Text>
@@ -235,17 +275,17 @@ export default function TaskScreen() {
             <Icon name="chevronRight" size={14} color={colors.mutedForeground} />
           </Pressable>
         ))}
-        <Text className="text-[12px] leading-[16px] text-muted-foreground">{current ? identifier(current, projects.data ?? []) : 'Task'}</Text>
+        <Text className="text-[12px] leading-[16px] text-muted-foreground">{current ? identifier(current, projects.data ?? []) : t('detail.task')}</Text>
       </View>
       {current ? (
         <Button
-          label="Delete"
+          label={t('delete')}
           variant="destructive"
           disabled={trash.isPending}
           onPress={() =>
-            Alert.alert('Move to trash?', current.sub_issue_count > 0 ? 'Its sub-issues go to the trash with it. You can restore them from the trash.' : 'You can restore it from the trash.', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete', style: 'destructive', onPress: () => trash.mutate(current) },
+            Alert.alert(t('trash.moveTitle'), current.sub_issue_count > 0 ? t('trash.moveWithSubIssues') : t('trash.moveAlone'), [
+              { text: t('cancel'), style: 'cancel' },
+              { text: t('delete'), style: 'destructive', onPress: () => trash.mutate(current) },
             ])
           }
         />
@@ -274,7 +314,7 @@ export default function TaskScreen() {
   const taskLabels = (labels.data ?? []).filter((label) => current.label_ids.includes(label.id))
   const milestone = milestones.data?.find((item) => item.id === current.milestone_id)
   const cycle = cycles.data?.find((item) => item.id === current.cycle_id)
-  const cycleText = cycle ? `${cycleLabel(cycle)}${cycleTiming(cycle, new Date()) === 'current' ? ' · Current' : ''}` : current.cycle_id ? 'Cycle' : 'Add to cycle'
+  const cycleText = cycle ? `${cycleLabel(cycle)}${cycleTiming(cycle, new Date()) === 'current' ? ` · ${t('cycle.currentTag')}` : ''}` : current.cycle_id ? t('cycle.label') : t('cycle.add')
   const children = subIssues.data ?? []
   // a parent is never the task or a loaded sub-issue (deeper ones: the server's parent_cycle); an added sub-issue is
   // never the task, an ancestor or a sub-issue it already has
@@ -298,6 +338,9 @@ export default function TaskScreen() {
   const uploading = draftFiles.some((file) => !file.path)
   const readyFiles = draftFiles.flatMap((file) => (file.path ? [{ name: file.name, path: file.path, image: file.image }] : []))
   const sheet = sheets.sheet
+  const timeTotal = time.data ? timeTotalLabel(time.data) : null
+  // the member list of the form's person picker, for someone who may log time for others
+  const timePeople = canInProject(workspace, 'time.manage', current.project_id) ? people.filter((person) => seesProject(person.id)) : null
 
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
@@ -307,13 +350,13 @@ export default function TaskScreen() {
           contentContainerClassName="px-3.5 pt-4 pb-7 gap-3.5"
           keyboardShouldPersistTaps="handled"
           refreshControl={
-            <PullRefresh onRefresh={() => Promise.all([task.refetch(), comments.refetch(), activity.refetch(), relations.refetch(), subIssues.refetch(), attachments.refetch()])} />
+            <PullRefresh onRefresh={() => Promise.all([task.refetch(), comments.refetch(), activity.refetch(), relations.refetch(), subIssues.refetch(), attachments.refetch(), time.refetch()])} />
           }
         >
           <View>
             <DuplicateBanner task={current} status={status} pending={write.isPending} onUnmark={() => write.mutate({ duplicate_of_id: null })} />
             <Text selectable className="font-noto-semibold text-[20px] leading-[26px]">
-              {current.title || 'Untitled'}
+              {current.title || t('untitled')}
             </Text>
             {descriptionText ? (
               <Text selectable className="text-[16px] leading-[24px] mt-[19px]">
@@ -322,8 +365,8 @@ export default function TaskScreen() {
             ) : null}
             <Attachments files={taskFiles} />
             <View className={`flex-row ${descriptionText || taskFiles.length > 0 ? 'mt-[43px]' : 'mt-3.5'}`}>
-              <QuietAction icon="relation" label="Add relation" onPress={() => sheets.open({ kind: 'relation-menu' })} />
-              {current.sub_issue_count === 0 && children.length === 0 && !composingSubIssue ? <QuietAction icon="subIssue" label="Add sub-issue" onPress={() => setComposingSubIssue(true)} /> : null}
+              <QuietAction icon="relation" label={t('relations.add.menu')} onPress={() => sheets.open({ kind: 'relation-menu' })} />
+              {current.sub_issue_count === 0 && children.length === 0 && !composingSubIssue ? <QuietAction icon="subIssue" label={t('subIssues.add')} onPress={() => setComposingSubIssue(true)} /> : null}
             </View>
           </View>
 
@@ -350,21 +393,21 @@ export default function TaskScreen() {
           />
 
           <View className="border-t border-b border-border py-3.5 flex-row flex-wrap gap-x-3 gap-y-3.5">
-            <PropertyGroup title="Properties" full>
+            <PropertyGroup title={t('detail.properties')} full>
               <View className="flex-row flex-wrap gap-1">
-                <Chip pull label={`Status: ${status?.name ?? 'None'}`} onPress={ownStatuses.length > 0 ? () => sheets.open({ kind: 'status' }) : undefined}>
+                <Chip pull label={t('status.current', { status: status?.name ?? t('status.noneShort') })} onPress={ownStatuses.length > 0 ? () => sheets.open({ kind: 'status' }) : undefined}>
                   <StatusIcon status={status} size={16} />
-                  <ChipText>{status?.name ?? 'No status'}</ChipText>
+                  <ChipText>{status?.name ?? t('status.none')}</ChipText>
                 </Chip>
-                <Chip pull label={`Priority: ${PRIORITY_LABEL[priorityOf(current)]}`} onPress={() => sheets.open({ kind: 'priority' })}>
+                <Chip pull label={t('priority.current', { priority: PRIORITY_LABEL[priorityOf(current)] })} onPress={() => sheets.open({ kind: 'priority' })}>
                   <PriorityIcon priority={current.priority} size={16} />
-                  <ChipText>{priorityOf(current) === 'none' ? 'Set priority' : PRIORITY_LABEL[priorityOf(current)]}</ChipText>
+                  <ChipText>{priorityOf(current) === 'none' ? t('priority.set') : PRIORITY_LABEL[priorityOf(current)]}</ChipText>
                 </Chip>
-                <Chip pull label="Assignees" onPress={() => sheets.open({ kind: 'assignees' })}>
+                <Chip pull label={t('assignee.title')} onPress={() => sheets.open({ kind: 'assignees' })}>
                   {current.assignee_ids.length === 0 ? (
                     <>
                       <Icon name="user" size={14} color={colors.mutedForeground} />
-                      <ChipText muted>Assignee</ChipText>
+                      <ChipText muted>{t('menu.assignee')}</ChipText>
                     </>
                   ) : (
                     <>
@@ -378,33 +421,33 @@ export default function TaskScreen() {
               </View>
               <View className="flex-row mt-1 -ml-2">
                 <Chip
-                  label={current.parent ? `Parent: ${refIdentifier(current.parent)} ${current.parent.title}` : 'Set parent'}
+                  label={current.parent ? t('detail.parent', { identifier: refIdentifier(current.parent), title: current.parent.title }) : t('bulk.setParent')}
                   onPress={() => sheets.open(current.parent ? { kind: 'parent-menu' } : { kind: 'pick-task', purpose: 'parent' })}
                 >
                   <Icon name="subIssue" size={14} color={colors.mutedForeground} />
                   {current.parent ? (
                     <>
                       <ChipText muted>{refIdentifier(current.parent)}</ChipText>
-                      <ChipText>{current.parent.title || 'Untitled'}</ChipText>
+                      <ChipText>{current.parent.title || t('untitled')}</ChipText>
                     </>
                   ) : (
-                    <ChipText muted>Set parent</ChipText>
+                    <ChipText muted>{t('bulk.setParent')}</ChipText>
                   )}
                 </Chip>
               </View>
             </PropertyGroup>
-            <PropertyGroup title="Labels">
+            <PropertyGroup title={t('labels.title')}>
               {taskLabels.length === 0 ? (
                 <View className="-ml-2 flex-row">
-                  <Chip label="Add label" onPress={() => sheets.open({ kind: 'labels' })}>
+                  <Chip label={t('labels.add')} onPress={() => sheets.open({ kind: 'labels' })}>
                     <Icon name="tag" size={14} color={colors.mutedForeground} />
-                    <ChipText muted>Add label</ChipText>
+                    <ChipText muted>{t('labels.add')}</ChipText>
                   </Chip>
                 </View>
               ) : (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Labels: ${taskLabels.map((label) => label.name).join(', ')}`}
+                  accessibilityLabel={t('labels.current', { names: taskLabels.map((label) => label.name).join(', ') })}
                   onPress={() => sheets.open({ kind: 'labels' })}
                   className="flex-row flex-wrap gap-1"
                 >
@@ -417,72 +460,113 @@ export default function TaskScreen() {
                 </Pressable>
               )}
             </PropertyGroup>
-            <PropertyGroup title="Project">{project ? <Pill color={project.color} name={project.name} /> : <ChipText muted>—</ChipText>}</PropertyGroup>
-            <PropertyGroup title="Source">
+            <PropertyGroup title={t('detail.project')}>{project ? <Pill project={project} name={project.name} /> : <ChipText muted>—</ChipText>}</PropertyGroup>
+            <PropertyGroup title={t('detail.source')}>
               {current.source_url ? (
-                <Pressable accessibilityRole="link" accessibilityLabel={`Open source ${current.source_url}`} onPress={() => void openURL(current.source_url!)} className="max-w-full flex-row items-center gap-1 h-7">
+                <Pressable accessibilityRole="link" accessibilityLabel={t('detail.openSource', { url: current.source_url })} onPress={() => void openURL(current.source_url!)} className="max-w-full flex-row items-center gap-1 h-7">
                   <Icon name="arrowUpRightSquare" size={14} color={colors.mutedForeground} />
                   <ChipText>{sourceHost(current.source_url)}</ChipText>
                 </Pressable>
               ) : null}
               <View className="-ml-2 flex-row">
-                <Chip label={current.source_url ? 'Edit source' : 'Add source'} onPress={() => sheets.open({ kind: 'source' })}>
-                  <ChipText muted>{current.source_url ? 'Edit source' : 'Add source'}</ChipText>
+                <Chip label={current.source_url ? t('detail.editSource') : t('detail.addSource')} onPress={() => sheets.open({ kind: 'source' })}>
+                  <ChipText muted>{current.source_url ? t('detail.editSource') : t('detail.addSource')}</ChipText>
                 </Chip>
               </View>
             </PropertyGroup>
-            <PropertyGroup title="Due date">
+            <PropertyGroup title={t('detail.dueDate')}>
               <View className="-ml-2 flex-row">
-                <Chip label="Due date" onPress={() => sheets.open({ kind: 'due' })}>
+                <Chip label={t('menu.dueDate')} onPress={() => sheets.open({ kind: 'due' })}>
                   <Icon name="calendar" size={14} color={colors.foreground} />
                   <ChipText>{dueDateLabel(current.due_at, current.due_start_at)}</ChipText>
                 </Chip>
               </View>
             </PropertyGroup>
-            <PropertyGroup title="Repeat">
+            <PropertyGroup title={t('recurrence.title')}>
               <View className="-ml-2 flex-row">
-                <Chip label="Repeat" onPress={() => sheets.open({ kind: 'repeat' })}>
+                <Chip label={t('recurrence.repeat')} onPress={() => sheets.open({ kind: 'repeat' })}>
                   <Icon name="repeat" size={14} color={current.recurrence ? colors.foreground : colors.mutedForeground} />
                   <ChipText muted={!current.recurrence}>{recurrenceLabel(current.recurrence)}</ChipText>
                 </Chip>
               </View>
             </PropertyGroup>
-            <PropertyGroup title="Milestone">
-              <View className="-ml-2 flex-row max-w-full">
-                <Chip label={milestone ? `Milestone: ${milestone.name}` : 'Set milestone'} onPress={() => sheets.open({ kind: 'milestone' })}>
-                  <Icon name="target" size={14} color={milestone ? colors.foreground : colors.mutedForeground} />
-                  <ChipText muted={!current.milestone_id}>{milestone?.name ?? (current.milestone_id ? 'Milestone' : 'Set milestone')}</ChipText>
-                </Chip>
-              </View>
-            </PropertyGroup>
-            <PropertyGroup title="Cycle">
-              <View className="-ml-2 flex-row max-w-full">
-                <Chip label={cycle ? `Cycle: ${cycleText}` : 'Add to cycle'} onPress={() => sheets.open({ kind: 'cycle' })}>
-                  <Icon name="refresh" size={14} color={cycle ? colors.foreground : colors.mutedForeground} />
-                  <ChipText muted={!current.cycle_id}>{cycleText}</ChipText>
-                </Chip>
-              </View>
-            </PropertyGroup>
-            <PropertyGroup title="Estimate">
-              <View className="-ml-2 flex-row">
-                <Chip label={current.estimate === null ? 'Set estimate' : `Estimate: ${estimateLabel(current.estimate)}`} onPress={() => sheets.open({ kind: 'estimate' })}>
-                  <Icon name="chart" size={14} color={current.estimate === null ? colors.mutedForeground : colors.foreground} />
-                  <ChipText muted={current.estimate === null}>{current.estimate === null ? 'Set estimate' : estimateLabel(current.estimate)}</ChipText>
-                </Chip>
-              </View>
-            </PropertyGroup>
+            {showsTaskProperty(workspace, 'milestone') ? (
+              <PropertyGroup title={t('milestone.label')}>
+                <View className="-ml-2 flex-row max-w-full">
+                  <Chip label={milestone ? t('milestone.currentName', { name: milestone.name }) : t('milestone.set')} onPress={() => sheets.open({ kind: 'milestone' })}>
+                    <Icon name="target" size={14} color={milestone ? colors.foreground : colors.mutedForeground} />
+                    <ChipText muted={!current.milestone_id}>{milestone?.name ?? (current.milestone_id ? t('milestone.label') : t('milestone.set'))}</ChipText>
+                  </Chip>
+                </View>
+              </PropertyGroup>
+            ) : null}
+            {showsTaskProperty(workspace, 'cycle') ? (
+              <PropertyGroup title={t('cycle.label')}>
+                <View className="-ml-2 flex-row max-w-full">
+                  <Chip label={cycle ? t('cycle.currentName', { name: cycleText }) : t('cycle.add')} onPress={() => sheets.open({ kind: 'cycle' })}>
+                    <Icon name="refresh" size={14} color={cycle ? colors.foreground : colors.mutedForeground} />
+                    <ChipText muted={!current.cycle_id}>{cycleText}</ChipText>
+                  </Chip>
+                </View>
+              </PropertyGroup>
+            ) : null}
+            {showsTaskProperty(workspace, 'estimate') ? (
+              <PropertyGroup title={t('estimate.label')}>
+                <View className="-ml-2 flex-row">
+                  <Chip label={current.estimate === null ? t('estimate.set') : t('estimate.current', { value: estimateLabel(current.estimate) })} onPress={() => sheets.open({ kind: 'estimate' })}>
+                    <Icon name="chart" size={14} color={current.estimate === null ? colors.mutedForeground : colors.foreground} />
+                    <ChipText muted={current.estimate === null}>{current.estimate === null ? t('estimate.set') : estimateLabel(current.estimate)}</ChipText>
+                  </Chip>
+                </View>
+              </PropertyGroup>
+            ) : null}
+            {fields.map((field) => {
+              if (field.kind === 'time_tracking') {
+                return (
+                  <PropertyGroup key={field.id} title={field.name}>
+                    <View className="-ml-2 flex-row flex-wrap items-center max-w-full">
+                      <Chip label={timeTotal ? t('time.chipAria', { name: field.name, total: timeTotal.own }) : t('time.log')} onPress={() => sheets.open({ kind: 'log-time' })}>
+                        <Icon name="timer" size={14} color={time.data?.total_minutes ? colors.foreground : colors.mutedForeground} />
+                        <ChipText muted={!time.data?.total_minutes}>{time.data?.total_minutes ? timeTotal!.own : t('time.log')}</ChipText>
+                      </Chip>
+                      {timeTotal?.subIssues ? <ChipText muted>{timeTotal.subIssues}</ChipText> : null}
+                    </View>
+                  </PropertyGroup>
+                )
+              }
+              const value = fieldValues.find((item) => item.field_id === field.id)?.value ?? null
+              const text = fieldValueText(field, value)
+              const checkbox = field.kind === 'checkbox'
+              return (
+                <PropertyGroup key={field.id} title={field.name}>
+                  <View className="-ml-2 flex-row max-w-full">
+                    <Chip
+                      label={text ? t('fields.properties.current', { name: field.name, value: text }) : t('fields.properties.currentNone', { name: field.name })}
+                      onPress={() => checkbox ? setFieldValue.mutate({ fieldId: field.id, value: value !== true }) : sheets.open({ kind: 'field', fieldId: field.id, title: field.name })}
+                    >
+                      {checkbox ? <Icon name={value === true ? 'check' : 'square'} size={14} color={value === true ? colors.primary : colors.mutedForeground} /> : null}
+                      <ChipText muted={!text}>{checkbox ? (value === true ? t('fields.yes') : t('fields.no')) : text || t('fields.properties.set', { name: field.name })}</ChipText>
+                    </Chip>
+                  </View>
+                </PropertyGroup>
+              )
+            })}
           </View>
 
+          <TaskPulls taskId={current.id} />
+
           <View>
-            <Text className="font-noto-semibold text-[14px] leading-[20px] mb-2">Activity</Text>
+            <Text className="font-noto-semibold text-[14px] leading-[20px] mb-2">{t('activity.title')}</Text>
             {activity.isError || comments.isError ? (
               <Pressable onPress={() => void Promise.all([activity.refetch(), comments.refetch()])}>
-                <Text className="text-[12px] text-destructive">Could not load the activity. Tap to retry.</Text>
+                <Text className="text-[12px] text-destructive">{t('activity.loadFailed')}</Text>
               </Pressable>
             ) : (
               feed.map((entry) =>
                 entry.kind === 'thread' ? (
-                  <Thread key={entry.thread.root.id} thread={entry.thread} nameOf={nameOf} filesOf={filesOf} />
+                  <Thread key={entry.thread.root.id} thread={entry.thread} nameOf={nameOf} filesOf={filesOf} spentOf={(commentId) => time.data?.items.find((item) => item.comment_id === commentId)} />
+                ) : entry.kind === 'time' ? (
+                  <TimeEntryCard key={entry.entry.id} entry={entry.entry} nameOf={nameOf} onMenu={(item) => sheets.open({ kind: 'time-menu', entry: item })} />
                 ) : (
                   <Timeline
                     key={entry.items[0]!.id}
@@ -579,6 +663,18 @@ export default function TaskScreen() {
             }}
           />
         ) : null}
+        {sheet?.kind === 'field' ? (() => {
+          const field = fields.find((item) => item.id === sheet.fieldId)
+          if (!field) return null
+          return (
+            <TaskFieldSheet
+              field={field}
+              value={fieldValues.find((item) => item.field_id === field.id)?.value ?? null}
+              onClose={sheets.close}
+              onSave={(value) => setFieldValue.mutate({ fieldId: field.id, value })}
+            />
+          )
+        })() : null}
         {sheet?.kind === 'estimate' ? (
           <EstimateChoices
             value={current.estimate}
@@ -600,9 +696,9 @@ export default function TaskScreen() {
         {sheet?.kind === 'parent-menu' && current.parent ? (
           <MenuChoices
             items={[
-              { key: 'open', label: 'Open parent', icon: 'arrowRight' },
-              { key: 'change', label: 'Change parent…', icon: 'subIssue' },
-              { key: 'remove', label: 'Remove parent', icon: 'close' },
+              { key: 'open', label: t('detail.openParent'), icon: 'arrowRight' },
+              { key: 'change', label: t('detail.changeParent'), icon: 'subIssue' },
+              { key: 'remove', label: t('menu.removeParent'), icon: 'close' },
             ]}
             onSelect={(key) => {
               if (key === 'change') return sheets.open({ kind: 'pick-task', purpose: 'parent' })
@@ -621,10 +717,47 @@ export default function TaskScreen() {
         {sheet?.kind === 'attach' ? (
           <MenuChoices
             items={[
-              { key: 'photos', label: 'Photo library', icon: 'sticker' },
-              { key: 'files', label: 'Choose file', icon: 'attach' },
+              { key: 'photos', label: t('files.photoLibrary'), icon: 'sticker' },
+              { key: 'files', label: t('files.chooseFile'), icon: 'attach' },
             ]}
             onSelect={(source) => void attach(source)}
+          />
+        ) : null}
+        {sheet?.kind === 'log-time' || sheet?.kind === 'edit-time' ? (
+          <TimeEntryForm
+            key={sheet.kind === 'edit-time' ? sheet.entry.id : 'new'}
+            entry={sheet.kind === 'edit-time' ? sheet.entry : undefined}
+            userId={user.id}
+            people={timePeople}
+            saving={timeWrites.create.isPending || timeWrites.update.isPending}
+            onSave={(draft) => {
+              const done = { onSuccess: sheets.close }
+              if (sheet.kind === 'edit-time') timeWrites.update.mutate({ entry: sheet.entry, draft }, done)
+              else timeWrites.create.mutate(draft, done)
+            }}
+          />
+        ) : null}
+        {sheet?.kind === 'time-menu' ? (
+          <MenuChoices
+            items={[
+              { key: 'edit', label: t('edit'), icon: 'edit' },
+              { key: 'delete', label: t('delete'), icon: 'trash' },
+            ]}
+            onSelect={(key) => {
+              if (key === 'edit') return sheets.open({ kind: 'edit-time', entry: sheet.entry })
+              // the alert shows over the open sheet: iOS cannot present it while the sheet slides out
+              Alert.alert(t('time.deleteTitle'), t('time.deleteDescriptionTask', { duration: formatDuration(sheet.entry.minutes) }), [
+                { text: t('cancel'), style: 'cancel' },
+                {
+                  text: t('delete'),
+                  style: 'destructive',
+                  onPress: () => {
+                    sheets.close()
+                    timeWrites.remove.mutate(sheet.entry.id)
+                  },
+                },
+              ])
+            }}
           />
         ) : null}
       </Sheet>
@@ -681,11 +814,11 @@ function ChipText({ children, muted = false }: { children: ReactNode; muted?: bo
   )
 }
 
-/** A project or label: a round outline pill with its color dot. */
-function Pill({ color, name }: { color: string; name: string }) {
+/** A project: a round outline pill with its mark. */
+function Pill({ project, name }: { project: { color: string; icon_url?: string | null }; name: string }) {
   return (
     <View className="h-5 flex-row items-center gap-1 px-2 rounded-full border border-input bg-input/30">
-      <View className="size-1.5 rounded-full" style={{ backgroundColor: color }} />
+      <ProjectMark project={project} className="size-1.5 rounded-full" iconSize={14} />
       <Text numberOfLines={1} className="font-noto-medium text-[12px] leading-[16px]">
         {name}
       </Text>
@@ -708,12 +841,13 @@ function Timeline({
   statusOf: (statusId: string) => api.StatusRecord | undefined
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const folded = foldRun(run)
   const items = unfolded ? run : folded.items
   const rows: ReactNode[] = []
   items.forEach((item, index) => {
     const status = item.statusId ? statusOf(item.statusId) : undefined
-    const actor = item.actorName ?? (item.actorId ? nameOf(item.actorId) : 'Someone')
+    const actor = item.actorName ?? (item.actorId ? nameOf(item.actorId) : t('someone'))
     rows.push(
       <TimelineRow
         key={item.id}
@@ -733,7 +867,7 @@ function Timeline({
             <View className={unfolded ? 'rotate-180' : undefined}>
               <Icon name="chevronDown" size={14} color={colors.mutedForeground} />
             </View>
-            <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">{unfolded ? 'Show less' : `Show ${folded.hidden} more`}</Text>
+            <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">{unfolded ? t('activity.showLess') : t('activity.showMore', { count: folded.hidden })}</Text>
           </Pressable>
         </TimelineRow>,
       )
@@ -754,8 +888,21 @@ function TimelineRow({ first, last, glyph, children }: { first: boolean; last: b
   )
 }
 
+/** The time logged with a comment (`/spend`). */
+function SpentBadge({ entry }: { entry: TimeEntry | undefined }) {
+  const { colors } = useTheme()
+  if (!entry) return null
+  return (
+    <View className="flex-row items-center gap-1 rounded-md bg-secondary px-1.5 py-px">
+      <Icon name="timer" size={11} color={colors.mutedForeground} />
+      <Text className="font-noto-medium text-[11px] text-secondary-foreground">{formatDuration(entry.minutes)}</Text>
+    </View>
+  )
+}
+
 /** A comment and its replies in one card. */
-function Thread({ thread, nameOf, filesOf }: { thread: CommentThread; nameOf: (userId: string) => string; filesOf: (comment: api.CommentRecord) => ShownFile[] }) {
+function Thread({ thread, nameOf, filesOf, spentOf }: { thread: CommentThread; nameOf: (userId: string) => string; filesOf: (comment: api.CommentRecord) => ShownFile[]; spentOf: (commentId: string) => TimeEntry | undefined }) {
+  const { t } = useTranslation('tasks')
   return (
     <View className="my-3 rounded-lg border border-border bg-card/50 overflow-hidden">
       {[thread.root, ...thread.replies].map((comment, index) => (
@@ -769,8 +916,9 @@ function Thread({ thread, nameOf, filesOf }: { thread: CommentThread; nameOf: (u
               <Text className="text-[11px] text-muted-foreground/70 leading-[21px]">·</Text>
               <Text className="font-noto-medium text-[11px] text-muted-foreground">
                 {relativeAgo(comment.created_at)}
-                {comment.updated_at !== comment.created_at ? ' (edited)' : ''}
+                {comment.updated_at !== comment.created_at ? ` ${t('comments.edited')}` : ''}
               </Text>
+              <SpentBadge entry={spentOf(comment.id)} />
             </View>
             <CommentBody comment={comment} files={filesOf(comment)} />
           </View>
@@ -818,6 +966,7 @@ function CommentComposer({
   projectId: string
 }) {
   const { colors, scheme } = useTheme()
+  const { t } = useTranslation(['tasks', 'docs'])
   const [focused, setFocused] = useState(false)
   const seesProject = useSeesProject(projectId)
   const mentionPeople = useMentionPeople()
@@ -831,14 +980,14 @@ function CommentComposer({
         onChangeText={onChangeText}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        placeholder="Leave a comment… Use @ to mention"
+        placeholder={t('docs:editor.placeholders.comment')}
         editorSize
         placeholderTextColor={colors.mutedForeground}
         selectionColor={colors.primary}
         keyboardAppearance={scheme}
         multiline
         numberOfLines={1}
-        accessibilityLabel="Comment"
+        accessibilityLabel={t('composer.comment')}
         className="min-h-9 max-h-40 px-3 pt-[13px] pb-0 font-noto text-[13px] leading-[19px] text-foreground"
       />
       {files.length > 0 ? (
@@ -847,10 +996,11 @@ function CommentComposer({
         </View>
       ) : null}
       <View className="flex-row justify-end items-center gap-1 p-1.5">
-        <IconButton icon="attach" label="Attach" color={colors.mutedForeground} onPress={onAttach} />
+        <IconButton icon="attach" label={t('attach')} color={colors.mutedForeground} onPress={onAttach} />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={sending ? 'Sending…' : 'Send'}
+          accessibilityLabel={sending ? t('composer.sending') : t('composer.send')}
+
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           onPress={onSend}

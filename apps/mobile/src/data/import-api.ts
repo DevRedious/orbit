@@ -60,6 +60,7 @@ import type {
 } from '@orbit/api/generated/types.gen'
 import { orbitImportProblemMessage } from '@orbit/api/orbitImports'
 import { ApiProblem } from '@orbit/api/problem'
+import i18next from 'i18next'
 
 import type { OrbitClient, PageSummary, Teamspace } from './orbit'
 
@@ -219,16 +220,8 @@ export function isFinalImport(status: ImportStatus | undefined): boolean {
 export const isImportInProgress = (error: unknown) => error instanceof ApiProblem && error.code === 'import_in_progress'
 export const isImportMissing = (error: unknown) => error instanceof ApiProblem && error.status === 404
 
-export const IMPORT_STATUS_LABELS: Record<ImportStatus, string> = {
-  scanning: 'Scanning',
-  ready: 'Ready to import',
-  queued: 'Queued',
-  importing: 'Importing',
-  completed: 'Completed',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-  expired: 'Expired',
-}
+/** The status badge's label. */
+export const importStatusLabel = (status: ImportStatus) => i18next.t(`tasks:import.common.status.${status}`)
 
 /** The web's badge variant of a status. */
 export function importStatusTone(status: ImportStatus): 'primary' | 'secondary' | 'destructive' | 'outline' {
@@ -239,10 +232,8 @@ export function importStatusTone(status: ImportStatus): 'primary' | 'secondary' 
 }
 
 export function importHeadline(status: ImportStatus): string {
-  return status === 'completed' ? 'Import complete' : status === 'failed' ? 'Import failed' : status === 'cancelled' ? 'Import cancelled' : 'Import expired'
+  return i18next.t(`tasks:import.common.headline.${status === 'completed' || status === 'failed' || status === 'cancelled' ? status : 'expired'}`)
 }
-
-export const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 const SOURCE: Record<ImportKind, string> = { notion: 'Notion', obsidian: 'Obsidian', asana: 'Asana', linear: 'Linear', trello: 'Trello', orbit: 'Orbit' }
 
@@ -250,48 +241,74 @@ const SOURCE: Record<ImportKind, string> = { notion: 'Notion', obsidian: 'Obsidi
 export function importErrorMessage(kind: ImportKind, error: unknown): string {
   if (error instanceof ApiProblem) {
     const orbit = kind === 'orbit' ? orbitImportProblemMessage(error.code) : null
-    if (orbit) return orbit
-    const source = SOURCE[kind]
+    if (orbit) return ORBIT_PROBLEMS[error.code]?.() ?? orbit
+    const provider = SOURCE[kind]
     switch (error.code) {
       case 'app_key_missing':
-        return `Orbit is not ready to import from ${source} yet. Ask the Orbit administrator to set the app key.`
+        return i18next.t('tasks:import.common.errors.appKeyMissing', { provider })
       case 'import_in_progress':
-        return 'You already have an import running. Wait for it to finish or cancel it.'
+        return i18next.t('tasks:import.common.errors.inProgress')
       case `${kind}_unavailable`:
-        return `${source} could not be reached. Try again in a moment.`
+        return i18next.t('tasks:import.common.errors.unavailable', { provider })
       case `${kind}_import_state_conflict`:
-        return 'This import changed in the meantime (it may have expired or been cancelled).'
+        return i18next.t('tasks:import.common.errors.stateConflict')
       case `${kind}_import_not_found`:
-        return 'This import no longer exists.'
+        return i18next.t('tasks:import.common.errors.notFound')
       case 'notion_token_invalid':
-        return 'Notion rejected this token. Check that you copied the whole token and that it was not revoked.'
+        return i18next.t('docs:notionImport.errors.tokenInvalid')
       case 'notion_import_too_large':
-        return 'An import can contain at most 5,000 pages. Select fewer pages.'
+        return i18next.t('docs:notionImport.errors.tooLarge')
       case 'obsidian_archive_too_large':
-        return 'The file is larger than the server’s upload limit. Remove large attachments from the vault and zip it again.'
+        return i18next.t('docs:obsidianImport.errors.archiveTooLarge')
       case 'obsidian_archive_invalid':
-        return 'Upload the vault as one .zip file.'
+        return i18next.t('docs:obsidianImport.errors.archiveInvalid')
       case 'obsidian_import_too_large':
-        return 'An import can contain at most 5,000 pages. Select fewer notes.'
+        return i18next.t('docs:obsidianImport.errors.tooLarge')
       case 'asana_token_invalid':
-        return 'Asana rejected this token. Check that you copied the whole token and that it was not revoked.'
+        return i18next.t('tasks:import.asana.tokenInvalid')
       case 'linear_token_invalid':
-        return 'Linear rejected this API key. Check that you copied the whole key and that it was not revoked.'
+        return i18next.t('tasks:import.linear.keyInvalid')
       // the detail carries Trello's own reason (invalid key, expired token…)
       case 'trello_key_invalid':
-        return error.detail || 'Trello rejected this API key. Copy the key again from the Trello Auth tab of your Power-Up.'
+        return error.detail || i18next.t('tasks:import.trello.keyInvalid')
       case 'trello_token_invalid':
-        return error.detail || 'Trello rejected this token. Generate a new token for this API key and paste it.'
+        return error.detail || i18next.t('tasks:import.trello.tokenInvalid')
       case 'page_not_found':
-        return 'The destination page no longer exists. Choose another one.'
+        return i18next.t('docs:notionImport.errors.pageNotFound')
       case 'teamspace_not_found':
-        return 'The destination teamspace no longer exists. Choose another one.'
+        return i18next.t('docs:notionImport.errors.teamspaceNotFound')
     }
-    if ((kind === 'obsidian' || kind === 'orbit') && error.status === 413) return 'The file is larger than the server’s upload limit.'
-    if (error.status === 422) return 'The request was not valid. Check your input and try again.'
+    if ((kind === 'obsidian' || kind === 'orbit') && error.status === 413) return i18next.t('docs:obsidianImport.errors.uploadTooLarge')
+    if (error.status === 422) return i18next.t('tasks:import.common.errors.invalid')
   }
-  if ((kind === 'obsidian' || kind === 'orbit') && error instanceof TypeError) return 'The server could not be reached. Check your connection and try again.'
-  return 'Something went wrong. Try again.'
+  if ((kind === 'obsidian' || kind === 'orbit') && error instanceof TypeError) return i18next.t('docs:obsidianImport.errors.unreachable')
+  return i18next.t('tasks:import.common.errors.generic')
+}
+
+/** The Orbit importer's problem sentences (`orbitImportProblemMessage`, which stays English), translated. */
+const ORBIT_PROBLEMS: Partial<Record<string, () => string>> = {
+  app_key_missing: () => i18next.t('settings:importMobile.orbit.errors.appKeyMissing'),
+  orbit_url_invalid: () => i18next.t('settings:importMobile.orbit.errors.urlInvalid'),
+  orbit_token_invalid: () => i18next.t('settings:importMobile.orbit.errors.tokenInvalid'),
+  orbit_scope_missing: () => i18next.t('settings:importMobile.orbit.errors.scopeMissing'),
+  orbit_unreachable: () => i18next.t('settings:importMobile.orbit.errors.unreachable'),
+  orbit_export_too_large: () => i18next.t('settings:importMobile.orbit.errors.exportTooLarge'),
+  orbit_format_unsupported: () => i18next.t('settings:importMobile.orbit.errors.formatUnsupported'),
+  import_in_progress: () => i18next.t('tasks:import.common.errors.inProgress'),
+  orbit_import_state_conflict: () => i18next.t('tasks:import.common.errors.stateConflict'),
+  forbidden: () => i18next.t('settings:importMobile.orbit.errors.forbidden'),
+}
+
+/** What the waiting step of an Orbit import says while it is `scanning` (`orbitImportPhaseText`, translated). */
+export function orbitImportPhase(item: Pick<OrbitImport, 'phase'>): { headline: string; text: string } {
+  switch (item.phase) {
+    case 'exporting':
+      return { headline: i18next.t('settings:importMobile.orbit.phase.exporting'), text: i18next.t('settings:importMobile.orbit.phase.exportingText') }
+    case 'downloading':
+      return { headline: i18next.t('settings:importMobile.orbit.phase.downloading'), text: i18next.t('settings:importMobile.orbit.phase.downloadingText') }
+    default:
+      return { headline: i18next.t('settings:importMobile.orbit.phase.reading'), text: i18next.t('settings:importMobile.orbit.phase.readingText') }
+  }
 }
 
 /** Which Trello field an error belongs to (shown under it), or null. */
@@ -306,21 +323,14 @@ export function trelloCredentialField(error: unknown): 'key' | 'token' | null {
 export const trelloTokenUrl = (key: string) =>
   `https://trello.com/1/authorize?expiration=1day&scope=read&response_type=token&name=Orbit&key=${encodeURIComponent(key)}`
 
-const SKIPPED_LABELS: Record<keyof ObsidianSkippedFiles, [one: string, many: string]> = {
-  system: ['settings or system file (.obsidian/, .trash/)', 'settings and system files (.obsidian/, .trash/)'],
-  canvas: ['canvas', 'canvases'],
-  csv: ['CSV file', 'CSV files'],
-  unreferenced: ['file no note links to', 'files no note links to'],
-  too_large: ['file over the upload limit', 'files over the upload limit'],
-  duplicates: ['file whose name differs only in letter case', 'files whose names differ only in letter case'],
-}
+const SKIPPED_KINDS: readonly (keyof ObsidianSkippedFiles)[] = ['system', 'canvas', 'csv', 'unreferenced', 'too_large', 'duplicates']
 
 /** The skipped files as "2 canvases" parts (zero counts left out) and their total. */
 export function skippedSummary(skipped: ObsidianSkippedFiles): { total: number; parts: string[] } {
-  const entries = (Object.keys(SKIPPED_LABELS) as (keyof ObsidianSkippedFiles)[]).filter((kind) => skipped[kind] > 0)
+  const entries = SKIPPED_KINDS.filter((kind) => skipped[kind] > 0)
   return {
     total: entries.reduce((sum, kind) => sum + skipped[kind], 0),
-    parts: entries.map((kind) => `${skipped[kind]} ${SKIPPED_LABELS[kind][skipped[kind] === 1 ? 0 : 1]}`),
+    parts: entries.map((kind) => i18next.t(`docs:obsidianImport.skipped.${kind}`, { count: skipped[kind] })),
   }
 }
 
@@ -342,51 +352,54 @@ export function importNotes<K extends ImportKind>(kind: K, item: ImportRecord<K>
   if (kind === 'notion') {
     const report = (item as NotionImport).report
     if (!report) return notes
-    push(report.missing_files, `${report.missing_files} Notion files could not be downloaded.`)
-    push(report.unresolved_page_links, `${report.unresolved_page_links} links point to Notion pages that were not imported; they still open Notion.`)
-    push(report.truncated_blocks, `${report.truncated_blocks} blocks were cut from pages that were too large.`)
-    push(report.previously_imported, `${report.previously_imported} pages were imported before; this import created new copies.`)
-    push(report.unfilled_pages_trashed, `${report.unfilled_pages_trashed} empty pages the import had created were moved to the trash.`)
+    push(report.missing_files, i18next.t('docs:notionImport.noteMissingFiles', { count: report.missing_files }))
+    push(report.unresolved_page_links, i18next.t('docs:notionImport.noteUnresolvedLinks', { count: report.unresolved_page_links }))
+    push(report.truncated_blocks, i18next.t('docs:notionImport.noteTruncatedBlocks', { count: report.truncated_blocks }))
+    push(report.previously_imported, i18next.t('docs:notionImport.notePreviouslyImported', { count: report.previously_imported }))
+    push(report.unfilled_pages_trashed, i18next.t('docs:notionImport.noteUnfilledTrashed', { count: report.unfilled_pages_trashed }))
+    // the shared database sentences stay English, as on the web
     notes.push(...notionDatabaseNotes(report).notes)
   } else if (kind === 'obsidian') {
     const report = (item as ObsidianImport).report
     if (!report) return notes
     const { missing_files: missing, unresolved_links: unresolved, truncated_blocks: truncated, unfilled_pages_trashed: trashed } = report
-    push(missing, missing === 1 ? '1 linked file could not be attached.' : `${missing} linked files could not be attached.`)
-    push(unresolved, unresolved === 1 ? '1 link points to a note or file that was not imported; it stayed as text.' : `${unresolved} links point to notes or files that were not imported; they stayed as text.`)
-    push(truncated, truncated === 1 ? '1 block was cut from a note that was too large.' : `${truncated} blocks were cut from notes that were too large.`)
-    push(trashed, trashed === 1 ? '1 empty page the import had created was moved to the trash.' : `${trashed} empty pages the import had created were moved to the trash.`)
+    push(missing, i18next.t('docs:obsidianImport.noteMissingFiles', { count: missing }))
+    push(unresolved, i18next.t('docs:obsidianImport.noteUnresolvedLinks', { count: unresolved }))
+    push(truncated, i18next.t('docs:obsidianImport.noteTruncatedBlocks', { count: truncated }))
+    push(trashed, i18next.t('docs:obsidianImport.noteUnfilledTrashed', { count: trashed }))
   } else if (kind === 'asana') {
     const report = (item as AsanaImport).report
     if (!report) return notes
-    push(report.dependencies_linked, `${report.dependencies_linked} dependencies became “blocked by” relations.`)
-    push(report.links_added, `${report.links_added} linked files (Google Drive, Dropbox and others) were added to descriptions as links.`)
-    push(report.unmatched_assignees, `${report.unmatched_assignees} tasks had an assignee with no Orbit member of the same email; they are unassigned and name the assignee. Assign them to a member in Settings → Import.`)
-    push(report.missing_files, `${report.missing_files} Asana files could not be downloaded.`)
-    push(report.skipped_subtasks, `${report.skipped_subtasks} subtasks deeper than five levels were not imported.`)
+    push(report.dependencies_linked, i18next.t('tasks:import.asana.notes.dependencies', { count: report.dependencies_linked }))
+    push(report.links_added, i18next.t('tasks:import.asana.notes.links', { count: report.links_added }))
+    push(report.unmatched_assignees, i18next.t('tasks:import.asana.notes.unmatchedAssignees', { count: report.unmatched_assignees }))
+    push(report.missing_files, i18next.t('tasks:import.asana.notes.missingFiles', { count: report.missing_files }))
+    push(report.skipped_subtasks, i18next.t('tasks:import.asana.notes.skippedSubtasks', { count: report.skipped_subtasks }))
+    push(report.time_entries_imported, i18next.t('tasks:import.asana.notes.timeEntriesImported', { count: report.time_entries_imported }))
+    push(report.skipped_time_entries, i18next.t('tasks:import.asana.notes.skippedTimeEntries', { count: report.skipped_time_entries }))
   } else if (kind === 'linear') {
     const report = (item as LinearImport).report
     if (!report) return notes
-    push(report.relations_linked, `${report.relations_linked} blocking, related and duplicate relations were linked.`)
-    push(report.relations_skipped, `${report.relations_skipped} relations were skipped: Orbit keeps one relation per pair of tasks and one duplicate per task.`)
-    push(report.links_added, `${report.links_added} linked attachments (pull requests, threads and links) were added to descriptions.`)
-    push(report.unmatched_assignees, `${report.unmatched_assignees} issues had an assignee with no Orbit member of the same email; they are unassigned and name the assignee. Assign them to a member in Settings → Import.`)
-    push(report.missing_files, `${report.missing_files} Linear files could not be downloaded.`)
-    push(report.detached_sub_issues, `${report.detached_sub_issues} sub-issues are at the top level (parent in another team, or more than five levels deep); their description names the parent.`)
+    push(report.relations_linked, i18next.t('tasks:import.linear.notes.relationsLinked', { count: report.relations_linked }))
+    push(report.relations_skipped, i18next.t('tasks:import.linear.notes.relationsSkipped', { count: report.relations_skipped }))
+    push(report.links_added, i18next.t('tasks:import.linear.notes.links', { count: report.links_added }))
+    push(report.unmatched_assignees, i18next.t('tasks:import.linear.notes.unmatchedAssignees', { count: report.unmatched_assignees }))
+    push(report.missing_files, i18next.t('tasks:import.linear.notes.missingFiles', { count: report.missing_files }))
+    push(report.detached_sub_issues, i18next.t('tasks:import.linear.notes.detachedSubIssues', { count: report.detached_sub_issues }))
   } else if (kind === 'orbit') {
     const report = (item as OrbitImport).report
     if (!report) return notes
-    push(report.skipped_existing, `${plural(report.skipped_existing, 'item was', 'items were')} imported before and skipped.`)
+    push(report.skipped_existing, i18next.t('settings:orbitImport.result.skipped', { count: report.skipped_existing }))
   } else {
     const report = (item as TrelloImport).report
     if (!report) return notes
-    push(report.checklists_added, `${plural(report.checklists_added, 'checklist was', 'checklists were')} written into card descriptions.`)
-    push(report.links_added, `${plural(report.links_added, 'link attachment was', 'link attachments were')} added to card descriptions.`)
-    push(report.unmatched_members, `${plural(report.unmatched_members, 'card member has', 'card members have')} no Orbit member of the same full name; the card description names them. Assign them to a member in Settings → Import.`)
-    push(report.archived_lists_skipped, `${plural(report.archived_lists_skipped, 'archived list and its', 'archived lists and their')} cards were left out.`)
-    push(report.archived_cards_skipped, `${plural(report.archived_cards_skipped, 'archived card was', 'archived cards were')} left out.`)
-    push(report.refused_files, `Trello refused ${plural(report.refused_files, 'file download', 'file downloads')}; some Enterprise workspaces block them.`)
-    push(report.missing_files, `${plural(report.missing_files, 'Trello file', 'Trello files')} could not be downloaded or attached (too large, or gone).`)
+    push(report.checklists_added, i18next.t('tasks:import.trello.notes.checklists', { count: report.checklists_added }))
+    push(report.links_added, i18next.t('tasks:import.trello.notes.links', { count: report.links_added }))
+    push(report.unmatched_members, i18next.t('tasks:import.trello.notes.unmatchedMembers', { count: report.unmatched_members }))
+    push(report.archived_lists_skipped, i18next.t('tasks:import.trello.notes.archivedLists', { count: report.archived_lists_skipped }))
+    push(report.archived_cards_skipped, i18next.t('tasks:import.trello.notes.archivedCards', { count: report.archived_cards_skipped }))
+    push(report.refused_files, i18next.t('tasks:import.trello.notes.refusedFiles', { count: report.refused_files }))
+    push(report.missing_files, i18next.t('tasks:import.trello.notes.missingFiles', { count: report.missing_files }))
   }
   return notes
 }
@@ -433,10 +446,10 @@ export function destinationLabel(destination: NotionImportDestination | null, te
   if (!destination) return null
   if (destination.parent_page_id) {
     const page = pages?.find((item) => item.id === destination.parent_page_id)
-    return page ? `Inside “${page.title.trim() || 'Untitled'}”` : 'Inside a page'
+    return page ? i18next.t('docs:notionImport.destinationInside', { title: page.title.trim() || i18next.t('common:untitled') }) : i18next.t('docs:notionImport.destinationInsidePage')
   }
-  if (destination.private) return 'Private'
-  return teamspaces?.find((teamspace) => teamspace.id === destination.teamspace_id)?.name ?? 'Teamspace'
+  if (destination.private) return i18next.t('docs:space.private')
+  return teamspaces?.find((teamspace) => teamspace.id === destination.teamspace_id)?.name ?? i18next.t('docs:space.teamspace')
 }
 
 // The tri-state tree of the Docs imports' "Choose pages" step (the web's `docs/import/selection.ts`). A checked node
@@ -565,7 +578,7 @@ export interface VisibleRow<T extends TreeNode = TreeNode> {
   match: boolean
 }
 
-export const nodeTitle = (node: TreeNode) => (node.title.trim() ? node.title : 'Untitled')
+export const nodeTitle = (node: TreeNode) => (node.title.trim() ? node.title : i18next.t('common:untitled'))
 
 /** Without a query: roots plus the children of expanded nodes. With one: the matches and their ancestors, opened. */
 export function visibleRows<T extends TreeNode>(tree: SelectionTree<T>, expanded: ReadonlySet<string>, query = ''): VisibleRow<T>[] {
@@ -617,24 +630,33 @@ export interface ImportProgressView {
   detail: string
 }
 
-const count = (value: number) => value.toLocaleString('en-US')
+const count = (value: number) => value.toLocaleString(i18next.language)
 
 /** The web's `linearImportProgress`: each stage of a queued or importing Linear import with its own count. */
 export function linearImportProgress(item: LinearImport): ImportProgressView {
   const { done, total, failed, expected, read, created, stage } = item.progress
-  const imported = `${count(done)} of ${count(total)} issues imported`
-  if (item.status === 'queued') return { label: 'Waiting for the import to start…', step: null, done: 0, total: 0, detail: '' }
+  const imported = i18next.t('tasks:import.linear.detail.imported', { done: count(done), total: count(total) })
+  if (item.status === 'queued') return { label: i18next.t('tasks:import.common.waiting'), step: null, done: 0, total: 0, detail: '' }
   switch (stage) {
     case 'reading':
-      return { label: 'Reading issues from Linear…', step: 1, done: read, total: Math.max(expected, read), detail: `${count(read)} of about ${count(expected)} issues read${done > 0 ? `, ${count(done)} imported` : ''}` }
+      return {
+        label: i18next.t('tasks:import.linear.stage.reading'),
+        step: 1,
+        done: read,
+        total: Math.max(expected, read),
+        detail:
+          done > 0
+            ? i18next.t('tasks:import.linear.detail.readAndImported', { read: count(read), expected: count(expected), done: count(done) })
+            : i18next.t('tasks:import.linear.detail.read', { read: count(read), expected: count(expected) }),
+      }
     case 'creating':
-      return { label: 'Creating tasks…', step: 2, done: created, total, detail: `${count(created)} of ${count(total)} tasks created` }
+      return { label: i18next.t('tasks:import.linear.stage.creating'), step: 2, done: created, total, detail: i18next.t('tasks:import.linear.detail.created', { created: count(created), total: count(total) }) }
     case 'details':
-      return { label: 'Adding files and comments…', step: 3, done: done + failed, total, detail: imported }
+      return { label: i18next.t('tasks:import.linear.stage.details'), step: 3, done: done + failed, total, detail: imported }
     case 'linking':
-      return { label: 'Linking related issues…', step: 4, done: done + failed, total, detail: imported }
+      return { label: i18next.t('tasks:import.linear.stage.linking'), step: 4, done: done + failed, total, detail: imported }
     default:
-      return { label: 'Importing issues…', step: null, done: done + failed, total, detail: imported }
+      return { label: i18next.t('tasks:import.linear.stage.importing'), step: null, done: done + failed, total, detail: imported }
   }
 }
 
@@ -643,6 +665,6 @@ export function linearRateLimitNotice(waitingUntil: string | null, now: number):
   const until = waitingUntil ? Date.parse(waitingUntil) : NaN
   if (!(until > now)) return null
   const minutes = Math.max(1, Math.ceil((until - now) / 60_000))
-  const time = new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return `Linear's rate limit is reached. The import goes on at ${time} (in about ${minutes} min).`
+  const time = new Date(until).toLocaleTimeString(i18next.language, { hour: '2-digit', minute: '2-digit' })
+  return i18next.t('tasks:import.linear.rateLimit', { time, minutes })
 }

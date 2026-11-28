@@ -109,7 +109,7 @@ export function AppearancePage() {
 
       {appLooks ? (
         <SettingsCard title={t('appearance.perApp.title')} description={t('appearance.perApp.description')}>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {APP_SECTIONS.map((section) => (
               <AppearanceOption
                 key={section}

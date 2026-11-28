@@ -4,16 +4,18 @@
 //! Lookups go through [`DnsLookup`]: [`HickoryDns`] in the server (the hickory resolver that
 //! `mail-auth` uses, so there is one version of it) and [`FakeDns`] in tests. A missing name and
 //! a name without records of the type are both [`DnsError::NotFound`]; a timeout or another
-//! failure makes the result `unknown`, which changes nothing.
+//! failure makes the result `unknown`, which changes nothing. [`ZoneLookup`] asks the zone's own
+//! name servers as well as the resolver, so a negative answer that the resolver keeps in its cache
+//! does not hide a record that was just published.
 //!
 //! [`check_ptr`] is the health card's reverse DNS check of `ORBIT_MAIL_HOSTNAME`.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
-use futures_util::future::BoxFuture;
+use futures_util::future::{BoxFuture, join_all};
 use orbit_mail::hickory_resolver::TokioResolver;
 use orbit_mail::hickory_resolver::config::{NameServerConfig, ResolverConfig};
 use orbit_mail::hickory_resolver::net::NetError;
@@ -26,11 +28,14 @@ use thiserror::Error;
 use utoipa::ToSchema;
 
 use crate::repositories::mail::{
-    DnsReport, Domain, DomainStatus, MailError, MailRepository, RecordStatus,
+    DnsReport, Domain, DomainStatus, MailError, MailRepository, RecordStatus, SendRouteKind,
 };
 
 /// Longest wait for one lookup, on top of the resolver's own timeouts.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(15);
+/// Wait for one try of a lookup at a zone's own name servers: a firewall that blocks port 53 to
+/// the internet makes these lookups time out, and the resolver's answer is used.
+const AUTHORITATIVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Largest string in a TXT record (RFC 1035 §3.3.14).
 pub const TXT_STRING_MAX: usize = 255;
 /// MX preference Orbit suggests.
@@ -58,9 +63,17 @@ pub trait DnsLookup: Send + Sync {
     fn aaaa<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<Ipv6Addr>, DnsError>>;
     /// The PTR names of `ip` (lower case, no trailing dot).
     fn ptr(&self, ip: IpAddr) -> BoxFuture<'_, Result<Vec<String>, DnsError>>;
+    /// The NS hosts of `name` (lower case, no trailing dot).
+    fn ns<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<String>, DnsError>>;
+    /// The same lookups sent to `servers` (a zone's own name servers, port 53) instead of the
+    /// resolver. `None` when such a lookup cannot be set up.
+    fn at_servers(&self, servers: &[IpAddr]) -> Option<Arc<dyn DnsLookup>>;
 }
 
 /// Lookups through hickory, without a cache, so **Check now** sees a record that was just added.
+/// The resolver (the system's, or `ORBIT_MAIL_DNS_RESOLVER`) can still keep an old answer in its
+/// own cache, so the checks of a mail domain go through [`ZoneLookup`], which also asks the
+/// domain's own name servers ([`DnsLookup::at_servers`]).
 pub struct HickoryDns {
     resolver: Result<TokioResolver, String>,
 }
@@ -118,6 +131,33 @@ fn absolute(name: &str) -> Result<Name, DnsError> {
 }
 
 impl DnsLookup for HickoryDns {
+    fn at_servers(&self, servers: &[IpAddr]) -> Option<Arc<dyn DnsLookup>> {
+        let config = ResolverConfig::from_name_servers(
+            servers
+                .iter()
+                .map(|ip| NameServerConfig::udp_and_tcp(*ip))
+                .collect(),
+        );
+        let mut builder =
+            TokioResolver::builder_with_config(config, TokioRuntimeProvider::default());
+        let options = builder.options_mut();
+        options.cache_size = 0;
+        options.timeout = AUTHORITATIVE_TIMEOUT;
+        options.attempts = 1;
+        match builder.build() {
+            Ok(resolver) => Some(Arc::new(Self {
+                resolver: Ok(resolver),
+            })),
+            Err(error) => {
+                static WARNED: Once = Once::new();
+                WARNED.call_once(|| {
+                    tracing::warn!(%error, "the DNS lookup at a zone's name servers could not be set up; mail domain checks use the resolver only");
+                });
+                None
+            }
+        }
+    }
+
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<String>, DnsError>> {
         Box::pin(async move {
             let resolver = self.resolver()?;
@@ -217,6 +257,24 @@ impl DnsLookup for HickoryDns {
                 .collect())
         })
     }
+
+    fn ns<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<String>, DnsError>> {
+        Box::pin(async move {
+            let resolver = self.resolver()?;
+            let lookup = tokio::time::timeout(LOOKUP_TIMEOUT, resolver.ns_lookup(absolute(name)?))
+                .await
+                .map_err(|_| DnsError::Timeout)?
+                .map_err(|error| net_error(&error))?;
+            Ok(lookup
+                .answers()
+                .iter()
+                .filter_map(|record| match &record.data {
+                    RData::NS(ns) => Some(host(&ns.0.to_lowercase().to_ascii())),
+                    _ => None,
+                })
+                .collect())
+        })
+    }
 }
 
 /// Lower case, without a trailing dot.
@@ -231,14 +289,16 @@ enum RecordType {
     A,
     Aaaa,
     Ptr,
+    Ns,
 }
 
-const RECORD_TYPES: [RecordType; 5] = [
+const RECORD_TYPES: [RecordType; 6] = [
     RecordType::Txt,
     RecordType::Mx,
     RecordType::A,
     RecordType::Aaaa,
     RecordType::Ptr,
+    RecordType::Ns,
 ];
 
 #[derive(Clone)]
@@ -248,15 +308,18 @@ enum Answer {
     A(Vec<Ipv4Addr>),
     Aaaa(Vec<Ipv6Addr>),
     Ptr(Vec<String>),
+    Ns(Vec<String>),
     Fail(DnsError),
 }
 
 /// Answers from a table, for tests. A name that is not in the table is [`DnsError::NotFound`].
 /// Clones share the table, so a test can change the records between checks. PTR records are
-/// kept under the address's text (`192.0.2.1`).
+/// kept under the address's text (`192.0.2.1`). [`set_authoritative`](Self::set_authoritative)
+/// gives the answers of the zones' own name servers; without it there are none.
 #[derive(Clone, Default)]
 pub struct FakeDns {
     answers: Arc<Mutex<HashMap<(RecordType, String), Answer>>>,
+    authoritative: Arc<Mutex<Option<FakeDns>>>,
 }
 
 impl FakeDns {
@@ -306,6 +369,12 @@ impl FakeDns {
         self.set(RecordType::Ptr, &ip.to_string(), Answer::Ptr(names));
     }
 
+    /// Replaces the NS records of `name`.
+    pub fn set_ns(&self, name: &str, hosts: &[&str]) {
+        let hosts = hosts.iter().map(|name| host(name)).collect();
+        self.set(RecordType::Ns, name, Answer::Ns(hosts));
+    }
+
     /// Makes every lookup of `name` (or of the address `name`) fail with `error`.
     pub fn fail(&self, name: &str, error: DnsError) {
         for kind in RECORD_TYPES {
@@ -324,9 +393,26 @@ impl FakeDns {
     fn get(&self, kind: RecordType, name: &str) -> Option<Answer> {
         self.table().get(&(kind, host(name))).cloned()
     }
+
+    /// Makes [`DnsLookup::at_servers`] answer from `dns`, whatever the servers.
+    pub fn set_authoritative(&self, dns: FakeDns) {
+        *self
+            .authoritative
+            .lock()
+            .expect("the fake DNS table is not poisoned") = Some(dns);
+    }
 }
 
 impl DnsLookup for FakeDns {
+    fn at_servers(&self, _servers: &[IpAddr]) -> Option<Arc<dyn DnsLookup>> {
+        let authoritative = self
+            .authoritative
+            .lock()
+            .expect("the fake DNS table is not poisoned")
+            .clone();
+        authoritative.map(|dns| Arc::new(dns) as Arc<dyn DnsLookup>)
+    }
+
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<String>, DnsError>> {
         Box::pin(async move {
             match self.get(RecordType::Txt, name) {
@@ -376,6 +462,16 @@ impl DnsLookup for FakeDns {
             }
         })
     }
+
+    fn ns<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<String>, DnsError>> {
+        Box::pin(async move {
+            match self.get(RecordType::Ns, name) {
+                Some(Answer::Ns(hosts)) => Ok(hosts),
+                Some(Answer::Fail(error)) => Err(error),
+                _ => Err(DnsError::NotFound),
+            }
+        })
+    }
 }
 
 /// The result of the reverse DNS check.
@@ -394,8 +490,8 @@ pub enum PtrState {
     NoHostname,
 }
 
-/// Reverse DNS of the mail hostname: receivers of Orbit's mail (a later slice) and some
-/// senders' checks expect the PTR of each address to name the hostname.
+/// Reverse DNS of the mail hostname: receivers of directly sent mail expect the PTR of each
+/// address to name the hostname. Receiving does not need it.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct PtrStatus {
     pub status: PtrState,
@@ -549,7 +645,14 @@ pub fn expected_records(domain: &Domain, hostname: Option<&str>) -> Vec<Expected
         kind: RecordKind::Spf,
         record_type: "TXT",
         name: domain.name.clone(),
-        value: "v=spf1 mx ~all".to_owned(),
+        value: expected_spf(
+            domain.send_route.as_ref().map(|route| &route.kind),
+            hostname,
+            domain
+                .send_route
+                .as_ref()
+                .and_then(|route| route.spf.as_deref()),
+        ),
         priority: None,
     });
     records.push(ExpectedRecord {
@@ -560,6 +663,42 @@ pub fn expected_records(domain: &Domain, hostname: Option<&str>) -> Vec<Expected
         priority: None,
     });
     records
+}
+
+/// The SPF record the domain publishes for its send route. The domain's own MX hosts always
+/// stay allowed. Direct sending adds Orbit's host; a provider adds its include. `route_spf` is the
+/// route's `spf` setting for a relay Orbit knows no include of: a mechanism list such as
+/// `include:relay.example` (or a whole `v=spf1 …` record, used as it is).
+#[must_use]
+pub fn expected_spf(
+    route: Option<&SendRouteKind>,
+    hostname: Option<&str>,
+    route_spf: Option<&str>,
+) -> String {
+    let known = match route {
+        Some(SendRouteKind::Postmark) => Some("include:spf.mtasv.net"),
+        Some(SendRouteKind::Resend | SendRouteKind::Ses) => Some("include:amazonses.com"),
+        Some(SendRouteKind::Mailgun) => Some("include:mailgun.org"),
+        _ => None,
+    };
+    let route_spf = route_spf.map(str::trim).filter(|spf| !spf.is_empty());
+    if let (None, Some(spf)) = (known, route_spf)
+        && has_version(spf, "v=spf1")
+    {
+        return spf.to_owned();
+    }
+    let mut parts = vec!["v=spf1".to_owned()];
+    if let (Some(SendRouteKind::Direct), Some(hostname)) = (route, hostname) {
+        parts.push(format!("a:{}", host(hostname)));
+    }
+    parts.push("mx".to_owned());
+    match (known, route_spf) {
+        (Some(include), _) => parts.push(include.to_owned()),
+        (None, Some(spf)) => parts.push(spf.to_owned()),
+        (None, None) => {}
+    }
+    parts.push("~all".to_owned());
+    parts.join(" ")
 }
 
 /// `value` cut into the strings of one TXT record: at most 255 bytes each, on character
@@ -746,6 +885,102 @@ fn dmarc_status(result: Result<Vec<String>, DnsError>) -> (RecordStatus, Option<
     }
 }
 
+/// The DNS zone that holds `domain` and its NS hosts: the first of `domain` and its parents that
+/// has NS records (`mail.example.com` usually has none; `example.com` has). Stops before the last
+/// label, so a top-level domain is never taken. `None` when nothing was found or a lookup failed.
+pub async fn dns_zone(dns: &dyn DnsLookup, domain: &str) -> Option<(String, Vec<String>)> {
+    let mut name = domain.trim_end_matches('.');
+    while name.contains('.') {
+        match dns.ns(name).await {
+            Ok(mut hosts) if !hosts.is_empty() => {
+                hosts.sort();
+                hosts.dedup();
+                return Some((name.to_ascii_lowercase(), hosts));
+            }
+            Ok(_) | Err(DnsError::NotFound) => {}
+            Err(_) => return None,
+        }
+        name = name.split_once('.').map_or("", |(_, parent)| parent);
+    }
+    None
+}
+
+/// Lookups of names in one DNS zone. Each lookup goes to the resolver and, at the same time, to
+/// the zone's own name servers; the zone's answer wins when it has records. Else the resolver's
+/// answer is used: a zone's server does not follow a CNAME out of its zone, and a firewall can
+/// block port 53 to the internet.
+pub struct ZoneLookup<'a> {
+    resolver: &'a dyn DnsLookup,
+    authoritative: Option<Arc<dyn DnsLookup>>,
+    /// The zone and its NS hosts, as [`dns_zone`] found them.
+    pub zone: Option<(String, Vec<String>)>,
+}
+
+impl<'a> ZoneLookup<'a> {
+    /// Finds the zone of `name` and the addresses of its name servers through `dns`.
+    pub async fn new(dns: &'a dyn DnsLookup, name: &str) -> Self {
+        let zone = dns_zone(dns, name).await;
+        let servers = match &zone {
+            Some((_, hosts)) => name_server_addresses(dns, hosts).await,
+            None => Vec::new(),
+        };
+        let authoritative = if servers.is_empty() {
+            None
+        } else {
+            dns.at_servers(&servers)
+        };
+        Self {
+            resolver: dns,
+            authoritative,
+            zone,
+        }
+    }
+
+    pub async fn txt(&self, name: &str) -> Result<Vec<String>, DnsError> {
+        combine(
+            self.resolver.txt(name),
+            self.authoritative.as_ref().map(|dns| dns.txt(name)),
+        )
+        .await
+    }
+
+    pub async fn mx(&self, name: &str) -> Result<Vec<(u16, String)>, DnsError> {
+        combine(
+            self.resolver.mx(name),
+            self.authoritative.as_ref().map(|dns| dns.mx(name)),
+        )
+        .await
+    }
+}
+
+/// The zone's answer when it has records, else the resolver's. Both lookups run at once.
+async fn combine<T>(
+    resolver: BoxFuture<'_, Result<Vec<T>, DnsError>>,
+    authoritative: Option<BoxFuture<'_, Result<Vec<T>, DnsError>>>,
+) -> Result<Vec<T>, DnsError> {
+    let Some(authoritative) = authoritative else {
+        return resolver.await;
+    };
+    match tokio::join!(resolver, authoritative) {
+        (_, Ok(records)) if !records.is_empty() => Ok(records),
+        (resolver, _) => resolver,
+    }
+}
+
+/// The IPv4 and IPv6 addresses of `hosts`; a host whose lookup fails adds none.
+async fn name_server_addresses(dns: &dyn DnsLookup, hosts: &[String]) -> Vec<IpAddr> {
+    let lookups = hosts.iter().map(|host| async move {
+        let (v4, v6) = tokio::join!(dns.a(host), dns.aaaa(host));
+        let v4 = v4.unwrap_or_default().into_iter().map(IpAddr::V4);
+        let v6 = v6.unwrap_or_default().into_iter().map(IpAddr::V6);
+        v4.chain(v6).collect::<Vec<_>>()
+    });
+    let mut addresses: Vec<IpAddr> = join_all(lookups).await.into_iter().flatten().collect();
+    addresses.sort();
+    addresses.dedup();
+    addresses
+}
+
 /// Looks up every record of `domain` and compares it with what Orbit expects.
 pub async fn inspect(
     dns: &dyn DnsLookup,
@@ -759,18 +994,22 @@ pub async fn inspect(
         .as_ref()
         .map(|dkim| format!("{}._domainkey.{}", dkim.selector, domain.name));
     let dmarc_name = format!("_dmarc.{}", domain.name);
+    let lookup = ZoneLookup::new(dns, &domain.name).await;
     let (verify, mx, spf, dmarc, dkim) = tokio::join!(
-        dns.txt(&verify_name),
-        dns.mx(&domain.name),
-        dns.txt(&domain.name),
-        dns.txt(&dmarc_name),
+        lookup.txt(&verify_name),
+        lookup.mx(&domain.name),
+        lookup.txt(&domain.name),
+        lookup.txt(&dmarc_name),
         async {
             match &dkim_name {
-                Some(name) => Some(dns.txt(name).await),
+                Some(name) => Some(lookup.txt(name).await),
                 None => None,
             }
         },
     );
+    let (zone, nameservers) = lookup
+        .zone
+        .map_or((None, Vec::new()), |(zone, hosts)| (Some(zone), hosts));
     let (dmarc, dmarc_policy) = dmarc_status(dmarc);
     DnsReport {
         verify: verify_status(&domain.verify_token, verify),
@@ -790,6 +1029,8 @@ pub async fn inspect(
         spf: spf_status(spf),
         dmarc,
         dmarc_policy,
+        zone,
+        nameservers,
     }
 }
 
@@ -834,9 +1075,20 @@ impl DnsChecker {
             self.mode,
         )
         .await;
-        self.repository
+        let dkim_ok = report.dkim == RecordStatus::Ok;
+        let status = self
+            .repository
             .record_dns_report(domain_id, report, now)
-            .await
+            .await?;
+        // The record checked is the newest pending or active key's: when it is a pending key
+        // and its record is published, it takes over.
+        if dkim_ok && let Some(key) = domain.dkim.as_ref().filter(|key| key.status == "pending") {
+            self.repository
+                .activate_dkim(domain_id, &key.selector, now)
+                .await?;
+        }
+        self.repository.retire_dkim_keys(domain_id, now).await?;
+        Ok(status)
     }
 
     /// Checks every domain that is due at `now`; returns how many were checked.
@@ -880,6 +1132,34 @@ impl DnsChecker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn dns_zone_walks_up_to_the_zone() {
+        let dns = FakeDns::new();
+        dns.set_ns("example.com", &["ns2.example.net.", "NS1.example.net"]);
+        dns.set_ns("com", &["a.gtld-servers.net"]);
+        let zone = |name: &str| {
+            (
+                name.to_owned(),
+                vec!["ns1.example.net".to_owned(), "ns2.example.net".to_owned()],
+            )
+        };
+        // the zone's own hosts, sorted and lower case
+        assert_eq!(
+            dns_zone(&dns, "example.com").await,
+            Some(zone("example.com"))
+        );
+        // a subdomain without its own NS records is in its parent's zone
+        assert_eq!(
+            dns_zone(&dns, "mail.example.com").await,
+            Some(zone("example.com"))
+        );
+        // never the top-level domain
+        assert_eq!(dns_zone(&dns, "other.com").await, None);
+        // a failed lookup gives nothing, not a guess from a parent
+        dns.fail("eu.example.com", DnsError::Timeout);
+        assert_eq!(dns_zone(&dns, "eu.example.com").await, None);
+    }
 
     #[test]
     fn txt_strings_are_at_most_255_bytes() {

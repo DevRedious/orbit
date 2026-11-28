@@ -39,7 +39,7 @@ export function RecurrenceEditor({ value, onSave, onStop }: {
       }}
     >
       <div className="flex items-center gap-2 text-sm">
-        <span>{t('recurrence.every')}</span>
+        <span>{t('recurrence.every', { context: draft.frequency })}</span>
         <Input
           aria-label={t('recurrence.interval')}
           type="number"

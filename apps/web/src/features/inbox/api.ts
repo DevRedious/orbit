@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { pullPath, type PullRef } from '@orbit/api/github'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import {
@@ -128,8 +129,19 @@ const IMPORTS: Record<string, { name: string; page: string }> = {
   obsidian: { name: 'Obsidian', page: '/docs/import/obsidian' },
 }
 
-/** Where a notification leads: the task, the page with the comment thread open, the page at the mention, the chat message, the chat reports, or the import. */
+/** The pull request a GitHub notice is about; it opens over the Inbox. */
+export function notificationPull(notification: NotificationRecord): PullRef | null {
+  if (!notification.kind.startsWith('github_')) return null
+  const [owner, repo] = (notification.github_repository ?? '').split('/')
+  return owner && repo && notification.github_pull_number ? { owner, repo, number: notification.github_pull_number } : null
+}
+
+/** Where a notification leads: the task, the page with the comment thread open, the page at the mention, the chat message, or the import. */
 export function notificationTarget(notification: NotificationRecord): string | null {
+  if (notification.kind.startsWith('github_')) {
+    const [owner, repo] = (notification.github_repository ?? '').split('/')
+    return owner && repo && notification.github_pull_number ? pullPath({ owner, repo, number: notification.github_pull_number }) : null
+  }
   if (notification.kind === 'chat_reported') return '/settings/reports'
   if (notification.kind === 'import_finished') {
     const source = IMPORTS[notification.import_source ?? '']
@@ -151,6 +163,13 @@ export function notificationTarget(notification: NotificationRecord): string | n
   return notification.task_id ? taskPath({ id: notification.task_id }) : null
 }
 
+/** The second line of a notice: the Orbit actor and the body. Imports are the user's own, and a GitHub notice names
+ *  the GitHub account in its title (it may have no Orbit account), so those show the body alone. */
+export function notificationLine(notification: NotificationRecord, body: string, actorName: string | undefined): string {
+  if (!actorName || notification.import_id || notification.kind.startsWith('github_')) return body
+  return i18n.t('shell:inbox.rowBody', { actor: actorName, body })
+}
+
 /** Mentions in task comments and descriptions, page comments, page bodies and chat. */
 export function isMention(notification: NotificationRecord): boolean {
   return ['comment_mentioned', 'description_mentioned', 'page_comment_mentioned', 'page_mentioned', 'chat_mentioned'].includes(
@@ -161,6 +180,16 @@ export function isMention(notification: NotificationRecord): boolean {
 /** The title and body of a notification, in the UI language. */
 export function notificationCopy(notification: NotificationRecord, pageTitle?: string, actorName?: string): { title: string; body: string } {
   const t = i18n.getFixedT(null, 'shell', 'notification')
+  if (notification.kind.startsWith('github_')) {
+    // the GitHub login: who acted may have no Orbit account
+    const who = notification.github_actor_login ?? t('someone')
+    const body = `${notification.github_repository ?? ''}#${notification.github_pull_number ?? ''}`
+    if (notification.kind === 'github_review_requested') return { title: t('githubReviewRequestedTitle', { actor: who }), body }
+    if (notification.kind === 'github_merged') return { title: t('githubMergedTitle', { actor: who }), body }
+    if (notification.github_review_state === 'approved') return { title: t('githubApprovedTitle', { actor: who }), body }
+    if (notification.github_review_state === 'changes_requested') return { title: t('githubChangesRequestedTitle', { actor: who }), body }
+    return { title: t('githubCommentedTitle', { actor: who }), body }
+  }
   const actor = actorName ?? t('someone')
   const page = () => (pageTitle === undefined ? t('aPage') : t('quotedPage', { title: pageTitle.trim() || t('untitled') }))
   if (notification.kind === 'import_finished') {

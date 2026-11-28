@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import type { MailDomain, MailProviderView } from '@orbit/api/generated/types.gen'
+import type { MailDomain, MailProviderView, MailSendRouteList } from '@orbit/api/generated/types.gen'
+import { InfoTip } from '@/components/common/InfoTip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useSetDomainRoute } from '@/features/mail/api/mutations'
+import { useSetDomainRoute, useSetDomainSendRoute } from '@/features/mail/api/mutations'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
-import { DIRECT, mailProblem, routeOptions } from './mailSettingsLib'
+import { DIRECT, mailProblem, routeLabel, routeOptions } from './mailSettingsLib'
 
 /** The select of where mail arrives: this server, or a provider. */
 export function RouteSelect({
@@ -33,16 +34,16 @@ export function RouteSelect({
   )
 }
 
-/** A domain's row: where its mail arrives. A change makes the MX record above expect the provider's hosts. */
+/** A domain's row: where its mail arrives. A change makes the MX record below expect the provider's hosts. */
 export function DomainRouteRow({ domain, providers }: { domain: MailDomain; providers: MailProviderView[] }) {
   const { t } = useTranslation('settings')
   const setRoute = useSetDomainRoute()
   return (
-    <SettingsRow className="flex-nowrap">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
-        <span className="font-medium text-foreground">{t('mail.route.title')}</span>
-        <span className="text-xs text-muted-foreground">{t('mail.route.description', { domain: domain.name })}</span>
-      </div>
+    <SettingsRow className="flex-nowrap px-0 py-0">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+        {t('mail.route.receiveThrough')}
+        <InfoTip text={t('mail.route.description', { domain: domain.name })} />
+      </span>
       <RouteSelect
         label={t('mail.route.aria', { domain: domain.name })}
         value={domain.provider?.id ?? DIRECT}
@@ -53,6 +54,45 @@ export function DomainRouteRow({ domain, providers }: { domain: MailDomain; prov
           onError: (error) => toast.error(mailProblem(error, t('mail.route.saveFailed'))),
         })}
       />
+    </SettingsRow>
+  )
+}
+
+/** The select value of the server's default route. */
+const DEFAULT_ROUTE = 'default'
+
+/** A domain's row, next to the catch-all: how its mail is sent. A change makes the SPF record expect the route's servers. */
+export function DomainSendRouteRow({ domain, routes }: { domain: MailDomain; routes: MailSendRouteList }) {
+  const { t } = useTranslation('settings')
+  const setRoute = useSetDomainSendRoute()
+  const fallback = routes.routes.find((route) => route.id === routes.default_route_id)
+  // the server's default is a choice only when the server has one
+  const options = [
+    ...(fallback ? [{ value: DEFAULT_ROUTE, label: t('mail.sendRoute.serverDefault', { name: fallback.name }) }] : []),
+    ...routes.routes.map((route) => ({ value: route.id, label: t('mail.sendRoute.option', { name: route.name, kind: routeLabel(route.kind) }) })),
+  ]
+  // the domain's own route; without one it follows the server's default, whatever that becomes
+  const value = domain.own_send_route_id ?? (fallback ? DEFAULT_ROUTE : null)
+  return (
+    <SettingsRow className="flex-nowrap">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
+        {t('mail.sendRoute.sendThrough')}
+        <InfoTip text={t('mail.sendRoute.sendThroughHint', { domain: domain.name })} />
+      </span>
+      <Select
+        items={options}
+        value={value}
+        disabled={setRoute.isPending}
+        onValueChange={(next) => setRoute.mutate({ domainId: domain.id, routeId: next === DEFAULT_ROUTE ? null : (next as string) }, {
+          onSuccess: () => toast(t('mail.sendRoute.saved')),
+          onError: (error) => toast.error(mailProblem(error, t('mail.sendRoute.saveFailed'))),
+        })}
+      >
+        <SelectTrigger aria-label={t('mail.sendRoute.aria', { domain: domain.name })} className="w-80 max-w-[55vw]"><SelectValue placeholder={t('mail.sendRoute.pick')} /></SelectTrigger>
+        <SelectContent>
+          {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
     </SettingsRow>
   )
 }

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type Href, router } from 'expo-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Alert, FlatList, Pressable, View } from 'react-native'
 
 import { relativeTime } from '../../data/format'
-import { isMention, notificationCopy, notificationTarget } from '../../data/inbox'
+import { isMention, notificationCopy, notificationLine, notificationTarget } from '../../data/inbox'
 import * as api from '../../data/orbit'
 import type { NotificationRecord } from '../../data/orbit'
 import { useOrbit } from '../../orbit-context'
@@ -14,14 +15,11 @@ import { Button, CountBadge, EmptyState, ErrorView, HeaderTitle, Icon, LoadingVi
 import { useTheme } from '../../theme'
 
 type Tab = 'all' | 'unread' | 'mentions'
-const TABS: { value: Tab; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'unread', label: 'Unread' },
-  { value: 'mentions', label: 'Mentions' },
-]
+const TABS: readonly Tab[] = ['all', 'unread', 'mentions']
 
 /** The web's Activity page: underline tabs and 56px rows. */
 export default function ActivityScreen() {
+  const { t } = useTranslation('shell')
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<Tab>('all')
@@ -50,7 +48,7 @@ export default function ActivityScreen() {
   const markAll = useMutation({
     mutationFn: () => api.markAllNotificationsRead(client, workspaceId),
     onSettled: refreshInbox,
-    onError: (error) => Alert.alert('Could not mark all read', errorMessage(error)),
+    onError: (error) => Alert.alert(t('mobile.activity.markAllFailed'), errorMessage(error)),
   })
   const all = notifications.data ?? []
   const unreadCount = all.filter((item) => !item.read_at).length
@@ -59,23 +57,23 @@ export default function ActivityScreen() {
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <PaneHeader className="min-h-12 px-3">
-        <HeaderTitle>Activity</HeaderTitle>
+        <HeaderTitle>{t('inbox.title')}</HeaderTitle>
         {unreadCount > 0 ? <CountBadge count={unreadCount} /> : null}
         <View className="flex-1" />
-        <Button label={markAll.isPending ? 'Marking…' : 'Mark all read'} variant="ghost" disabled={unreadCount === 0 || markAll.isPending} onPress={() => markAll.mutate()} />
+        <Button label={markAll.isPending ? t('inbox.marking') : t('inbox.markAllRead')} variant="ghost" disabled={unreadCount === 0 || markAll.isPending} onPress={() => markAll.mutate()} />
       </PaneHeader>
       <View accessibilityRole="tablist" className="min-h-10 flex-row items-end gap-1.5 px-3 border-b border-border">
-        {TABS.map((item) => {
-          const selected = item.value === tab
+        {TABS.map((value) => {
+          const selected = value === tab
           return (
             <Pressable
-              key={item.value}
+              key={value}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              onPress={() => setTab(item.value)}
+              onPress={() => setTab(value)}
               className="h-[33px] justify-start pt-[5px]"
             >
-              <Text className={`font-noto-medium text-[13px] px-2.5 ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{item.label}</Text>
+              <Text className={`font-noto-medium text-[13px] px-2.5 ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{t(`inbox.tabs.${value}`)}</Text>
               <View className={`absolute left-0 right-0 -bottom-px h-0.5 ${selected ? 'bg-foreground' : ''}`} />
             </Pressable>
           )
@@ -93,7 +91,7 @@ export default function ActivityScreen() {
           keyExtractor={(item) => item.id}
           contentContainerClassName={items.length === 0 ? 'grow' : undefined}
           refreshControl={<PullRefresh onRefresh={() => notifications.refetch()} />}
-          ListEmptyComponent={<EmptyState icon="inbox" title="You're all caught up" description="Assignments and mentions appear here." />}
+          ListEmptyComponent={<EmptyState icon="inbox" title={t('inbox.emptyTitle')} description={t('inbox.emptyDescription')} />}
           renderItem={({ item }) => {
             const actor = people.find((person) => person.id === item.actor_user_id)
             const page = item.page_id ? pages.data?.find((entry) => entry.id === item.page_id) : undefined
@@ -102,7 +100,7 @@ export default function ActivityScreen() {
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${unread ? 'Unread. ' : ''}${copy.title}`}
+                accessibilityLabel={unread ? t('mobile.activity.unreadItem', { title: copy.title }) : copy.title}
                 onPress={() => {
                   if (unread) markRead.mutate(item.id)
                   const target = notificationTarget(item)
@@ -110,11 +108,14 @@ export default function ActivityScreen() {
                 }}
                 className="min-h-14 flex-row items-center gap-2.5 px-3 py-1.5 border-b border-border active:bg-muted"
               >
-                <View className="w-2 items-center">{unread ? <View accessibilityLabel="Unread" className="size-2 rounded-full bg-primary" /> : null}</View>
+                <View className="w-2 items-center">{unread ? <View accessibilityLabel={t('inbox.tabs.unread')} className="size-2 rounded-full bg-primary" /> : null}</View>
                 <View className="size-7 rounded-full items-center justify-center bg-muted">
                   {/* an import notice is the user's own: the import glyph, not their initial */}
                   {item.import_id ? (
                     <Icon name="import" size={16} color={colors.mutedForeground} />
+                  ) : item.kind.startsWith('github_') && item.actor_user_id === item.recipient_user_id ? (
+                    // who acted on GitHub has no Orbit account: a code glyph, not the reader's own initial
+                    <Icon name="code" size={16} color={colors.mutedForeground} />
                   ) : (
                     <Text className="text-[14px] leading-[20px] text-muted-foreground">{(actor?.name ?? '?').charAt(0).toUpperCase()}</Text>
                   )}
@@ -124,7 +125,7 @@ export default function ActivityScreen() {
                     {copy.title}
                   </Text>
                   <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground/70">
-                    {actor && !item.import_id ? `${actor.name} · ${copy.body}` : copy.body}
+                    {notificationLine(item, copy.body, actor?.name)}
                   </Text>
                 </View>
                 <Text className="text-[12px] leading-[16px] text-muted-foreground/70">{relativeTime(item.created_at)}</Text>

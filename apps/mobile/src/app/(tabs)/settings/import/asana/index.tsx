@@ -1,6 +1,8 @@
 import type { AsanaImport, AsanaImportProject, AsanaImportTree } from '@orbit/api/generated/types.gen'
 import { router, useLocalSearchParams } from 'expo-router'
+import i18next from 'i18next'
 import { useMemo, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { ScrollView, View } from 'react-native'
 
 import { type FlowSource, ImportFlow, NoteLine, ResultStep } from '../../../../../components/import/Flow'
@@ -31,23 +33,36 @@ import { Button, Input, Text } from '../../../../../ui'
 const TOKEN_URL = 'https://app.asana.com/0/my-apps'
 const HOME = '/settings/import/asana'
 
+// getters: the strings follow the language at the time they are shown
 const SOURCE: FlowSource<'asana'> = {
   kind: 'asana',
-  title: 'Import from Asana',
-  chooseTitle: 'Choose projects',
+  get title() {
+    return i18next.t('tasks:import.asana.title')
+  },
+  get chooseTitle() {
+    return i18next.t('tasks:import.asana.chooseTitle')
+  },
   home: HOME,
   detail: (item) => item.asana_user_name,
-  scanning: () => ({ headline: 'Finding your Asana projects…', text: 'Listing every workspace and project the token can see.' }),
+  scanning: () => ({ headline: i18next.t('tasks:import.asana.scanning'), text: i18next.t('tasks:import.asana.scanningDescription') }),
   cancel: {
-    before: 'Orbit deletes the Asana token. You can start a new import at any time.',
-    started: 'Projects and tasks already imported stay. The import stops before the next task.',
+    get before() {
+      return i18next.t('tasks:import.asana.cancelDescription')
+    },
+    get started() {
+      return i18next.t('tasks:import.asana.cancelStartedDescription')
+    },
   },
   importing: {
-    headline: (item) => (item.status === 'queued' ? 'Waiting for the import to start…' : item.progress.total === 0 ? 'Reading projects…' : 'Importing tasks…'),
-    unit: 'tasks',
-    note: 'You can leave this page; the import continues on the server. Asana allows about two requests per second, so large projects take a while.',
+    headline: (item) => (item.status === 'queued' ? i18next.t('tasks:import.common.waiting') : item.progress.total === 0 ? i18next.t('tasks:import.asana.reading') : i18next.t('tasks:import.asana.importing')),
+    imported: (done, total) => i18next.t('tasks:import.asana.progress', { done, total }),
+    get note() {
+      return i18next.t('tasks:import.asana.leave')
+    },
   },
-  treeMissing: 'The project list is not available.',
+  get treeMissing() {
+    return i18next.t('tasks:import.asana.listUnavailable')
+  },
 }
 
 /** The web's Asana import (`/tasks-import/:importId?`): paste a token, choose projects, follow the import. */
@@ -57,6 +72,7 @@ export default function AsanaImportScreen() {
 }
 
 function ConnectStep() {
+  const { t } = useTranslation('tasks')
   const { client, workspaceId } = useOrbit()
   const connect = useConnectImport('asana', (created) => router.replace(`${HOME}/${created.id}`))
   const [token, setToken] = useState('')
@@ -72,22 +88,23 @@ function ConnectStep() {
   return (
     <ImportScreen title={SOURCE.title}>
       <ImportBody>
-        <ConnectSection title="Connect Asana"
+        <ConnectSection
+          title={t('import.asana.connect')}
           intro={
             <Paragraph>
-              In Asana, open <ExternalLink url={TOKEN_URL} />, choose <Strong>Create new token</Strong>, name it (for example “Orbit import”) and copy it. The token can read everything you can see in Asana. Orbit keeps it encrypted only until the import finishes; you can delete it in Asana afterwards.
+              <Trans t={t} i18nKey="import.asana.connectHelp" values={{ url: TOKEN_URL }} components={{ docLink: <ExternalLink url={TOKEN_URL} />, b: <Strong /> }} />
             </Paragraph>
           }
         >
           <View className="gap-3">
-            <Input label="Asana personal access token" secureTextEntry autoComplete="off" autoCapitalize="none" autoCorrect={false} placeholder="2/1200…" value={token} onChangeText={setToken} onSubmitEditing={submit} />
+            <Input label={t('import.asana.tokenLabel')} secureTextEntry autoComplete="off" autoCapitalize="none" autoCorrect={false} placeholder="2/1200…" value={token} onChangeText={setToken} onSubmitEditing={submit} />
             {connect.error ? <ConnectError message={importErrorMessage('asana', connect.error)} running={isImportInProgress(connect.error) && connect.running ? `${HOME}/${connect.running.id}` : null} /> : null}
             <View className="flex-row">
-              <Button label="Find projects" loading={connect.pending} disabled={!value} onPress={submit} />
+              <Button label={t('import.asana.findProjects')} loading={connect.pending} disabled={!value} onPress={submit} />
             </View>
           </View>
         </ConnectSection>
-        <RecentImports imports={connect.imports} name={(item) => item.asana_user_name || 'Asana'} unit="tasks" href={(item) => `${HOME}/${item.id}`} />
+        <RecentImports imports={connect.imports} name={(item) => item.asana_user_name || 'Asana'} progress={(done, total) => t('import.asana.recentProgress', { done, total })} href={(item) => `${HOME}/${item.id}`} />
       </ImportBody>
     </ImportScreen>
   )
@@ -97,7 +114,7 @@ function ConnectStep() {
 function groupByTeam(projects: AsanaImportProject[]): { team: string; projects: AsanaImportProject[] }[] {
   const groups = new Map<string, AsanaImportProject[]>()
   for (const project of projects) {
-    const team = project.team_name ?? 'No team'
+    const team = project.team_name ?? i18next.t('tasks:import.asana.noTeam')
     groups.set(team, [...(groups.get(team) ?? []), project])
   }
   return [...groups].map(([team, list]) => ({ team, projects: list }))
@@ -110,6 +127,7 @@ function checkState(ids: string[], selected: ReadonlySet<string>) {
 
 /** Pick projects. Active projects start selected, archived ones do not. */
 function Chooser({ item, tree }: { item: AsanaImport; tree: AsanaImportTree }) {
+  const { t } = useTranslation('tasks')
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(tree.workspaces.flatMap((workspace) => workspace.projects.filter((project) => !project.archived).map((project) => project.gid))))
   const [query, setQuery] = useState('')
   const start = useStartImport('asana')
@@ -137,13 +155,13 @@ function Chooser({ item, tree }: { item: AsanaImport; tree: AsanaImportTree }) {
     <View className="flex-1">
       {tree.truncated ? (
         <WarningStrip>
-          <WarningLine>This token can see more than 5,000 projects. Only the first 5,000 are listed.</WarningLine>
+          <WarningLine>{t('import.asana.truncated')}</WarningLine>
         </WarningStrip>
       ) : null}
-      <ChooserToolbar query={query} onQuery={setQuery} placeholder="Filter projects" allLabel="Select all projects" {...all} disabled={visible.length === 0} onToggleAll={() => toggle(visible, !all.checked)} />
+      <ChooserToolbar query={query} onQuery={setQuery} placeholder={t('import.asana.filter')} allLabel={t('import.asana.selectAll')} {...all} disabled={visible.length === 0} onToggleAll={() => toggle(visible, !all.checked)} />
       <ScrollView className="flex-1" contentContainerClassName="p-2" keyboardShouldPersistTaps="handled">
         {workspaces.length === 0 ? (
-          <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">{needle ? 'No project matches the filter.' : 'This token cannot see any project.'}</Text>
+          <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">{needle ? t('import.asana.noMatch') : t('import.asana.empty')}</Text>
         ) : (
           workspaces.map((workspace) => (
             <View key={workspace.gid} accessibilityLabel={workspace.name} className="gap-1 pb-3">
@@ -156,7 +174,7 @@ function Chooser({ item, tree }: { item: AsanaImport; tree: AsanaImportTree }) {
                 return (
                   <View key={group.team}>
                     <View className="h-8 flex-row items-center gap-2 px-2">
-                      <Checkbox label={`Select team ${group.team}`} {...state} onPress={() => toggle(ids, !state.checked)} />
+                      <Checkbox label={t('import.asana.selectTeam', { team: group.team })} {...state} onPress={() => toggle(ids, !state.checked)} />
                       <Text numberOfLines={1} onPress={() => toggle(ids, !state.checked)} className="min-w-0 shrink font-noto-medium text-[12px] text-muted-foreground">
                         {group.team}
                       </Text>
@@ -166,7 +184,7 @@ function Chooser({ item, tree }: { item: AsanaImport; tree: AsanaImportTree }) {
                         <Text numberOfLines={1} className="min-w-0 flex-1 text-[13px]">
                           {project.name}
                         </Text>
-                        {project.archived ? <Badge label="Archived" tone="outline" /> : null}
+                        {project.archived ? <Badge label={t('import.common.archived')} tone="outline" /> : null}
                       </ChoiceRow>
                     ))}
                   </View>
@@ -178,17 +196,18 @@ function Chooser({ item, tree }: { item: AsanaImport; tree: AsanaImportTree }) {
       </ScrollView>
       <ChooserFooter
         error={start.isError ? importErrorMessage('asana', start.error) : null}
-        label={`Import ${count} ${count === 1 ? 'project' : 'projects'}`}
+        label={t('import.asana.start', { count })}
         disabled={count === 0 || start.isPending}
         onImport={() => start.mutate({ importId: item.id, body: { project_gids: [...selected] } })}
       >
-        <Text className="min-w-0 flex-1 text-[12px] leading-[16px] text-muted-foreground">Each project becomes a new Orbit project with its sections, tasks, subtasks, comments, files and dependencies. Nobody is notified.</Text>
+        <Text className="min-w-0 flex-1 text-[12px] leading-[16px] text-muted-foreground">{t('import.asana.summary')}</Text>
       </ChooserFooter>
     </View>
   )
 }
 
 function Result({ item }: { item: AsanaImport }) {
+  const { t } = useTranslation(['tasks', 'common'])
   const projects = useProjects()
   const report = item.report
   return (
@@ -196,12 +215,12 @@ function Result({ item }: { item: AsanaImport }) {
       source={SOURCE}
       item={item}
       summary={item.error ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{item.error}</Text> : null}
-      stats={report ? [['Tasks imported', item.progress.done], ['Comments', report.comments_imported], ['Files', report.files_imported], ['Failed', item.progress.failed]] : null}
+      stats={report ? [[t('import.asana.tasksImported'), item.progress.done], [t('import.common.comments'), report.comments_imported], [t('import.common.files'), report.files_imported], [t('import.common.failed'), item.progress.failed]] : null}
       columns={2}
       notes={importNotes('asana', item).map((note) => <NoteLine key={note}>{note}</NoteLine>)}
-      notesTitle="Notes"
-      failures={(report?.failures ?? []).map((failure) => ({ key: `${failure.kind}-${failure.asana_gid}`, title: `${failure.title.trim() ? failure.title : 'Untitled'}${failure.kind === 'project' ? ' (project)' : ''}`, error: failure.error }))}
-      failuresTitle="Not imported"
+      notesTitle={t('import.common.notes')}
+      failures={(report?.failures ?? []).map((failure) => ({ key: `${failure.kind}-${failure.asana_gid}`, title: `${failure.title.trim() ? failure.title : t('common:untitled')}${failure.kind === 'project' ? t('import.asana.failedProject') : ''}`, error: failure.error }))}
+      failuresTitle={t('import.common.notImported')}
     >
       <ImportedProjects ids={item.project_ids} projects={projects.data} />
     </ResultStep>

@@ -7,6 +7,7 @@ import type { Database, Row, ViewConfig, ViewContext } from '@orbit/database/typ
 import { filledProperties } from '@orbit/database/values'
 import { router } from 'expo-router'
 import type { ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, SectionList, View } from 'react-native'
 
 import { Text } from '../../ui'
@@ -24,6 +25,7 @@ export function TimelineList({ database, config, rows, ctx, header, empty, refre
   empty: ReactElement
   refresh: ReactElement
 }) {
+  const { t } = useTranslation(['database', 'common'])
   const timeline = timelineOf(config, database.properties)
   const months = new Map<string, Row[]>()
   const undated: Row[] = []
@@ -44,7 +46,7 @@ export function TimelineList({ database, config, rows, ctx, header, empty, refre
   const sections: Section[] = [...months.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, data]) => ({ key: month, title: monthName.format(new Date(`${month}-01T00:00:00Z`)), data }))
-  if (undated.length > 0) sections.push({ key: 'none', title: 'No date', data: undated })
+  if (undated.length > 0) sections.push({ key: 'none', title: t('mobile.timeline.noDate'), data: undated })
   const columns = timeline.columns
 
   return (
@@ -54,7 +56,7 @@ export function TimelineList({ database, config, rows, ctx, header, empty, refre
       ListHeaderComponent={
         <>
           {header}
-          <Text className="mx-3 mt-2 px-1.5 text-[12px] text-muted-foreground">Timeline · Edit on the web</Text>
+          <Text className="mx-3 mt-2 px-1.5 text-[12px] text-muted-foreground">{t('mobile.timeline.editOnWeb')}</Text>
         </>
       }
       ListEmptyComponent={empty}
@@ -67,7 +69,7 @@ export function TimelineList({ database, config, rows, ctx, header, empty, refre
         const span = spans.get(item.id)
         const shown = filledProperties(item, columns)
         return (
-          <Pressable accessibilityRole="link" accessibilityLabel={item.title || 'Untitled'} onPress={() => router.push(`/docs/${item.id}`)} className="mx-3 py-2.5 px-1.5 gap-1.5 border-b border-border active:bg-muted">
+          <Pressable accessibilityRole="link" accessibilityLabel={item.title || t('common:untitled')} onPress={() => router.push(`/docs/${item.id}`)} className="mx-3 py-2.5 px-1.5 gap-1.5 border-b border-border active:bg-muted">
             <RowTitle row={item} />
             {span || shown.length > 0 ? (
               <View className="flex-row flex-wrap items-center gap-1.5">

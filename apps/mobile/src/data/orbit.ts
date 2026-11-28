@@ -3,6 +3,7 @@
  * screens, the live hook and a Bun script share them.
  */
 import { createOrbitClient } from '@orbit/api/client'
+import i18next from 'i18next'
 import {
   createComment,
   createProject as createProjectRequest,
@@ -24,6 +25,7 @@ import {
   listNotifications,
   listPages,
   listProjects,
+  listCustomPages,
   listStatuses,
   listTaskActivity,
   listTasks,
@@ -43,6 +45,7 @@ import {
 import type {
   ProjectMemberRecord,
   AuthUserResponse,
+  CustomPageList,
   CategoryRecord,
   CommentRecord,
   ConversationRecord,
@@ -110,7 +113,7 @@ export type SignIn = { kind: 'signed_in'; token: string; user: User } | { kind: 
 /** A sign-in answer (password, second factor or provider exchange) as the app's `SignIn`. */
 export function signedIn(body: LoginResponse | { two_factor_token: string }): SignIn {
   if ('two_factor_token' in body) return { kind: 'two_factor', twoFactorToken: body.two_factor_token }
-  if (!body.session_token) throw new Error('The server did not return a session token. Update the Orbit server.')
+  if (!body.session_token) throw new Error(i18next.t('auth:mobile.flow.noSessionToken'))
   return { kind: 'signed_in', token: body.session_token, user: body.user }
 }
 
@@ -222,6 +225,11 @@ export function labels(client: OrbitClient, workspaceId: string): Promise<LabelR
   return allPages(async (cursor) => (await listLabels({ ...at(client, workspaceId), query: { cursor, limit: 100 } })).data)
 }
 
+/** The workspace's custom pages (#94) that the user sees. The app opens them in the in-app browser. */
+export async function customPages(client: OrbitClient, workspaceId: string): Promise<CustomPageList> {
+  return (await listCustomPages(at(client, workspaceId))).data
+}
+
 export function projects(client: OrbitClient, workspaceId: string): Promise<ProjectRecord[]> {
   return allPages(async (cursor) => (await listProjects({ ...at(client, workspaceId), query: { cursor, limit: 100 } })).data)
 }
@@ -254,9 +262,12 @@ export function comments(client: OrbitClient, workspaceId: string, taskId: strin
   return allPages(async (cursor) => (await listComments({ client, path: { workspace_id: workspaceId, task_id: taskId }, query: { cursor, limit: 100 }, throwOnError: true })).data)
 }
 
-/** A markdown comment; the server notifies `mentionedUserIds` (the `@Name`s of the text, as the web sends them). */
-export async function addComment(client: OrbitClient, workspaceId: string, taskId: string, body: string, mentionedUserIds: string[] = []): Promise<CommentRecord> {
-  return (await createComment({ client, path: { workspace_id: workspaceId, task_id: taskId }, body: { body, mentioned_user_ids: mentionedUserIds }, throwOnError: true })).data
+/**
+ * A markdown comment; the server notifies `mentionedUserIds` (the `@Name`s of the text, as the web sends them). With
+ * `time`, the caller's time is logged in the same write, with the comment as its note (`/spend`).
+ */
+export async function addComment(client: OrbitClient, workspaceId: string, taskId: string, body: string, mentionedUserIds: string[] = [], time?: { minutes: number; worked_on?: string }): Promise<CommentRecord> {
+  return (await createComment({ client, path: { workspace_id: workspaceId, task_id: taskId }, body: { body, mentioned_user_ids: mentionedUserIds, time }, throwOnError: true })).data
 }
 
 export async function removeComment(client: OrbitClient, workspaceId: string, comment: CommentRecord): Promise<void> {

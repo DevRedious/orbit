@@ -22,6 +22,7 @@ import { FieldGrid, RequiredMark, RowIcon, SettingsRow } from '@/features/settin
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from '@/features/settings/api/apiTokens'
 import type { ApiTokenScope } from '@orbit/api/generated/types.gen'
 import { LoadingText } from '@/components/ui/spinner'
+import { writeClipboard } from '@/lib/clipboard'
 
 const EXPIRATION_OPTIONS = [
   { value: 'never', label: 'apiTokens.expirationOptions.never' },
@@ -47,6 +48,7 @@ function tokenResources(t: TFunction<'settings'>, serviceAccount: boolean, proje
     { name: t('apiTokens.resources.tasks'), hint: t('apiTokens.resources.tasksHint'), read: 'tasks:read', write: 'tasks:write', details: projects },
     { name: t('apiTokens.resources.docs'), hint: t('apiTokens.resources.docsHint'), read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
     { name: t('apiTokens.resources.chat'), hint: t('apiTokens.resources.chatHint'), read: 'chat:read', disabled: serviceAccount },
+    { name: t('apiTokens.resources.mail'), hint: t('apiTokens.resources.mailHint'), read: 'mail:read', write: 'mail:write', disabled: serviceAccount },
   ]
 }
 
@@ -92,7 +94,7 @@ export function ApiTokensPage() {
   // `items` lets Select.Value render the option label instead of the raw value.
   const expirationOptions = EXPIRATION_OPTIONS.map((option) => ({ value: option.value, label: t(option.label) }))
 
-  // A service account has task access only, so selecting it drops the docs and chat scopes.
+  // A service account has task access only, so selecting it drops the docs, chat and mail scopes.
   function selectServiceAccount(checked: boolean) {
     setServiceAccount(checked)
     if (!checked) return
@@ -160,7 +162,7 @@ export function ApiTokensPage() {
         {createToken.isError ? <p className="text-destructive" role="alert">{t('apiTokens.create.failed')}</p> : null}
         </FieldGrid>
       </form>
-      {issuedToken ? <div className="mt-[18px] grid gap-2.5 rounded-lg border border-primary bg-primary/10 p-3 text-xs" role="status"><strong>{t('apiTokens.create.copyNow')}</strong><div className="flex items-center gap-2"><code className="min-w-0 flex-1 [overflow-wrap:anywhere] select-all">{issuedToken}</code><Button variant="outline" type="button" onClick={() => { void navigator.clipboard.writeText(issuedToken).then(() => { setCopied(true); toast(t('apiTokens.create.tokenCopied')) }, () => toast.error(t('apiTokens.create.copyFailed'))) }}><Copy className="size-4" /> {copied ? t('copied') : t('copy')}</Button></div></div> : null}
+      {issuedToken ? <div className="mt-[18px] grid gap-2.5 rounded-lg border border-primary bg-primary/10 p-3 text-xs" role="status"><strong>{t('apiTokens.create.copyNow')}</strong><div className="flex items-center gap-2"><code className="min-w-0 flex-1 [overflow-wrap:anywhere] select-all">{issuedToken}</code><Button variant="outline" type="button" onClick={() => { void writeClipboard(issuedToken).then(() => { setCopied(true); toast(t('apiTokens.create.tokenCopied')) }, () => toast.error(t('apiTokens.create.copyFailed'))) }}><Copy className="size-4" /> {copied ? t('copied') : t('copy')}</Button></div></div> : null}
     </SettingsCard>
     <SettingsCard title={t('apiTokens.active.title')} flush>
       <div className="flex flex-col divide-y">

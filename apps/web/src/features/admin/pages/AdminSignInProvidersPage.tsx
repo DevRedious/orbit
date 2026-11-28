@@ -1,5 +1,5 @@
-import { Fragment, useId, useState } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import { type ReactNode, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Copy } from 'reicon-react'
 import type { Provider, SignInProviderView } from '@orbit/api/generated/types.gen'
@@ -10,25 +10,22 @@ import { InfoTip } from '@/components/common/InfoTip'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { PasswordInput } from '@/components/ui/password-input'
-import { useInstanceSettings, useRemoveSignInProvider, useSaveSignInProvider } from '@/features/admin/api'
+import { Switch } from '@/components/ui/switch'
+import { useInstanceSettings, useRemoveSignInProvider, useSaveSignInProvider, useSetOidcProvision } from '@/features/admin/api'
 import { SetByEnvironment } from '@/features/admin/components/SetByEnvironment'
-import { useAuthOptions } from '@/features/auth/api'
 import { PROVIDER_NAMES } from '@/features/auth/providerSignIn'
 import { FieldGrid, RequiredMark } from '@/features/settings/components/SettingsParts'
 import { LoadingText } from '@/components/ui/spinner'
+import { writeClipboard } from '@/lib/clipboard'
 import { i18n } from '@/i18n'
 import { problemMessage } from '@/i18n/problem'
 
-/** The providers an admin can save here; OpenID Connect is set by environment variables only. */
-type SavableProvider = Exclude<Provider, 'oidc'>
-
-// The setup steps of each provider are `admin:signInProviders.<provider>` keys.
-const PROVIDERS: { provider: SavableProvider; variable: string }[] = [
+// The setup steps of each provider are `admin:signInProviders.<provider>` keys (`oidc.description` for OpenID Connect).
+const PROVIDERS: { provider: Provider; variable: string }[] = [
   { provider: 'google', variable: 'ORBIT_GOOGLE_*' },
   { provider: 'github', variable: 'ORBIT_GITHUB_*' },
+  { provider: 'oidc', variable: 'ORBIT_OIDC_*' },
 ]
-
-const OIDC_VARIABLES = ['ORBIT_OIDC_ISSUER', 'ORBIT_OIDC_CLIENT_ID', 'ORBIT_OIDC_CLIENT_SECRET', 'ORBIT_OIDC_DISPLAY_NAME']
 
 /** The server reports the callback URL of saved providers only; before that it is this origin's. */
 function callbackUrlOf(provider: Provider, saved: SignInProviderView | null) {
@@ -46,27 +43,32 @@ export function AdminSignInProvidersPage() {
       {PROVIDERS.map(({ provider, variable }) => {
         const saved = settings.data.sign_in_providers.find((item) => item.provider === provider) ?? null
         const lockedBy = settings.data.environment.sign_in_providers.includes(provider) ? variable : null
+        const title = provider === 'oidc' ? t('signInProviders.oidc.title') : PROVIDER_NAMES[provider]
+        const description = provider === 'oidc' ? t('signInProviders.oidc.description') : t(`signInProviders.${provider}`)
         // Remount on save so the form shows what the server stored.
-        return <ProviderCard key={`${provider}:${JSON.stringify(saved)}`} provider={provider} description={t(`signInProviders.${provider}`)} saved={saved} lockedBy={lockedBy} />
+        return (
+          <ProviderCard key={`${provider}:${JSON.stringify(saved)}`} provider={provider} title={title} description={description} saved={saved} lockedBy={lockedBy}>
+            {provider === 'oidc' && saved ? <ProvisionSwitch on={settings.data.oidc_provision} locked={settings.data.environment.oidc_provision} /> : null}
+          </ProviderCard>
+        )
       })}
-      <OidcCard
-        configured={settings.data.environment.sign_in_providers.includes('oidc')}
-        saved={settings.data.sign_in_providers.find((item) => item.provider === 'oidc') ?? null}
-      />
     </>
   )
 }
 
-/** `lockedBy`: the environment variables that set this provider. */
-function ProviderCard({ provider, description, saved, lockedBy }: { provider: SavableProvider; description: string; saved: SignInProviderView | null; lockedBy: string | null }) {
+/** `lockedBy`: the environment variables that set this provider. OpenID Connect also has an issuer and a button name. */
+function ProviderCard({ provider, title, description, saved, lockedBy, children }: { provider: Provider; title: string; description: string; saved: SignInProviderView | null; lockedBy: string | null; children?: ReactNode }) {
   const { t } = useTranslation('admin')
   const locked = lockedBy != null
   const save = useSaveSignInProvider()
   const remove = useRemoveSignInProvider()
   const [clientId, setClientId] = useState(saved?.client_id ?? '')
   const [secret, setSecret] = useState('')
+  const [issuer, setIssuer] = useState(saved?.issuer ?? '')
+  const [displayName, setDisplayName] = useState(saved?.display_name ?? '')
   const id = useId()
-  const name = PROVIDER_NAMES[provider]
+  const oidc = provider === 'oidc'
+  const name = oidc ? title : PROVIDER_NAMES[provider]
 
   async function removeProvider() {
     const confirmed = await confirmAction({
@@ -85,14 +87,21 @@ function ProviderCard({ provider, description, saved, lockedBy }: { provider: Sa
   return (
     <form onSubmit={(event) => {
       event.preventDefault()
-      save.mutate({ provider, body: { client_id: clientId.trim(), client_secret: secret || null } }, {
+      const body = { client_id: clientId.trim(), client_secret: secret || null }
+      save.mutate({ provider, body: oidc ? { ...body, issuer: issuer.trim(), display_name: displayName.trim() || null } : body }, {
         onSuccess: () => toast(i18n.t('admin:signInProviders.saved', { name })),
         onError: (error) => toast.error(problemMessage(error, i18n.t('admin:signInProviders.saveFailed', { name }))),
       })
     }}>
-      <SettingsCard title={name} description={description}>
+      <SettingsCard title={title} description={description}>
         <FieldGrid>
           <CallbackUrlField id={`${id}-callback`} url={callbackUrlOf(provider, saved)} />
+          {oidc ? (
+            <Field className="min-[900px]:col-span-2">
+              <FieldLabel htmlFor={`${id}-issuer`}>{t('signInProviders.oidc.issuer')} <RequiredMark /> <InfoTip text={t('signInProviders.oidc.issuerHint')} /></FieldLabel>
+              <Input id={`${id}-issuer`} type="url" required autoComplete="off" spellCheck={false} className="font-mono" disabled={locked} value={issuer} onChange={(event) => setIssuer(event.target.value)} />
+            </Field>
+          ) : null}
           <Field>
             <FieldLabel htmlFor={`${id}-client-id`}>{t('signInProviders.clientId')} <RequiredMark /></FieldLabel>
             <Input id={`${id}-client-id`} required autoComplete="off" spellCheck={false} disabled={locked} value={clientId} onChange={(event) => setClientId(event.target.value)} />
@@ -101,6 +110,13 @@ function ProviderCard({ provider, description, saved, lockedBy }: { provider: Sa
             <FieldLabel htmlFor={`${id}-secret`}>{t('signInProviders.clientSecret')} {saved?.secret_set ? null : <RequiredMark />} <InfoTip text={t('signInProviders.storedEncrypted')} /></FieldLabel>
             <PasswordInput id={`${id}-secret`} autoComplete="new-password" required={!saved?.secret_set} placeholder={saved?.secret_set ? t('savedSecret') : ''} disabled={locked} value={secret} onChange={(event) => setSecret(event.target.value)} />
           </Field>
+          {oidc ? (
+            <Field>
+              <FieldLabel htmlFor={`${id}-name`}>{t('signInProviders.oidc.displayName')} <InfoTip text={t('signInProviders.oidc.displayNameHint')} /></FieldLabel>
+              <Input id={`${id}-name`} maxLength={50} placeholder="SSO" disabled={locked} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+            </Field>
+          ) : null}
+          {children}
         </FieldGrid>
         <div className="mt-4 flex items-center justify-end gap-2">
           {lockedBy ? <SetByEnvironment variable={lockedBy} className="mr-auto" /> : null}
@@ -112,50 +128,27 @@ function ProviderCard({ provider, description, saved, lockedBy }: { provider: Sa
   )
 }
 
-/**
- * A generic OpenID Connect provider (Authentik, Keycloak, …). Only `ORBIT_OIDC_*` sets it, so the card shows the
- * values without letting Admin change them.
- */
-function OidcCard({ configured, saved }: { configured: boolean; saved: SignInProviderView | null }) {
+/** Whether a first OpenID Connect sign-in creates an account, also when open registration is off. */
+function ProvisionSwitch({ on, locked }: { on: boolean; locked: boolean }) {
   const { t } = useTranslation('admin')
-  const displayName = useAuthOptions().data?.oidc_name ?? ''
+  const setProvision = useSetOidcProvision()
   const id = useId()
-  // "A, B, C and D" in the UI language, each variable in code.
-  const variables = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).formatToParts(OIDC_VARIABLES)
-    .map((part, index) => part.type === 'element' ? <code key={index} className="font-mono">{part.value}</code> : <Fragment key={index}>{part.value}</Fragment>)
   return (
-    <SettingsCard title={t('signInProviders.oidc.title')} description={t('signInProviders.oidc.description')}>
-      <FieldGrid>
-        <CallbackUrlField id={`${id}-callback`} url={callbackUrlOf('oidc', saved)} />
-        {configured ? (
-          <>
-            <Field className="min-[900px]:col-span-2">
-              <FieldLabel htmlFor={`${id}-issuer`}>{t('signInProviders.oidc.issuer')}</FieldLabel>
-              <Input id={`${id}-issuer`} disabled className="font-mono" value={saved?.issuer ?? ''} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-client-id`}>{t('signInProviders.clientId')}</FieldLabel>
-              <Input id={`${id}-client-id`} disabled value={saved?.client_id ?? ''} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-secret`}>{t('signInProviders.clientSecret')}</FieldLabel>
-              <Input id={`${id}-secret`} disabled value={saved?.secret_set ? t('signInProviders.oidc.secretSet') : t('signInProviders.oidc.secretNotSet')} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-name`}>{t('signInProviders.oidc.displayName')} <InfoTip text={t('signInProviders.oidc.displayNameHint')} /></FieldLabel>
-              <Input id={`${id}-name`} disabled value={displayName} />
-            </Field>
-          </>
-        ) : null}
-      </FieldGrid>
-      <div className="mt-4">
-        {configured ? <SetByEnvironment variable="ORBIT_OIDC_*" /> : (
-          <p data-slot="oidc-off" className="text-xs text-muted-foreground">
-            <Trans t={t} i18nKey="signInProviders.oidc.off" components={{ variables: <span>{variables}</span> }} />
-          </p>
-        )}
+    <Field className="min-[900px]:col-span-2">
+      <div className="flex items-center justify-between gap-3">
+        <FieldLabel htmlFor={id}>{t('signInProviders.oidc.provision')} <InfoTip text={t('signInProviders.oidc.provisionHint')} /></FieldLabel>
+        <Switch
+          id={id}
+          checked={on}
+          disabled={locked || setProvision.isPending}
+          onCheckedChange={(checked: boolean) => setProvision.mutate(checked, {
+            onSuccess: () => toast(checked ? i18n.t('admin:signInProviders.oidc.provisionOn') : i18n.t('admin:signInProviders.oidc.provisionOff')),
+            onError: (error) => toast.error(problemMessage(error, i18n.t('admin:signInProviders.oidc.provisionFailed'))),
+          })}
+        />
       </div>
-    </SettingsCard>
+      {locked ? <SetByEnvironment variable="ORBIT_OIDC_PROVISION" /> : null}
+    </Field>
   )
 }
 
@@ -167,7 +160,7 @@ function CallbackUrlField({ id, url }: { id: string; url: string }) {
       <div className="flex items-center gap-2">
         <Input id={id} readOnly value={url} className="font-mono" onFocus={(event) => event.target.select()} />
         <Button type="button" variant="outline" size="icon" aria-label={t('signInProviders.copyCallback')} onClick={() => {
-          void navigator.clipboard.writeText(url).then(() => toast(i18n.t('admin:copied')), () => toast.error(i18n.t('admin:copyFailed')))
+          void writeClipboard(url).then(() => toast(i18n.t('admin:copied')), () => toast.error(i18n.t('admin:copyFailed')))
         }}>
           <Copy />
         </Button>

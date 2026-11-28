@@ -1,6 +1,7 @@
 /** The workspace's GitHub App, API tokens and exports (the web's GitHub, API tokens and Export pages). No React. */
-import { createApiToken, createWorkspaceExport, githubWorkspaceSettings, listApiTokens, listWorkspaceExports, revokeApiToken, startGithubManifest } from '@orbit/api/generated/sdk.gen'
+import { createApiToken, createWorkspaceExport, githubWorkspaceSettings, listApiTokens, listWorkspaceExports, revokeApiToken, saveGithubAppClient, startGithubManifest } from '@orbit/api/generated/sdk.gen'
 import type { ApiTokenRecord, ApiTokenScope, GithubManifestStart, GithubWorkspaceSettings, IssuedApiToken, WorkspaceExport } from '@orbit/api/generated/types.gen'
+import i18next from 'i18next'
 
 import type { OrbitClient } from './orbit'
 
@@ -17,6 +18,11 @@ export async function githubSettings(client: OrbitClient, workspaceId: string): 
 /** The GitHub form to post for a new App; a blank `organization` registers a personal App. */
 export async function githubManifest(client: OrbitClient, workspaceId: string, organization: string): Promise<GithubManifestStart> {
   return (await startGithubManifest({ client, path: { workspace_id: workspaceId }, body: { organization: organization || null }, throwOnError: true })).data
+}
+
+/** Upgrades an app from before PR review in place with the OAuth client from its settings on GitHub. */
+export async function githubAppClient(client: OrbitClient, workspaceId: string, body: { client_id: string; client_secret: string }): Promise<void> {
+  await saveGithubAppClient({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })
 }
 
 export async function apiTokens(client: OrbitClient, workspaceId: string): Promise<ApiTokenRecord[]> {
@@ -41,21 +47,41 @@ export async function revokeToken(client: OrbitClient, workspaceId: string, toke
   await revokeApiToken({ client, path: { workspace_id: workspaceId, token_id: tokenId }, throwOnError: true })
 }
 
+/** An option whose label (and description) follow the UI language: they are read when shown. */
+function option<V extends string>(value: V, label: () => string, description?: () => string) {
+  return description
+    ? {
+        value,
+        get label() {
+          return label()
+        },
+        get description() {
+          return description()
+        },
+      }
+    : {
+        value,
+        get label() {
+          return label()
+        },
+      }
+}
+
 export const EXPIRATION_OPTIONS = [
-  { value: 'never', label: 'Never expires' },
-  { value: '7', label: '7 days' },
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
+  option('never', () => i18next.t('settings:apiTokens.expirationOptions.never')),
+  option('7', () => i18next.t('settings:apiTokens.expirationOptions.days7')),
+  option('30', () => i18next.t('settings:apiTokens.expirationOptions.days30')),
+  option('90', () => i18next.t('settings:apiTokens.expirationOptions.days90')),
+  option('365', () => i18next.t('settings:apiTokens.expirationOptions.year1')),
 ] as const
 
 export type ExpirationValue = (typeof EXPIRATION_OPTIONS)[number]['value']
 
 /** An export scope stands alone on a personal token, so it is a kind of token, not an access level. */
 export const TOKEN_KINDS = [
-  { value: 'access', label: 'Tasks, docs and chat', description: 'For scripts, bots and AI clients.' },
-  { value: 'workspace:export', label: 'Workspace export', description: 'Lets another Orbit instance import this workspace as you see it: tasks, docs, chat and files.' },
-  { value: 'workspace:export:personal', label: 'Personal export', description: 'Lets another Orbit instance import only your private docs, your private channels and your DMs.' },
+  option('access', () => i18next.t('settings:apiTokens.kinds.access.label'), () => i18next.t('settings:apiTokens.kinds.access.description')),
+  option('workspace:export', () => i18next.t('settings:apiTokens.kinds.workspaceExport.label'), () => i18next.t('settings:apiTokens.kinds.workspaceExport.description')),
+  option('workspace:export:personal', () => i18next.t('settings:apiTokens.kinds.personalExport.label'), () => i18next.t('settings:apiTokens.kinds.personalExport.description')),
 ] as const
 
 export type TokenKind = (typeof TOKEN_KINDS)[number]['value']
@@ -64,6 +90,7 @@ export const isExpired = (expiresAt: string | null | undefined, now = Date.now()
 
 /** A row of the access picker; a level without a scope is unavailable, except `read` with no `read` scope, which is always granted. */
 export interface ScopeResource {
+  id: 'tasks' | 'docs' | 'chat' | 'mail'
   name: string
   hint: string
   read?: ApiTokenScope
@@ -76,9 +103,10 @@ export type AccessLevel = 'none' | 'read' | 'write'
 /** The token form's resources; a service account has task access only. */
 export function tokenResources(serviceAccount: boolean): ScopeResource[] {
   return [
-    { name: 'Tasks', hint: 'In the selected projects. Write includes delete.', read: 'tasks:read', write: 'tasks:write' },
-    { name: 'Docs', hint: 'Including your private docs', read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
-    { name: 'Chat', hint: 'Including your private channels and DMs. MCP only.', read: 'chat:read', disabled: serviceAccount },
+    { id: 'tasks', name: i18next.t('settings:apiTokens.resources.tasks'), hint: i18next.t('settings:apiTokens.resources.tasksHint'), read: 'tasks:read', write: 'tasks:write' },
+    { id: 'docs', name: i18next.t('settings:apiTokens.resources.docs'), hint: i18next.t('settings:apiTokens.resources.docsHint'), read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
+    { id: 'chat', name: i18next.t('settings:apiTokens.resources.chat'), hint: i18next.t('settings:apiTokens.resources.chatHint'), read: 'chat:read', disabled: serviceAccount },
+    { id: 'mail', name: i18next.t('settings:apiTokens.resources.mail'), hint: i18next.t('settings:apiTokens.resources.mailHint'), read: 'mail:read', write: 'mail:write', disabled: serviceAccount },
   ]
 }
 
@@ -105,9 +133,13 @@ export function levelEnabled(resource: ScopeResource, level: AccessLevel): boole
 
 /** A token row's second line: owner, prefix, projects, expiry and age. */
 export function tokenSummary(token: ApiTokenRecord, projectNames: ReadonlyMap<string, string>, created: string, expiry: string): string {
-  const owner = token.service_account_name ? `Service account: ${token.service_account_name}` : 'Personal token'
-  const projects = token.all_projects ? 'All projects · ' : token.project_ids.length ? `${token.project_ids.map((id) => projectNames.get(id) ?? 'Unavailable project').join(', ')} · ` : ''
-  return `${owner} · ${token.token_prefix}… · ${projects}${expiry} · created ${created}`
+  const owner = token.service_account_name ? i18next.t('settings:apiTokens.active.serviceAccount', { name: token.service_account_name }) : i18next.t('settings:apiTokens.active.personal')
+  const projects = token.all_projects
+    ? `${i18next.t('settings:apiTokens.active.allProjects')} · `
+    : token.project_ids.length
+      ? `${token.project_ids.map((id) => projectNames.get(id) ?? i18next.t('settings:apiTokens.active.unavailableProject')).join(', ')} · `
+      : ''
+  return `${owner} · ${token.token_prefix}… · ${projects}${expiry} · ${i18next.t('settings:apiTokens.active.created', { time: created })}`
 }
 
 export async function workspaceExports(client: OrbitClient, workspaceId: string): Promise<WorkspaceExport[]> {

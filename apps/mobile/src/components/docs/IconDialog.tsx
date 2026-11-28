@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { iconOf, PAGE_ICONS } from '../../data/docs'
@@ -10,6 +11,7 @@ import { Dialog } from '../settings/Dialog'
  * picker has no React Native version.
  */
 export function IconDialog({ visible, title, current, onPick, onClose }: { visible: boolean; title: string; current: string | null; onPick: (icon: string | null) => void; onClose: () => void }) {
+  const { t } = useTranslation('docs')
   const [typed, setTyped] = useState('')
   useEffect(() => setTyped(''), [visible])
   const pick = (icon: string | null) => {
@@ -23,9 +25,9 @@ export function IconDialog({ visible, title, current, onPick, onClose }: { visib
       onClose={onClose}
       footer={
         <>
-          {current ? <Button label="Remove icon" variant="ghost" onPress={() => pick(null)} /> : null}
-          <Button label="Cancel" variant="outline" onPress={onClose} />
-          <Button label="Use typed emoji" disabled={!iconOf(typed)} onPress={() => pick(iconOf(typed))} />
+          {current ? <Button label={t('mobile.icon.remove')} variant="ghost" onPress={() => pick(null)} /> : null}
+          <Button label={t('cancel')} variant="outline" onPress={onClose} />
+          <Button label={t('mobile.icon.useTyped')} disabled={!iconOf(typed)} onPress={() => pick(iconOf(typed))} />
         </>
       }
     >
@@ -34,7 +36,7 @@ export function IconDialog({ visible, title, current, onPick, onClose }: { visib
           <Pressable
             key={icon}
             accessibilityRole="button"
-            accessibilityLabel={`Icon ${icon}`}
+            accessibilityLabel={t('mobile.icon.option', { icon })}
             accessibilityState={{ selected: icon === current }}
             onPress={() => pick(icon)}
             className={`size-10 items-center justify-center rounded-md ${icon === current ? 'bg-sidebar-accent' : 'active:bg-muted'}`}
@@ -43,7 +45,7 @@ export function IconDialog({ visible, title, current, onPick, onClose }: { visib
           </Pressable>
         ))}
       </View>
-      <Input label="Or type any emoji" value={typed} onChangeText={setTyped} placeholder="😀" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => iconOf(typed) && pick(iconOf(typed))} />
+      <Input label={t('mobile.icon.typeAny')} value={typed} onChangeText={setTyped} placeholder="😀" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => iconOf(typed) && pick(iconOf(typed))} />
     </Dialog>
   )
 }

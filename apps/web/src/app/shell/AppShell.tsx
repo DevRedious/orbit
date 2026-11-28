@@ -11,6 +11,7 @@ import { ChatProvider } from '@/features/chat/api/ChatProvider'
 import { emitMailEvent, resyncMail } from '@/features/mail/api/events'
 import { useMailInboxUnread } from '@/features/mail/api/queries'
 import { useMailEnabled } from '@/features/mail/enabled'
+import { ComposerDock, ComposerDockError } from '@/features/mail/compose/ComposerDock'
 import { useChatBadges } from '@/features/chat/api/queries'
 import { useHasUnreadNotifications } from '@/features/inbox/api'
 import { startPushWorker } from '@/features/realtime/push'
@@ -43,7 +44,8 @@ import { NoWorkspaceShell } from './NoWorkspaceShell'
 import { setOpenPage, useAppSidebarTheme } from '@/lib/customTheme'
 import { MenuSurfaceContext } from '@/components/ui/menuSurface'
 import { useSidebarMenuSurface } from './sidebarMenu'
-import { hostsPageList, SidebarSlotContext } from './sidebarSlot'
+import { drawerHostsPageList, hostsPageList, SidebarSlotContext } from './sidebarSlot'
+import { PullOverlay } from '@/features/pulls/PullOverlay'
 
 const desktopQuery = '(min-width: 900px)'
 const subscribeDesktop = (onChange: () => void) => {
@@ -112,9 +114,12 @@ function Shell() {
   const [sidebarWidth, setSidebarWidth] = hostsList ? [pageListWidth, setPageListWidth] : [navWidth, setNavWidth]
   const [resizing, setResizing] = useState(false)
   const [pageListSlot, setPageListSlot] = useState<HTMLElement | null>(null)
+  // on a phone the drawer holds the mail folders; the slot exists only while the drawer is open
+  const drawerHostsList = !desktop && drawerHostsPageList(pathname)
+  const [drawerListSlot, setDrawerListSlot] = useState<HTMLElement | null>(null)
   // Account settings → Appearance → Custom colours the sidebar too, not only chat
   const sidebarTheme = useAppSidebarTheme()
-  // Appearance → Per app colours docs, chat and tasks each in their own way; before paint, so no page shows wrong colours
+  // Appearance → Per app colours docs, chat, tasks and mail each in their own way; before paint, so no page shows wrong colours
   useLayoutEffect(() => {
     setOpenPage(pathname)
     return () => setOpenPage(null)
@@ -162,7 +167,7 @@ function Shell() {
   return (
     <ProfilePopoverProvider>
     <NewTaskProvider>
-    <SidebarSlotContext value={hostsList ? pageListSlot : null}>
+    <SidebarSlotContext value={hostsList ? pageListSlot : drawerHostsList ? drawerListSlot : null}>
     {/* Floating navigation (Account settings → Appearance, desktop): framed panels on a dotted backdrop */}
     <div className="flex h-[var(--app-height,100svh)] w-full overflow-hidden bg-background pt-[env(safe-area-inset-top,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] min-[900px]:floating:gap-2 min-[900px]:floating:p-2">
       <aside
@@ -232,7 +237,7 @@ function Shell() {
           style={sidebarTheme.style}
         >
           <MenuSurfaceContext value={menuSurface}>
-            <SidebarNav backShowsMenu onNavigate={() => setDrawerOpen(false)} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} />
+            <SidebarNav backShowsMenu onNavigate={() => setDrawerOpen(false)} pageListRef={drawerHostsList ? setDrawerListSlot : undefined} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} />
           </MenuSurfaceContext>
         </SideSheetContent>
       </SideSheet>
@@ -241,7 +246,15 @@ function Shell() {
       {paletteOpen && !guest ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
       {helpOpen ? <ShortcutHelpDialog onClose={() => setHelpOpen(false)} mailEnabled={mailEnabled} /> : null}
       <NavigationCommands />
+      {/* a pull request opens over any page (`?pr=owner/repo/n`) */}
+      {!guest ? <PullOverlay /> : null}
       <SequenceHint />
+      {/* the floating mail composers stay open on every page (Mail on; a guest has no mailbox) */}
+      {mailEnabled && !guest ? (
+        <ErrorBoundary resetKey={workspace.id} fallback={<ComposerDockError />}>
+          <ComposerDock key={workspace.id} />
+        </ErrorBoundary>
+      ) : null}
     </div>
     </SidebarSlotContext>
     </NewTaskProvider>

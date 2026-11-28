@@ -1,13 +1,15 @@
 import type { TrelloImport, TrelloImportTree } from '@orbit/api/generated/types.gen'
 import { router, useLocalSearchParams } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
+import i18next from 'i18next'
 import { type ReactNode, useMemo, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { ScrollView, View } from 'react-native'
 
 import { type FlowSource, ImportFlow, NoteLine, ResultStep } from '../../../../../components/import/Flow'
 import { ChoiceRow, ChooserFooter, ChooserToolbar, ConnectError, ConnectSection, ExternalLink, ImportBody, ImportedProjects, ImportScreen, Paragraph, RecentImports, Strong, WarningLine, WarningStrip } from '../../../../../components/import/Parts'
 import { Badge } from '../../../../../components/settings/Shell'
-import { createTrello, importErrorMessage, importNotes, isImportInProgress, plural, trelloCredentialField, trelloTokenUrl } from '../../../../../data/import-api'
+import { createTrello, importErrorMessage, importNotes, isImportInProgress, trelloCredentialField, trelloTokenUrl } from '../../../../../data/import-api'
 import { useConnectImport, useStartImport } from '../../../../../hooks/imports'
 import { useOrbit } from '../../../../../orbit-context'
 import { useProjects } from '../../../../../queries'
@@ -16,23 +18,36 @@ import { Button, Input, Text } from '../../../../../ui'
 const POWER_UP_ADMIN_URL = 'https://trello.com/apps/admin'
 const HOME = '/settings/import/trello'
 
+// getters: the strings follow the language at the time they are shown
 const SOURCE: FlowSource<'trello'> = {
   kind: 'trello',
-  title: 'Import from Trello',
-  chooseTitle: 'Choose boards',
+  get title() {
+    return i18next.t('tasks:import.trello.title')
+  },
+  get chooseTitle() {
+    return i18next.t('tasks:import.trello.chooseTitle')
+  },
   home: HOME,
   detail: (item) => item.trello_user_name,
-  scanning: () => ({ headline: 'Finding your Trello boards…', text: 'Listing every board the token can see.' }),
+  scanning: () => ({ headline: i18next.t('tasks:import.trello.scanning'), text: i18next.t('tasks:import.trello.scanningDescription') }),
   cancel: {
-    before: 'Orbit deletes the Trello key and token. You can start a new import at any time.',
-    started: 'Projects and cards already imported stay. The import stops before the next card.',
+    get before() {
+      return i18next.t('tasks:import.trello.cancelDescription')
+    },
+    get started() {
+      return i18next.t('tasks:import.trello.cancelStartedDescription')
+    },
   },
   importing: {
-    headline: (item) => (item.status === 'queued' ? 'Waiting for the import to start…' : item.progress.total === 0 ? 'Reading boards…' : 'Importing cards…'),
-    unit: 'cards',
-    note: 'You can leave this page; the import continues on the server. Trello limits how fast Orbit can read, so large boards take a while.',
+    headline: (item) => (item.status === 'queued' ? i18next.t('tasks:import.common.waiting') : item.progress.total === 0 ? i18next.t('tasks:import.trello.reading') : i18next.t('tasks:import.trello.importing')),
+    imported: (done, total) => i18next.t('tasks:import.trello.progress', { done, total }),
+    get note() {
+      return i18next.t('tasks:import.trello.leave')
+    },
   },
-  treeMissing: 'The board list is not available.',
+  get treeMissing() {
+    return i18next.t('tasks:import.trello.listUnavailable')
+  },
 }
 
 /** The web's Trello import (`/tasks-import/trello/:importId?`): paste a Power-Up key and a token, choose boards. */
@@ -52,6 +67,7 @@ function Step({ number, children }: { number: number; children: ReactNode }) {
 }
 
 function ConnectStep() {
+  const { t } = useTranslation('tasks')
   const { client, workspaceId } = useOrbit()
   const connect = useConnectImport('trello', (created) => router.replace(`${HOME}/${created.id}`))
   const [key, setKey] = useState('')
@@ -74,23 +90,23 @@ function ConnectStep() {
   return (
     <ImportScreen title={SOURCE.title}>
       <ImportBody>
-        <ConnectSection title="Connect Trello" help="Orbit needs an API key and a token. It keeps both encrypted only until the import finishes.">
+        <ConnectSection title={t('import.trello.connect')} help={t('import.trello.connectHint')}>
           <View className="gap-4">
             <View className="gap-1.5">
-              <Text className="font-noto-medium text-[14px] leading-[19.25px]">API key</Text>
+              <Text className="font-noto-medium text-[14px] leading-[19.25px]">{t('import.trello.keyLabel')}</Text>
               <View className="gap-0.5">
                 <Step number={1}>
-                  Open the <ExternalLink url={POWER_UP_ADMIN_URL}>Trello Power-Up admin page</ExternalLink> and click <Strong>New</Strong>.
+                  <Trans t={t} i18nKey="import.trello.keyStep1" components={{ docLink: <ExternalLink url={POWER_UP_ADMIN_URL} />, b: <Strong /> }} />
                 </Step>
                 <Step number={2}>
-                  Choose <Strong>My app doesn’t use Power-up capabilities</Strong>, type a name (for example “Orbit import”), pick your Trello workspace, fill in your email, and click <Strong>Create</Strong>.
+                  <Trans t={t} i18nKey="import.trello.keyStep2" components={{ b: <Strong /> }} />
                 </Step>
                 <Step number={3}>
-                  Under <Strong>Authorization</Strong>, open <Strong>Trello Auth</Strong>, generate an API key if there is none, and copy the key.
+                  <Trans t={t} i18nKey="import.trello.keyStep3" components={{ b: <Strong /> }} />
                 </Step>
               </View>
               <Input
-                accessibilityLabel="API key"
+                accessibilityLabel={t('import.trello.keyLabel')}
                 {...plain}
                 value={key}
                 error={fieldError('key')}
@@ -101,19 +117,19 @@ function ConnectStep() {
               />
             </View>
             <View className="gap-1.5">
-              <Text className="font-noto-medium text-[14px] leading-[19.25px]">Token</Text>
+              <Text className="font-noto-medium text-[14px] leading-[19.25px]">{t('import.trello.tokenLabel')}</Text>
               <Paragraph>
                 {trimmedKey ? (
                   <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(trelloTokenUrl(trimmedKey)).catch(() => undefined)} className="text-[14px] leading-[20px] text-primary underline">
-                    Generate a token
+                    {t('import.trello.generateToken')}
                   </Text>
                 ) : (
-                  'Generate a token (paste the API key first)'
+                  t('import.trello.generateTokenFirst')
                 )}{' '}
-                and click Allow. Trello then shows the token. It only gives read access and expires in a day.
+                {t('import.trello.tokenHelp')}
               </Paragraph>
               <Input
-                accessibilityLabel="Token"
+                accessibilityLabel={t('import.trello.tokenLabel')}
                 {...plain}
                 value={token}
                 error={fieldError('token')}
@@ -126,11 +142,11 @@ function ConnectStep() {
             </View>
             {connect.error && !field ? <ConnectError message={importErrorMessage('trello', connect.error)} running={isImportInProgress(connect.error) && connect.running ? `${HOME}/${connect.running.id}` : null} /> : null}
             <View className="flex-row">
-              <Button label="Find boards" loading={connect.pending} disabled={!ready} onPress={submit} />
+              <Button label={t('import.trello.findBoards')} loading={connect.pending} disabled={!ready} onPress={submit} />
             </View>
           </View>
         </ConnectSection>
-        <RecentImports imports={connect.imports} name={(item) => item.trello_user_name || 'Trello'} unit="cards" href={(item) => `${HOME}/${item.id}`} />
+        <RecentImports imports={connect.imports} name={(item) => item.trello_user_name || 'Trello'} progress={(done, total) => t('import.trello.recentProgress', { done, total })} href={(item) => `${HOME}/${item.id}`} />
       </ImportBody>
     </ImportScreen>
   )
@@ -138,6 +154,7 @@ function ConnectStep() {
 
 /** Pick boards, grouped by Trello Workspace. Open boards start selected, archived ones do not. */
 function Chooser({ item, tree }: { item: TrelloImport; tree: TrelloImportTree }) {
+  const { t } = useTranslation('tasks')
   const boards = useMemo(() => tree.workspaces.flatMap((group) => group.boards), [tree.workspaces])
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(boards.filter((board) => !board.archived).map((board) => board.id)))
   const [query, setQuery] = useState('')
@@ -164,16 +181,16 @@ function Chooser({ item, tree }: { item: TrelloImport; tree: TrelloImportTree })
     <View className="flex-1">
       {tree.truncated ? (
         <WarningStrip>
-          <WarningLine>This token can see more than 1,000 boards. Only the first 1,000 are listed.</WarningLine>
+          <WarningLine>{t('import.trello.truncated')}</WarningLine>
         </WarningStrip>
       ) : null}
-      <ChooserToolbar query={query} onQuery={setQuery} placeholder="Filter boards" allLabel="Select all boards" checked={checked} indeterminate={chosen > 0 && !checked} disabled={visible.length === 0} onToggleAll={() => toggle(visible, !checked)} />
+      <ChooserToolbar query={query} onQuery={setQuery} placeholder={t('import.trello.filter')} allLabel={t('import.trello.selectAll')} checked={checked} indeterminate={chosen > 0 && !checked} disabled={visible.length === 0} onToggleAll={() => toggle(visible, !checked)} />
       <ScrollView className="flex-1" contentContainerClassName="p-2" keyboardShouldPersistTaps="handled">
         {groups.length === 0 ? (
-          <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">{needle ? 'No board matches the filter.' : 'This token cannot see any board.'}</Text>
+          <Text className="p-4 text-[14px] leading-[20px] text-muted-foreground">{needle ? t('import.trello.noMatch') : t('import.trello.empty')}</Text>
         ) : (
           groups.map((group) => {
-            const heading = group.id === null ? 'Other boards' : group.name
+            const heading = group.id === null ? t('import.trello.otherBoards') : group.name
             return (
               <View key={group.id ?? 'other'} accessibilityLabel={heading} className="gap-1">
                 <Text accessibilityRole="header" className="px-2 pt-2 pb-1 font-noto-semibold text-[12px] leading-[16px]">
@@ -184,8 +201,8 @@ function Chooser({ item, tree }: { item: TrelloImport; tree: TrelloImportTree })
                     <Text numberOfLines={1} className="min-w-0 flex-1 text-[13px]">
                       {board.name}
                     </Text>
-                    {board.archived ? <Badge label="Archived" tone="outline" /> : null}
-                    {board.card_count === null ? null : <Text className="text-[12px] text-muted-foreground tabular-nums">{plural(board.card_count, 'card', 'cards')}</Text>}
+                    {board.archived ? <Badge label={t('import.common.archived')} tone="outline" /> : null}
+                    {board.card_count === null ? null : <Text className="text-[12px] text-muted-foreground tabular-nums">{t('import.trello.cardCount', { count: board.card_count })}</Text>}
                   </ChoiceRow>
                 ))}
               </View>
@@ -195,12 +212,12 @@ function Chooser({ item, tree }: { item: TrelloImport; tree: TrelloImportTree })
       </ScrollView>
       <ChooserFooter
         error={start.isError ? importErrorMessage('trello', start.error) : null}
-        label={`Import ${plural(count, 'board', 'boards')}`}
+        label={t('import.trello.start', { count })}
         disabled={count === 0 || start.isPending}
         onImport={() => start.mutate({ importId: item.id, body: { board_ids: [...selected] } })}
       >
         <Text className="min-w-0 flex-1 text-[12px] leading-[16px] text-muted-foreground">
-          Each board becomes a new Orbit project. Its open lists become statuses, and its open cards become tasks with their labels, checklists, comments and files. Nobody is notified.
+          {t('import.trello.summary')}
         </Text>
       </ChooserFooter>
     </View>
@@ -208,6 +225,7 @@ function Chooser({ item, tree }: { item: TrelloImport; tree: TrelloImportTree })
 }
 
 function Result({ item }: { item: TrelloImport }) {
+  const { t } = useTranslation(['tasks', 'common'])
   const projects = useProjects()
   const report = item.report
   return (
@@ -215,12 +233,12 @@ function Result({ item }: { item: TrelloImport }) {
       source={SOURCE}
       item={item}
       summary={item.error ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{item.error}</Text> : null}
-      stats={report ? [['Cards imported', item.progress.done], ['Comments', report.comments_imported], ['Files', report.files_imported], ['Failed', item.progress.failed]] : null}
+      stats={report ? [[t('import.trello.cardsImported'), item.progress.done], [t('import.common.comments'), report.comments_imported], [t('import.common.files'), report.files_imported], [t('import.common.failed'), item.progress.failed]] : null}
       columns={2}
       notes={importNotes('trello', item).map((note) => <NoteLine key={note}>{note}</NoteLine>)}
-      notesTitle="Notes"
-      failures={(report?.failures ?? []).map((failure) => ({ key: `${failure.kind}-${failure.trello_id}`, title: `${failure.title.trim() ? failure.title : 'Untitled'}${failure.kind === 'card' ? '' : ` (${failure.kind})`}`, error: failure.error }))}
-      failuresTitle="Not imported"
+      notesTitle={t('import.common.notes')}
+      failures={(report?.failures ?? []).map((failure) => ({ key: `${failure.kind}-${failure.trello_id}`, title: `${failure.title.trim() ? failure.title : t('common:untitled')}${failure.kind === 'card' ? '' : t('import.common.failureKind', { kind: failure.kind })}`, error: failure.error }))}
+      failuresTitle={t('import.common.notImported')}
     >
       <ImportedProjects ids={item.project_ids} projects={projects.data} />
     </ResultStep>

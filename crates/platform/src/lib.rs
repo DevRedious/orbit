@@ -5,6 +5,7 @@ mod backup;
 mod config;
 mod db;
 mod files;
+mod frame_origins;
 mod health;
 mod http;
 mod id;
@@ -23,22 +24,22 @@ pub use auth::{
     generate_opaque_token, normalize_email,
 };
 pub use backup::{
-    AttachmentMutationCoordinator, AttachmentMutationGuard, BackupEncryption, BackupError,
-    BackupFile, BackupKind, BackupManifest, BackupService, BackupSnapshot, SnapshotReader,
-    SnapshotRow,
+    AttachmentMutationCoordinator, AttachmentMutationGuard, AttachmentOperationGuard,
+    BackupEncryption, BackupError, BackupFile, BackupKind, BackupManifest, BackupService,
+    BackupSnapshot, SnapshotReader, SnapshotRow,
 };
 pub use config::{
     ApnsConfig, AppKey, BackupSchedule, BillingConfig, Config, ConfigError, DataConfig,
     EnvironmentMode, FcmConfig, HttpConfig, InstanceConfig, JobsConfig, MailConfig, MailMode,
-    MetricsConfig, OAuthClientConfig, OidcConfig, Plan, RateLimitConfig, Secret, SmtpConfig, SmtpSecurity,
-    TrialConfig,
-    UploadConfig, redact_database_url,
+    MetricsConfig, OAuthClientConfig, OidcConfig, Plan, RateLimitConfig, Secret, SmtpConfig,
+    SmtpSecurity, TrialConfig, UploadConfig, oidc_display_name, oidc_issuer, redact_database_url,
 };
 pub use db::{
     Access, Backend, Column, Database, DatabaseConfig, DatabaseError, Flag, GuardedMigrationError,
     Migration, MigrationError, MigrationRunner, NotBool, PendingMigration, Row, Separated,
-    Singleton, SqlBuilder, TestDatabase, TestDatabaseError, is_transient_lock_error,
-    lock_database_ownership, run_guarded_migrations, testing_postgres,
+    Singleton, SqlBuilder, TestDatabase, TestDatabaseError, WriteLockMode, WriteScope,
+    begin_write_transaction, is_transient_lock_error, lock_database_ownership,
+    run_guarded_migrations, run_write_lock_monitor, testing_postgres, write_lock_sql,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use files::start_fake_s3;
@@ -46,15 +47,17 @@ pub use files::{
     AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, BlobFuture, BlobMoveStatus,
     BlobObject, BlobReader, BlobStore, BlobStoreError, ContentDisposition, DownloadMetadata,
     FinalizedAttachment, FinalizedBlob, INLINE_IMAGE_TYPES, LocalBlobStore, NewAttachmentReference,
-    ObjectStorage, ObjectStorageState, ReconcileResult, S3_DELETE_DELAY_MILLIS, S3Bucket, S3Config,
-    S3Error, S3Object, SHRINK_MIN_BYTES, StagedUpload, StoredObject, TieredBlobStore, UploadError,
+    ObjectStorage, ObjectStorageState, PreparedBlob, PreparedUpload, ReconcileResult,
+    S3_DELETE_DELAY_MILLIS, S3Bucket, S3Config, S3Error, S3Object, SHRINK_MIN_BYTES,
+    SigV4Credentials, SigV4Request, StagedUpload, StoredObject, TieredBlobStore, UploadError,
     UploadFinalization, UploadLimitError, UploadLimits, UploadService, WORKSPACE_STORAGE_USED,
-    WorkspaceBucket, shrink_image,
+    WorkspaceBucket, shrink_image, sigv4_authorization,
 };
+pub use frame_origins::{CspFrameSources, FramePolicy, frame_origin, frame_origin_list};
 pub use health::{HealthCheck, HealthCheckResult, HealthRegistry, ReadinessReport};
 pub use http::{
     ClientIp, ErrorCause, HttpLimits, HttpPlatformLayer, LargeUpload, OriginPolicy, RequestId,
-    RequestTransport, bearer_token,
+    RequestTransport, bearer_token, rate_limit_ip,
 };
 pub use id::{Id, ParseIdError};
 pub use integrity::{IntegrityError, IntegrityService};

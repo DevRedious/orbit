@@ -1,6 +1,129 @@
 /** Custom roles and per-project access (Settings › Roles). */
 export default {
   roles: {
+    mobile: {
+      managersOnly: 'Only workspace owners and admins can manage roles.',
+      deleteNoMembers: 'No member has this role.',
+      deleteDescription_one: 'Its member becomes an ordinary member.',
+      deleteDescription_other: 'Its {{count}} members become ordinary members.',
+      deleteRole: 'Delete role',
+      revokeTitle: "Revoke {{name}}'s access?",
+      revokeDescription: '{{name}} loses the permissions held directly in {{project}}. A role or workspace permission still applies.',
+      customRoles: 'Custom roles',
+      description: 'A custom role gives ordinary members extra permissions on top of the Member role. Owners and admins already hold every permission.',
+      newRole: 'New role',
+      empty: 'No custom roles yet. Create one, then give it to members on the Members page.',
+      accessEmpty: 'No member holds a permission directly in a project.',
+      saveChanges: 'Save changes',
+      createRole: 'Create role',
+      nameHelp: 'Up to 40 characters. Owner, Admin, Member and Guest are taken.',
+      workspacePermissions: 'Workspace permissions',
+      workspacePermissionsHint: 'These apply across the workspace, in every project too.',
+      projectPermissionsHint: 'Give these permissions in single projects only. A permission switched on above already applies to every project. A project with nothing switched on is dropped.',
+      removeProject: 'Remove project',
+      editAccessTitle: "Edit {{name}}'s access",
+      memberHint: 'Only members whose base role is Member. Owners and admins already hold every permission.',
+      membersLoadFailed: 'Members could not be loaded.',
+      noMembers: 'No member has the Member role.',
+      projectHint: 'The project these permissions apply in.',
+      noProjects: 'No project to choose.',
+      grantPermissionsHint: 'Saving replaces what the member holds directly in this project. A role or workspace permission still applies.',
+    },
+    mobilePermissions: {
+      workspace_update: {
+        label: 'Edit workspace settings',
+        help: 'Rename the workspace and change its general, storage and integration settings.',
+      },
+      workspace_delete: {
+        label: 'Delete the workspace',
+        help: 'Move the workspace to the trash.',
+      },
+      workspace_transfer: {
+        label: 'Transfer ownership',
+        help: 'Make another member the owner.',
+      },
+      members_manage: {
+        label: 'Manage members',
+        help: 'Invite people, revoke invitations, change roles and remove other members.',
+      },
+      audit_view: {
+        label: 'View the audit log',
+        help: 'See who changed what in the workspace.',
+      },
+      api_tokens_manage: {
+        label: 'Manage API tokens',
+        help: 'Create and revoke API tokens and service accounts for integrations.',
+      },
+      integrations_manage: {
+        label: 'Manage integrations',
+        help: 'Connect and set up GitHub, webhooks and other integrations.',
+      },
+      teamspaces_delete: {
+        label: 'Delete teamspaces',
+        help: 'Delete teamspaces.',
+      },
+      pages_purge: {
+        label: 'Permanently delete pages and tasks (all projects)',
+        help: 'Permanently delete teamspace docs, and the tasks of every project.',
+      },
+      views_manage_shared: {
+        label: 'Manage shared views',
+        help: 'Edit and delete workspace views that other members made.',
+      },
+      comments_moderate: {
+        label: 'Moderate comments',
+        help: 'Delete task comments that other members wrote.',
+      },
+      time_manage: {
+        label: 'Manage time entries',
+        help: 'Log time for other members, and edit or delete the time they logged.',
+      },
+      chat_manage: {
+        label: 'Manage chat',
+        help: "Manage chat categories and channel order, edit and archive other members' channels, delete their messages, and manage emoji and stickers.",
+      },
+      mail_manage: {
+        label: 'Manage mail',
+        help: "Manage the workspace's mail domains, mailboxes and their addresses and members, labels and failed receipts.",
+      },
+      billing_manage: {
+        label: 'Manage billing',
+        help: "Subscribe to and manage the workspace's Orbit Cloud plan.",
+      },
+      storage_manage: {
+        label: 'Manage file storage',
+        help: "Connect the workspace's own S3 bucket for its files.",
+      },
+      workspace_export: {
+        label: 'Export the workspace',
+        help: 'Export the whole workspace as a ZIP archive and download its exports.',
+      },
+      workspace_export_personal: {
+        label: 'Export personal data',
+        help: 'Export your own private docs, private channels and direct messages, and create a personal export token.',
+      },
+      roles_manage: {
+        label: 'Manage roles',
+        help: "Create, change and delete the workspace's custom roles, and give them to members.",
+      },
+      projects_view_private: {
+        label: 'See private projects',
+        help: 'See private projects that the member does not belong to, with their tasks.',
+      },
+      tasks_purge: {
+        label: 'Permanently delete tasks',
+        help: "Delete a project's tasks forever, so they cannot be restored.",
+      },
+      projects_manage: {
+        label: 'Manage project settings',
+        help: 'Manage project settings, members, statuses and labels.',
+      },
+    },
+    projectCount_one: '{{count}} project',
+    projectCount_other: '{{count}} projects',
+    permissionCount_one: '{{count}} permission',
+    permissionCount_other: '{{count}} permissions',
+    noExtraPermissionsLower: 'no extra permissions',
     title: 'Roles',
     managersOnly: 'Only workspace owners and administrators can manage roles.',
     description: 'A custom role gives ordinary members extra permissions on top of the member role. Give a member a role from their row in Members.',
@@ -43,6 +166,7 @@ export default {
       projects_manage: 'Manage project settings, members, statuses and labels',
       views_manage_shared: 'Manage shared views',
       comments_moderate: 'Moderate comments',
+      time_manage: 'Manage time entries',
       chat_manage: 'Manage chat',
       mail_manage: 'Manage mail',
       storage_manage: 'Manage file storage',

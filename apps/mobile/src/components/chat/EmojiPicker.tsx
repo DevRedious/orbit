@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Image, Modal, Platform, Pressable, SectionList, useWindowDimensions, View } from 'react-native'
 import { NativeText, TextInput } from '../../ui/scaled'
 
@@ -29,6 +30,7 @@ const rowsOf = (entries: { key: string; value: string; label: string }[], column
  * composer), then the emojibase groups the server serves.
  */
 export function EmojiPicker({ visible, onPick, onClose }: { visible: boolean; onPick: (emoji: string) => void; onClose: () => void }) {
+  const { t } = useTranslation(['chat', 'common', 'shell'])
   const { colors, scheme } = useTheme()
   const groups = useEmojiGroups()
   const custom = useCustomEmoji()
@@ -41,10 +43,10 @@ export function EmojiPicker({ visible, onPick, onClose }: { visible: boolean; on
     const cell = (entry: EmojiEntry) => ({ key: entry.emoji, value: entry.emoji, label: entry.names[0] ?? entry.emoji })
     const customCells = [...custom.keys()].filter((name) => name.includes(text)).map((name) => ({ key: `:${name}:`, value: `:${name}:`, label: `:${name}:` }))
     const list = text
-      ? [{ title: 'Results', data: rowsOf([...customCells, ...searchEmoji(groups, text).map(cell)], columns, 'results') }]
-      : [...(customCells.length > 0 ? [{ title: 'Custom', data: rowsOf(customCells, columns, 'custom') }] : []), ...groups.map((group) => ({ title: group.title, data: rowsOf(group.emojis.map(cell), columns, group.key) }))]
+      ? [{ title: t('mobile.emoji.results'), data: rowsOf([...customCells, ...searchEmoji(groups, text).map(cell)], columns, 'results') }]
+      : [...(customCells.length > 0 ? [{ title: t('shell:emojiPicker.custom'), data: rowsOf(customCells, columns, 'custom') }] : []), ...groups.map((group) => ({ title: group.title, data: rowsOf(group.emojis.map(cell), columns, group.key) }))]
     return list.filter((section) => section.data.length > 0)
-  }, [columns, custom, groups, text])
+  }, [columns, custom, groups, text, t])
 
   const close = () => {
     setQuery('')
@@ -59,7 +61,7 @@ export function EmojiPicker({ visible, onPick, onClose }: { visible: boolean; on
             <Icon name="search" size={14} color={colors.mutedForeground} />
             <SearchField value={query} onChange={setQuery} scheme={scheme} />
           </View>
-          <Button label="Close" variant="ghost" onPress={close} />
+          <Button label={t('common:close')} variant="ghost" onPress={close} />
         </View>
         <SectionList
           sections={sections}
@@ -68,7 +70,7 @@ export function EmojiPicker({ visible, onPick, onClose }: { visible: boolean; on
           stickySectionHeadersEnabled
           initialNumToRender={12}
           contentContainerClassName="px-2 pb-4"
-          ListEmptyComponent={<Text className="text-[14px] p-4 text-center text-muted-foreground">No emoji found.</Text>}
+          ListEmptyComponent={<Text className="text-[14px] p-4 text-center text-muted-foreground">{t('mobile.emoji.noMatch')}</Text>}
           renderSectionHeader={({ section }) => (
             <Text className="font-noto-medium text-[12px] px-1 pt-3 pb-1.5 text-muted-foreground bg-popover">{section.title}</Text>
           )}
@@ -97,13 +99,14 @@ export function EmojiPicker({ visible, onPick, onClose }: { visible: boolean; on
 }
 
 function SearchField({ value, onChange, scheme }: { value: string; onChange: (value: string) => void; scheme: 'light' | 'dark' }) {
+  const { t } = useTranslation('shell')
   const { colors } = useTheme()
   return (
     <TextInput
       value={value}
       onChangeText={onChange}
-      placeholder="Search emoji"
-      accessibilityLabel="Search emoji"
+      placeholder={t('emojiPicker.search')}
+      accessibilityLabel={t('emojiPicker.search')}
       placeholderTextColor={colors.mutedForeground}
       selectionColor={colors.primary}
       keyboardAppearance={scheme}

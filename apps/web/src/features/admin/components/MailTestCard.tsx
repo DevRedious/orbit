@@ -23,7 +23,7 @@ function AuthBadge({ check, result }: { check: string; result: MailAuthResult })
  * **Test message**: a one-time address `check-…@<verified domain>`, valid for an hour. Mail sent to it from outside
  * proves MX, port 25, TLS and the checks; the card asks for the result every 3 s until it arrives or expires.
  */
-export function MailTestCard({ admin }: { admin: MailAdmin }) {
+export function MailTestCard({ admin, hasProviders }: { admin: MailAdmin; hasProviders: boolean }) {
   const { t } = useTranslation('admin')
   const create = useCreateTestAddress()
   const [domainId, setDomainId] = useState(admin.test_domains[0]?.id ?? '')
@@ -31,7 +31,8 @@ export function MailTestCard({ admin }: { admin: MailAdmin }) {
   const result = useTestAddress(test?.id)
   const options = admin.test_domains.map((domain) => ({ value: domain.id, label: domain.name }))
   const chosen = options.some((option) => option.value === domainId) ? domainId : (options[0]?.value ?? '')
-  const unavailable = !admin.enabled
+  // mail from a provider reaches the test address too, so the listener is needed only without one
+  const unavailable = !admin.enabled && !hasProviders
     ? t('mail.test.mailOff')
     : options.length === 0
       ? t('mail.test.noDomain')

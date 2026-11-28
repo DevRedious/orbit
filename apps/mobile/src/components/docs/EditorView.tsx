@@ -5,6 +5,7 @@ import { ApiProblem } from '@orbit/api/problem'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { type Href, router } from 'expo-router'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Linking } from 'react-native'
 
 import { type DatabaseBlockRef, databaseCard, databaseCardKey, databaseHref } from '../../data/database-card'
@@ -12,7 +13,7 @@ import * as databaseApi from '../../data/database-api'
 import { collabTicket, descendants, fileDataUrl, fileDeleted } from '../../data/docs-api'
 import { formScreenOf } from '../../data/form-api'
 import { keys } from '../../data/keys'
-import { type FormatState, whileMounted } from '../../data/page-editor'
+import { type FormatState, pageEditorStrings, whileMounted } from '../../data/page-editor'
 import { usePageTrash } from '../../hooks/docs'
 import { useOrbit } from '../../orbit-context'
 import { useMembers, usePages } from '../../queries'
@@ -40,6 +41,9 @@ type EditorViewProps = Pick<PageEditorProps, 'pageId' | 'epoch' | 'generation' |
 export const EditorView = memo(function EditorView({ ref, pageId, epoch, generation, editable, content, pageHref = defaultHref, extraPages, ...callbacks }: EditorViewProps) {
   const { client, workspaceId, session, user } = useOrbit()
   const { scheme, colors } = useTheme()
+  const { i18n } = useTranslation()
+  // the web view has no i18next: it gets its words, again when the language changes
+  const strings = useMemo(() => pageEditorStrings(), [i18n.language])
   const pages = usePages()
   const trash = usePageTrash()
   const members = useMembers()
@@ -121,6 +125,7 @@ export const EditorView = memo(function EditorView({ ref, pageId, epoch, generat
       pages={cards}
       databases={databases}
       members={names}
+      strings={strings}
       {...actions}
     />
   )

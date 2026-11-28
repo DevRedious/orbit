@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { AddPeopleSheet } from '../../../components/chat/ChannelSheets'
@@ -20,6 +21,7 @@ import { Avatar, Button, EmptyState, ErrorView, Icon, IconButton, LoadingView, T
  * message with them; those who manage a private channel add and remove people.
  */
 export default function MembersScreen() {
+  const { t } = useTranslation(['chat', 'shell'])
   const { id } = useLocalSearchParams<{ id: string }>()
   const { user } = useOrbit()
   const { colors } = useTheme()
@@ -38,29 +40,29 @@ export default function MembersScreen() {
   )
 
   const message = async (userId: string) => {
-    const dm = await run('Could not open the conversation', (client, workspaceId) => chat.openDm(client, workspaceId, userId === user.id ? [] : [userId]))
+    const dm = await run(t('mobile.errors.openConversation'), (client, workspaceId) => chat.openDm(client, workspaceId, userId === user.id ? [] : [userId]))
     if (dm) router.push(`/chat/${dm.id}`)
   }
   const remove = async (userId: string, name: string) => {
-    if (!conversation || !(await confirmAction(`Remove ${name}?`, `${name} leaves #${conversation.name} and needs an invitation to come back.`, 'Remove'))) return
-    await run(`Could not remove ${name}`, (client, workspaceId) => chat.removeMember(client, workspaceId, conversation.id, userId))
+    if (!conversation || !(await confirmAction(t('mobile.members.removeTitle', { name }), t('mobile.members.removeDescription', { name, channel: conversation.name }), t('panes.members.remove')))) return
+    await run(t('mobile.errors.removePerson', { name }), (client, workspaceId) => chat.removeMember(client, workspaceId, conversation.id, userId))
   }
 
   return (
     <ChatSidePane
-      title="Members"
-      actions={permissions?.canAddPeople ? <IconButton icon="userAdd" label="Add people" size={32} iconSize={20} color={colors.foreground} onPress={() => setAdding(true)} /> : undefined}
+      title={t('panes.members.title')}
+      actions={permissions?.canAddPeople ? <IconButton icon="userAdd" label={t('panes.members.addPeople')} size={32} iconSize={20} color={colors.foreground} onPress={() => setAdding(true)} /> : undefined}
     >
       {conversations.isError || members.isError ? (
         <ErrorView error={conversations.error ?? members.error} onRetry={() => void Promise.all([conversations.refetch(), members.refetch()])} />
       ) : !conversation || !members.data ? (
         <LoadingView />
       ) : groups.length === 0 ? (
-        <EmptyState icon="people" title="No members to show" description="Open a conversation from the sidebar to see who is in it." />
+        <EmptyState icon="people" title={t('panes.members.emptyTitle')} description={t('panes.members.emptyDescription')} />
       ) : (
         <ScrollView contentContainerClassName="px-2 pb-2">
           {groups.map((group) => (
-            <View key={group.label} accessibilityLabel={`${group.label}, ${group.people.length}`}>
+            <View key={group.label} accessibilityLabel={t('panes.members.groupLabel', { group: group.label, count: group.people.length })}>
               <Text className="font-noto-semibold text-[12px] leading-[16px] px-2 pt-4 pb-1 text-muted-foreground">
                 {group.label} — {group.people.length}
               </Text>
@@ -73,7 +75,7 @@ export default function MembersScreen() {
                     <View key={member.user_id} className={`flex-row items-center gap-1 rounded-md ${group.online ? '' : 'opacity-40'}`}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={member.user_id === user.id ? 'Message yourself' : `Message ${member.display_name}`}
+                        accessibilityLabel={member.user_id === user.id ? t('panes.members.messageYourself') : t('panes.members.messagePerson', { name: member.display_name })}
                         onPress={() => void message(member.user_id)}
                         className="flex-1 min-w-0 h-[42px] flex-row items-center gap-3 px-2 rounded-md active:bg-muted"
                       >
@@ -85,7 +87,7 @@ export default function MembersScreen() {
                             </Text>
                             {/* amber-500, the same colour as the idle mark */}
                             {member.role === 'owner' ? <Icon name="crown" size={14} color={presenceColors.idle} /> : null}
-                            {member.role === 'guest' ? <Badge label="Guest" tone="outline" /> : null}
+                            {member.role === 'guest' ? <Badge label={t('shell:guestBadge')} tone="outline" /> : null}
                           </View>
                           {status.emoji || status.text ? (
                             <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground">
@@ -94,7 +96,7 @@ export default function MembersScreen() {
                           ) : null}
                         </View>
                       </Pressable>
-                      {permissions?.canRemovePeople && member.user_id !== user.id ? <Button label="Remove" variant="ghost" size="sm" onPress={() => void remove(member.user_id, member.display_name)} /> : null}
+                      {permissions?.canRemovePeople && member.user_id !== user.id ? <Button label={t('panes.members.remove')} variant="ghost" size="sm" onPress={() => void remove(member.user_id, member.display_name)} /> : null}
                     </View>
                   )
                 })}

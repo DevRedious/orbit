@@ -2,6 +2,7 @@
 import type { DatabaseDetail, PageFavorite, PageKind } from '@orbit/api/generated/types.gen'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import i18next from 'i18next'
 
 import type { UploadFile } from '../data/account-api'
 import { type MoveDestination, moveRequest, paragraphBlocks, spaceRequest } from '../data/docs'
@@ -73,7 +74,7 @@ export function useSavePage(pageId: string) {
   return useMutation({
     mutationFn: (body: { title?: string; icon?: string | null; cover_url?: string | null }) => {
       const page = current()
-      if (!page) throw new Error('The page is not loaded yet.')
+      if (!page) throw new Error(i18next.t('shell:mobile.alerts.docs.pageNotLoaded'))
       return docs.savePage(client, workspaceId, page, body)
     },
     onSuccess: (page) => reconcile(queryClient, workspaceId, page),

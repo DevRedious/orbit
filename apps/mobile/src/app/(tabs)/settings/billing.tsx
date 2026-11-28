@@ -2,13 +2,15 @@ import type { BillingView, PlanView } from '@orbit/api/generated/types.gen'
 import { Redirect } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Platform, View } from 'react-native'
 
 import { Note, SettingsCard, SettingsShell, WORKSPACE_NAV } from '../../../components/settings/Shell'
-import { ACCESS_LABELS, annualSaving, billingDescription, chooseLabel, groupByProduct, money, planLabel, planTitle, renewal, STATUS_LABELS } from '../../../data/billing'
+import { accessLabel, annualSaving, billingDescription, chooseLabel, groupByProduct, money, planLabel, planTitle, renewal, statusLabel } from '../../../data/billing'
 import { fullDate } from '../../../data/format'
 import { useAuthOptions } from '../../../hooks/account'
 import { useBillingLinks, useWorkspaceBilling } from '../../../hooks/workspace-settings'
+import { problemMessage } from '../../../i18n/problem'
 import { errorMessage } from '../../../session-context'
 import { Button, Text } from '../../../ui'
 
@@ -21,6 +23,7 @@ const CONFIRM_POLL_FOR_MS = 60_000
  * Not on iOS: App Store guideline 3.1.1 refuses purchases outside the app.
  */
 export default function BillingScreen() {
+  const { t } = useTranslation('settings')
   const options = useAuthOptions()
   const enabled = options.data?.billing_enabled ?? false
   const query = useWorkspaceBilling()
@@ -29,12 +32,12 @@ export default function BillingScreen() {
       {Platform.OS === 'ios' || (options.data && !enabled) ? (
         <Redirect href="/settings" />
       ) : query.isError ? (
-        <SettingsCard title="Billing">
-          <BodyText>Billing is not available right now.</BodyText>
+        <SettingsCard title={t('billing.title')}>
+          <BodyText>{t('billing.unavailable')}</BodyText>
         </SettingsCard>
       ) : query.data === undefined ? (
-        <SettingsCard title="Billing">
-          <BodyText>Loading billing.</BodyText>
+        <SettingsCard title={t('billing.title')}>
+          <BodyText>{t('billing.loading')}</BodyText>
         </SettingsCard>
       ) : (
         <Billing billing={query.data} refetch={query.refetch} />
@@ -44,6 +47,7 @@ export default function BillingScreen() {
 }
 
 function Billing({ billing, refetch }: { billing: BillingView; refetch: () => Promise<unknown> }) {
+  const { t } = useTranslation('settings')
   const { checkout, portal } = useBillingLinks()
   // back from Stripe Checkout: keep looking for the subscription until access arrives
   const [confirming, setConfirming] = useState(false)
@@ -77,36 +81,36 @@ function Billing({ billing, refetch }: { billing: BillingView; refetch: () => Pr
   return (
     <>
       <SettingsCard
-        title="Billing"
+        title={t('billing.title')}
         description={billingDescription(billing)}
-        actions={billing.can_manage && billing.has_customer ? <Button label="Manage billing" variant="outline" disabled={busy} onPress={() => portal.mutate(undefined, { onSuccess: (url) => void open(url) })} /> : null}
+        actions={billing.can_manage && billing.has_customer ? <Button label={t('billing.manage')} variant="outline" disabled={busy} onPress={() => portal.mutate(undefined, { onSuccess: (url) => void open(url) })} /> : null}
       >
         {/* the web's `dl` at phone size: each term above its value */}
         <View className="gap-3">
-          <Term label="Plan">{planLabel(billing)}</Term>
-          <Term label="Status">{billing.status ? STATUS_LABELS[billing.status] : billing.exempt ? 'No subscription needed' : 'Not subscribed'}</Term>
-          <Term label="Access">{ACCESS_LABELS[billing.access]}</Term>
+          <Term label={t('billing.plan')}>{planLabel(billing)}</Term>
+          <Term label={t('billing.status')}>{billing.status ? statusLabel(billing.status) : billing.exempt ? t('billing.noSubscriptionNeeded') : t('billing.notSubscribed')}</Term>
+          <Term label={t('billing.access')}>{accessLabel(billing.access)}</Term>
           {trial ? (
             <>
-              <Term label="Trial ends">{fullDate(trial.ends_at)}</Term>
-              <Term label="Trial usage">
-                {(['tasks', 'pages', 'members'] as const).map((noun) => `${trial[noun].used} of ${trial[noun].limit} ${noun}`).join('\n')}
+              <Term label={t('billing.trialEnds')}>{fullDate(trial.ends_at)}</Term>
+              <Term label={t('billing.trialUsage')}>
+                {(['tasks', 'pages', 'members'] as const).map((noun) => t(`billing.usage.${noun}`, { used: trial[noun].used, limit: trial[noun].limit })).join('\n')}
               </Term>
             </>
           ) : null}
-          {renews ? <Term label={billing.cancel_at_period_end ? 'Ends' : 'Renews'}>{renews}</Term> : null}
+          {renews ? <Term label={billing.cancel_at_period_end ? t('billing.ends') : t('billing.renews')}>{renews}</Term> : null}
         </View>
         {error ? (
           <View className="mt-3">
-            <Note error>{errorMessage(error)}</Note>
+            <Note error>{problemMessage(error, errorMessage(error))}</Note>
           </View>
         ) : null}
       </SettingsCard>
       {billing.access !== 'full' ? (
-        <SettingsCard title="Choose a plan" description={billing.can_manage ? 'You pay through Stripe. You can change or cancel the plan at any time.' : undefined}>
+        <SettingsCard title={t('billing.chooseTitle')} description={billing.can_manage ? t('billing.chooseDescription') : undefined}>
           <PlanChooser plans={billing.plans} disabled={busy || waiting} onChoose={billing.can_manage ? choose : undefined} />
-          {billing.can_manage ? null : <BodyText className="mt-3 text-muted-foreground">Only the workspace owner can choose a plan.</BodyText>}
-          {waiting ? <Text className="mt-3 text-[12px] leading-[16px] text-muted-foreground">Waiting for Stripe to confirm the payment.</Text> : null}
+          {billing.can_manage ? null : <BodyText className="mt-3 text-muted-foreground">{t('billing.ownerOnly')}</BodyText>}
+          {waiting ? <Text className="mt-3 text-[12px] leading-[16px] text-muted-foreground">{t('billing.waiting')}</Text> : null}
         </SettingsCard>
       ) : null}
     </>
@@ -147,6 +151,7 @@ function PlanChooser({ plans, onChoose, disabled }: { plans: PlanView[]; onChoos
 }
 
 function PlanCard({ plan, saving, onChoose, disabled }: { plan: PlanView; saving: number | null; onChoose?: () => void; disabled: boolean }) {
+  const { t } = useTranslation('settings')
   const price = plan.amount != null && plan.currency ? { amount: plan.amount, currency: plan.currency } : null
   return (
     <View className="gap-3 rounded-lg border border-border p-4">
@@ -154,7 +159,7 @@ function PlanCard({ plan, saving, onChoose, disabled }: { plan: PlanView; saving
         <Text className="font-noto-medium text-[14px] leading-[20px]">{planTitle(plan)}</Text>
         {saving ? (
           <View className="rounded-full bg-primary/15 px-2 py-0.5">
-            <Text className="font-noto-medium text-[12px] leading-[16px] text-primary">Save {saving}%</Text>
+            <Text className="font-noto-medium text-[12px] leading-[16px] text-primary">{t('billing.save', { percent: saving })}</Text>
           </View>
         ) : null}
       </View>
@@ -162,10 +167,10 @@ function PlanCard({ plan, saving, onChoose, disabled }: { plan: PlanView; saving
         <View className="gap-1">
           <View className="flex-row items-baseline gap-1.5">
             <Text className="font-noto-semibold text-[24px] leading-[32px] tracking-tight">{money(price.amount, price.currency)}</Text>
-            {plan.interval ? <Text className="text-[12px] leading-[16px] text-muted-foreground">per workspace / {plan.interval}</Text> : null}
+            {plan.interval ? <Text className="text-[12px] leading-[16px] text-muted-foreground">{t(`billing.perWorkspace.${plan.interval}`)}</Text> : null}
           </View>
-          {plan.interval === 'year' ? <Text className="text-[12px] leading-[16px] text-muted-foreground">{money(price.amount / 12, price.currency)} / month, billed yearly</Text> : null}
-          <Text className="text-[12px] leading-[16px] text-muted-foreground">Unlimited tasks, pages and members</Text>
+          {plan.interval === 'year' ? <Text className="text-[12px] leading-[16px] text-muted-foreground">{t('billing.billedYearly', { price: money(price.amount / 12, price.currency) })}</Text> : null}
+          <Text className="text-[12px] leading-[16px] text-muted-foreground">{t('billing.unlimited')}</Text>
         </View>
       ) : null}
       {onChoose ? <Button label={chooseLabel(plan)} block disabled={disabled} onPress={onChoose} /> : null}

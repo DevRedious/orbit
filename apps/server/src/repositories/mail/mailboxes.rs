@@ -113,6 +113,8 @@ pub struct MailAddress {
     /// The normalized domain name.
     pub domain: String,
     pub kind: AddressKind,
+    /// The name recipients see on mail from this address; `None`: the mailbox name.
+    pub sender_name: Option<String>,
 }
 
 impl MailAddress {
@@ -199,6 +201,12 @@ pub enum RecipientLookup {
     },
     /// An active test address of the Admin health card; it never reaches a mailbox.
     HealthTest { test_id: Id },
+    /// A bounce address (`bounce+{token}@domain`, spec §5.7) of a sent recipient: the message is
+    /// a delivery status notification for it and never reaches a mailbox.
+    Bounce { recipient_id: Id },
+    /// A bounce address whose token is forged, or whose recipient is gone or was sent more than
+    /// 7 days ago: `550 5.1.1` at the listener; provider intake drops it.
+    BadBounce,
     /// `550 5.1.1`
     UnknownUser,
     /// Not a domain of this server, or one whose claim is not verified yet: `554 5.7.1`.
@@ -408,8 +416,22 @@ fn clean_name(name: &str) -> Result<String, MailError> {
     Ok(name.to_owned())
 }
 
+/// An address's sender name: `None` for a missing or blank one (the mailbox name is used).
+fn clean_sender_name(name: Option<&str>) -> Result<Option<String>, MailError> {
+    match name.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(name) => clean_name(name).map(Some).map_err(|_| MailError::Invalid {
+            field: "sender_name",
+        }),
+    }
+}
+
+/// The local part of the bounce addresses (`bounce+{token}@domain`, spec §5.7): no mailbox can
+/// have it, since every `bounce+…` address is read as a bounce, never as a `+tag`.
+pub const RESERVED_LOCAL_PART: &str = "bounce";
+
 /// A local part an address can have on `domain`: lower case, a plain dot-atom, no `+` (that
-/// starts a tag).
+/// starts a tag), not [`RESERVED_LOCAL_PART`] (`Unprocessable("reserved_address")`).
 fn clean_local(local: &str, domain: &str) -> Result<String, MailError> {
     let local = local.trim();
     if local.contains('+') {
@@ -417,11 +439,15 @@ fn clean_local(local: &str, domain: &str) -> Result<String, MailError> {
             field: "local_part",
         });
     }
-    orbit_mail::normalize_address(&format!("{local}@{domain}"))
+    let local = orbit_mail::normalize_address(&format!("{local}@{domain}"))
         .map(|address| address.local)
         .map_err(|_| MailError::Invalid {
             field: "local_part",
-        })
+        })?;
+    if local.eq_ignore_ascii_case(RESERVED_LOCAL_PART) {
+        return Err(MailError::Unprocessable("reserved_address"));
+    }
+    Ok(local)
 }
 
 /// Any member of the workspace; `NotFound` for outsiders.
@@ -549,7 +575,8 @@ pub(super) async fn load_mailboxes(
     let address_rows = fetch(
         transaction,
         format!(
-            "SELECT a.id, a.mailbox_id, a.domain_id, a.local_part, a.kind, d.name AS domain \
+            "SELECT a.id, a.mailbox_id, a.domain_id, a.local_part, a.kind, a.sender_name, \
+             d.name AS domain \
              FROM mail_addresses a JOIN mailboxes m ON m.id = a.mailbox_id \
              JOIN mail_domains d ON d.id = a.domain_id WHERE m.workspace_id = $1{filter} \
              ORDER BY a.kind DESC, d.name, a.local_part"
@@ -580,6 +607,7 @@ pub(super) async fn load_mailboxes(
                 local_part: row.try_get("local_part")?,
                 domain: row.try_get("domain")?,
                 kind: AddressKind::parse(&row.try_get::<String, _>("kind")?)?,
+                sender_name: row.try_get("sender_name")?,
             });
     }
     let mut members: HashMap<String, Vec<Id>> = HashMap::new();
@@ -747,13 +775,33 @@ async fn proposals(
 }
 
 impl MailRepository {
-    /// [`lookup_recipient`] on the pool.
+    /// [`lookup_recipient`] on the pool, and the bounce addresses: on a domain that takes mail
+    /// here, a local part `bounce+…` is a bounce address ([`RecipientLookup::Bounce`] when its
+    /// token is valid, else [`RecipientLookup::BadBounce`]), never a mailbox's `+tag`.
     pub async fn lookup_recipient(
         &self,
         rcpt: &str,
         now: TimestampMillis,
     ) -> Result<RecipientLookup, MailError> {
-        Ok(lookup_recipient(self.database.pool(), rcpt, now).await?)
+        let lookup = lookup_recipient(self.database.pool(), rcpt, now).await?;
+        if matches!(
+            lookup,
+            RecipientLookup::NotLocal
+                | RecipientLookup::DomainUnavailable
+                | RecipientLookup::Invalid
+        ) {
+            return Ok(lookup);
+        }
+        let Ok(address) = orbit_mail::normalize_address(rcpt) else {
+            return Ok(lookup);
+        };
+        if !super::suppressions::is_bounce_local(&address.local) {
+            return Ok(lookup);
+        }
+        Ok(match self.bounce_recipient(&address.local, now).await? {
+            Some(recipient_id) => RecipientLookup::Bounce { recipient_id },
+            None => RecipientLookup::BadBounce,
+        })
     }
 
     /// Owners and admins: every mailbox of the workspace (the management view). Other members:
@@ -917,6 +965,54 @@ impl MailRepository {
                 mailbox_id,
                 request_id,
                 json!({ "name": name }),
+                now,
+            )
+            .await?;
+        }
+        let updated = load_one(&mut transaction, workspace_id, mailbox_id).await?;
+        transaction.commit().await?;
+        Ok(updated)
+    }
+
+    /// Sets the sender name of one address; `None` (or a blank name) goes back to the mailbox name.
+    pub async fn set_address_sender_name(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        mailbox_id: Id,
+        address_id: Id,
+        sender_name: Option<&str>,
+        request_id: &str,
+    ) -> Result<Mailbox, MailError> {
+        let sender_name = clean_sender_name(sender_name)?;
+        let now = self.database.database_now().await?;
+        let mut transaction = self.database.immediate_transaction().await?;
+        manager(&mut transaction, workspace_id, actor_id).await?;
+        let found = load_one(&mut transaction, workspace_id, mailbox_id).await?;
+        let address = found
+            .addresses
+            .iter()
+            .find(|address| address.id == address_id)
+            .ok_or(MailError::NotFound)?;
+        if address.sender_name != sender_name {
+            sqlx::query("UPDATE mail_addresses SET sender_name = $1 WHERE id = $2")
+                .bind(sender_name.as_deref())
+                .bind(address_id.to_string())
+                .execute(&mut *transaction)
+                .await?;
+            record_mail_audit(
+                &mut transaction,
+                workspace_id,
+                actor_id,
+                "mail.address_updated",
+                "mail_address",
+                address_id,
+                request_id,
+                json!({
+                    "mailbox_id": mailbox_id.to_string(),
+                    "address": address.address(),
+                    "sender_name": sender_name,
+                }),
                 now,
             )
             .await?;
@@ -1108,8 +1204,10 @@ impl MailRepository {
         mailbox_id: Id,
         domain_id: Id,
         local_part: &str,
+        sender_name: Option<&str>,
         request_id: &str,
     ) -> Result<Mailbox, MailError> {
+        let sender_name = clean_sender_name(sender_name)?;
         let now = self.database.database_now().await?;
         let mut transaction = self.database.immediate_transaction().await?;
         manager(&mut transaction, workspace_id, actor_id).await?;
@@ -1121,13 +1219,14 @@ impl MailRepository {
         }
         let address_id = Id::new_v7();
         sqlx::query(
-            "INSERT INTO mail_addresses (id, domain_id, mailbox_id, local_part, kind, created_at) \
-             VALUES ($1, $2, $3, $4, 'alias', $5)",
+            "INSERT INTO mail_addresses (id, domain_id, mailbox_id, local_part, kind, sender_name, \
+             created_at) VALUES ($1, $2, $3, $4, 'alias', $5, $6)",
         )
         .bind(address_id.to_string())
         .bind(domain_id.to_string())
         .bind(mailbox_id.to_string())
         .bind(&local)
+        .bind(sender_name.as_deref())
         .bind(now.as_millis())
         .execute(&mut *transaction)
         .await?;
@@ -1139,7 +1238,11 @@ impl MailRepository {
             "mail_address",
             address_id,
             request_id,
-            json!({ "mailbox_id": mailbox_id.to_string(), "address": format!("{local}@{domain}") }),
+            json!({
+                "mailbox_id": mailbox_id.to_string(),
+                "address": format!("{local}@{domain}"),
+                "sender_name": sender_name,
+            }),
             now,
         )
         .await?;
@@ -1322,5 +1425,12 @@ mod tests {
         for bad in ["ann+x", "", "a b", ".a", "a..b", "\"a\"", "a%b", "a@b"] {
             assert!(clean_local(bad, "example.com").is_err(), "{bad:?}");
         }
+        for reserved in ["bounce", " Bounce "] {
+            assert!(matches!(
+                clean_local(reserved, "example.com"),
+                Err(MailError::Unprocessable("reserved_address"))
+            ));
+        }
+        assert_eq!(clean_local("bounces", "example.com").unwrap(), "bounces");
     }
 }

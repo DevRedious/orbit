@@ -1,5 +1,6 @@
 import { billingCheckout, billingPortal, getAccountTrial, getBilling } from '@orbit/api/generated/sdk.gen'
 import type { AccountTrial, BillingView, PlanInterval, PlanView, SubscriptionStatus, WorkspaceAccess } from '@orbit/api/generated/types.gen'
+import i18next from 'i18next'
 
 import { fullDate } from './format'
 import type { OrbitClient } from './orbit'
@@ -23,14 +24,12 @@ export async function accountTrial(client: OrbitClient): Promise<AccountTrial> {
 export function newWorkspaceTrialNote(trial: AccountTrial | undefined, now: number): string | null {
   if (!trial) return null
   if (!trial.ends_at) {
-    return trial.days > 0
-      ? `This workspace starts your ${trial.days}-day free trial. Later workspaces share it.`
-      : 'This workspace needs a plan before you can add to it.'
+    return trial.days > 0 ? i18next.t('workspaces:trial.starts', { days: trial.days }) : i18next.t('workspaces:trial.needsPlan')
   }
   const date = fullDate(trial.ends_at)
   return Date.parse(trial.ends_at) > now
-    ? `This workspace shares your free trial, which ends on ${date}.`
-    : `Your free trial ended on ${date}. This workspace stays read-only until it has a plan.`
+    ? i18next.t('workspaces:trial.shares', { date })
+    : i18next.t('workspaces:trial.ended', { date })
 }
 
 export type BillingBanner = { kind: 'trial' | 'read_only'; text: string }
@@ -40,9 +39,9 @@ export function billingBanner(view: BillingView | undefined, now: number): Billi
   if (!view) return null
   if (view.access === 'trial' && view.trial) {
     const days = Math.max(1, Math.ceil((Date.parse(view.trial.ends_at) - now) / DAY_MILLIS))
-    return { kind: 'trial', text: `Trial: ${days} ${days === 1 ? 'day' : 'days'} left` }
+    return { kind: 'trial', text: i18next.t('shell:billing.trialDaysLeft', { count: days }) }
   }
-  if (view.access === 'read_only') return { kind: 'read_only', text: 'This workspace is read-only.' }
+  if (view.access === 'read_only') return { kind: 'read_only', text: i18next.t('settings:billing.readOnlyShort') }
   return null
 }
 
@@ -56,24 +55,15 @@ export async function billingPortalUrl(client: OrbitClient, workspaceId: string)
   return (await billingPortal({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data.url
 }
 
-export const STATUS_LABELS: Record<SubscriptionStatus, string> = {
-  active: 'Active',
-  trialing: 'Trial',
-  past_due: 'Payment failed, retrying',
-  incomplete: 'Waiting for payment',
-  incomplete_expired: 'Payment expired',
-  canceled: 'Cancelled',
-  unpaid: 'Unpaid',
-  paused: 'Paused',
-}
+export const statusLabel = (status: SubscriptionStatus) => i18next.t(`settings:billing.statuses.${status}`)
 
-export const ACCESS_LABELS: Record<WorkspaceAccess, string> = { full: 'Full access', trial: 'Trial', read_only: 'Read-only' }
+export const accessLabel = (access: WorkspaceAccess) => i18next.t(`settings:billing.accesses.${access}`)
 
-const INTERVAL_LABELS: Record<PlanInterval, string> = { month: 'Monthly', year: 'Annual' }
+const intervalLabel = (interval: PlanInterval) => i18next.t(`settings:billing.intervals.${interval}`)
 
 /** A price in minor units, with as many decimals as it needs (`$10`, `$8.33`). */
 export function money(minor: number, currency: string): string {
-  const format = new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: 0 })
+  const format = new Intl.NumberFormat(i18next.language, { style: 'currency', currency, minimumFractionDigits: 0 })
   return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
 }
 
@@ -102,17 +92,17 @@ export function annualSaving(plans: readonly PlanView[]): number | null {
 
 /** A plan's name with its interval: `Team · Annual`. */
 export function planTitle(plan: PlanView): string {
-  return plan.interval ? `${plan.name} · ${INTERVAL_LABELS[plan.interval]}` : plan.name
+  return plan.interval ? i18next.t('settings:billing.planWithInterval', { name: plan.name, interval: intervalLabel(plan.interval) }) : plan.name
 }
 
 /** The label of a plan card's button: `Choose annual`, or `Choose Team` without an interval. */
 export function chooseLabel(plan: PlanView): string {
-  return plan.interval ? `Choose ${INTERVAL_LABELS[plan.interval].toLowerCase()}` : `Choose ${plan.name}`
+  return plan.interval ? i18next.t(`settings:billing.chooseInterval.${plan.interval}`) : i18next.t('settings:billing.choose', { name: plan.name })
 }
 
 /** The Plan line: the subscribed plan and its interval, or what stands in for one. */
 export function planLabel(billing: BillingView): string {
-  if (!billing.plan) return billing.status ? 'Other plan' : billing.exempt ? 'Included' : 'No plan'
+  if (!billing.plan) return billing.status ? i18next.t('settings:billing.otherPlan') : billing.exempt ? i18next.t('settings:billing.included') : i18next.t('settings:billing.noPlan')
   const plan = billing.plans.find((candidate) => candidate.key === billing.plan)
   if (!plan) return billing.plan
   return planTitle(plan)
@@ -122,14 +112,12 @@ export function planLabel(billing: BillingView): string {
 export function renewal(billing: BillingView): string | null {
   if (!billing.current_period_end || billing.access !== 'full') return null
   const date = fullDate(billing.current_period_end)
-  return billing.cancel_at_period_end ? `Ends on ${date}` : `Renews on ${date}`
+  return billing.cancel_at_period_end ? i18next.t('settings:billing.endsOn', { date }) : i18next.t('settings:billing.renewsOn', { date })
 }
 
 /** The Billing card's explanation (its title's tooltip on the web). */
 export function billingDescription(billing: BillingView): string {
-  if (billing.exempt) return 'This workspace is included with Orbit and needs no plan.'
-  if (billing.trial_days > 0) {
-    return `Each workspace has its own plan. Your account has one ${billing.trial_days}-day trial: it starts with your first workspace, and every workspace you create shares its end. Without an active plan after it, a workspace is read-only: everything stays readable and exportable.`
-  }
-  return 'Each workspace has its own plan. Without an active plan, the workspace is read-only: everything stays readable and exportable.'
+  if (billing.exempt) return i18next.t('settings:billing.exempt')
+  if (billing.trial_days > 0) return i18next.t('settings:billing.descriptionTrial', { days: billing.trial_days })
+  return i18next.t('settings:billing.description')
 }

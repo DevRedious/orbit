@@ -1,4 +1,5 @@
 import { router } from 'expo-router'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, View } from 'react-native'
 
 import { useMessageText } from '../../components/chat/MessageList'
@@ -11,6 +12,7 @@ import { CountBadge, EmptyState, ErrorView, LoadingView, PullRefresh, Text } fro
 
 /** The Threads view: the threads you follow, unread first, then by last reply. A row opens the thread. */
 export default function ThreadsScreen() {
+  const { t } = useTranslation('chat')
   const { user } = useOrbit()
   const threads = useFollowedThreads()
   const conversations = useConversations().data ?? []
@@ -19,25 +21,25 @@ export default function ThreadsScreen() {
   const rows = sortFollowedThreads((threads.data ?? []).filter((thread) => thread.state.following))
 
   return (
-    <ChatPane title="Threads">
+    <ChatPane title={t('views.threads.title')}>
       {threads.isError ? (
         <ErrorView error={threads.error} onRetry={() => void threads.refetch()} />
       ) : !threads.data ? (
         <LoadingView />
       ) : rows.length === 0 ? (
-        <EmptyState icon="layer" title="Threads you follow appear here" description="Reply to a message or follow its thread, and new replies show up in this list." />
+        <EmptyState icon="layer" title={t('views.threads.emptyTitle')} description={t('views.threads.emptyDescription')} />
       ) : (
         <ScrollView refreshControl={<PullRefresh onRefresh={() => threads.refetch()} />}>
           {rows.map((thread) => {
             const conversation = conversations.find((item) => item.id === thread.conversation_id)
-            const title = conversation ? conversationTitle(conversation, people, user.id) : 'Unknown conversation'
+            const title = conversation ? conversationTitle(conversation, people, user.id) : t('views.threads.unknownConversation')
             const unread = thread.state.unread_replies
-            const replies = `${thread.root.reply_count} ${thread.root.reply_count === 1 ? 'reply' : 'replies'}`
+            const replies = t('views.threads.replies', { count: thread.root.reply_count })
             return (
               <Pressable
                 key={thread.root.id}
                 accessibilityRole="link"
-                accessibilityLabel={`Thread in ${title}, ${replies}${unread > 0 ? `, ${unread} unread` : ''}`}
+                accessibilityLabel={unread > 0 ? t('views.threads.rowLabelUnread', { title, replies, count: unread }) : t('views.threads.rowLabel', { title, replies })}
                 onPress={() => router.push(`/chat/thread/${thread.root.id}`)}
                 className="gap-2 px-3 py-3 border-b border-border active:bg-muted/40"
               >

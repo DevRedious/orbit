@@ -1,4 +1,5 @@
 import { type RefObject, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, ScrollView, type TextInputInstance, type TextInputSelectionChangeEvent, View } from 'react-native'
 
 import {
@@ -20,7 +21,7 @@ import { Avatar, Icon, Spinner, StatusIcon, Text } from '../ui'
 
 /** Task hits shown for one query. */
 const TASK_LIMIT = 8
-const SECTION: Record<MentionSuggestion['kind'], string> = { user: 'People', channel: 'Channels', task: 'Tasks' }
+const SECTION = { user: 'mentionPopover.people', channel: 'mentionPopover.channels', task: 'mentionPopover.tasks' } as const satisfies Record<MentionSuggestion['kind'], string>
 
 /**
  * `@` (and `#` when `channels` is set) autocomplete for a plain `TextInput`, as the web's `useMentionAutocomplete`.
@@ -43,6 +44,7 @@ export function useMentionField({
   /** "#" also finds tasks by title or identifier (recently updated ones first), and a pick inserts the identifier (`ENG-12`). */
   tasks?: boolean
 }) {
+  const { t } = useTranslation('common')
   const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
   const [cursor, setCursor] = useState(text.length)
@@ -60,7 +62,7 @@ export function useMentionField({
     ? rankTaskSuggestions(
         taskCandidates(search.data ?? [], projects, { query: taskText.replace(/^#/, ''), excludeIds: [], limit: 100 }).map((task) => ({
           id: `task_${task.id}`,
-          label: task.title || 'Untitled',
+          label: task.title || t('untitled'),
           detail: identifier(task, projects),
           kind: 'task' as const,
           status: statuses.find((status) => status.id === task.status_id),
@@ -119,6 +121,7 @@ export function MentionSuggestions({
   /** A task search is still running: the rows (the last hits) dim under a spinner, so the list keeps its size. */
   loading?: boolean
 }) {
+  const { t } = useTranslation('shell')
   const { colors } = useTheme()
   if (suggestions.length === 0 && !loading) return null
   return (
@@ -128,7 +131,7 @@ export function MentionSuggestions({
           <View key={suggestion.id}>
             {index === 0 || SECTION[suggestions[index - 1]!.kind] !== SECTION[suggestion.kind] ? (
               <View className={`flex-row items-center gap-1.5 px-3 pb-1${index > 0 ? ' pt-1.5' : ''}`}>
-                <Text className="text-[11px] font-noto-bold tracking-wider uppercase text-muted-foreground">{SECTION[suggestion.kind]}</Text>
+                <Text className="text-[11px] font-noto-bold tracking-wider uppercase text-muted-foreground">{t(SECTION[suggestion.kind])}</Text>
                 {/* the spinner sits by the "Tasks" heading (by the first heading while no task is listed) */}
                 {loading && (suggestion.kind === 'task' || (index === 0 && !suggestions.some((item) => item.kind === 'task'))) ? (
                   // scaled to the heading's size, so the heading does not grow while it spins
@@ -189,7 +192,7 @@ export function MentionSuggestions({
         {loading && suggestions.length === 0 ? (
           <View className="flex-row items-center gap-2 px-3 py-1.5">
             <Spinner />
-            <Text className="text-[12px] text-muted-foreground">Searching tasks…</Text>
+            <Text className="text-[12px] text-muted-foreground">{t('mentionPopover.searchingTasks')}</Text>
           </View>
         ) : null}
       </ScrollView>

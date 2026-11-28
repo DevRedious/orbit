@@ -3,11 +3,12 @@
  * plain paragraphs the app can add to a page. No React.
  */
 import type { CreatePageBody, PageFavorite, PageKind } from '@orbit/api/generated/types.gen'
+import i18next from 'i18next'
 
 import { type MentionTarget, mentionInlineContent, type TaskLinking } from './mentions'
 import type { PageSummary, Teamspace } from './orbit'
 
-export const pageTitle = (page: Pick<PageSummary, 'title'>) => page.title.trim() || 'Untitled'
+export const pageTitle = (page: Pick<PageSummary, 'title'>) => page.title.trim() || i18next.t('common:untitled')
 
 /** Trashed pages whose title contains the query, ignoring case; all of them for a blank query. */
 export function filterTrash<T extends Pick<PageSummary, 'title'>>(pages: readonly T[], query: string): T[] {
@@ -35,14 +36,23 @@ export interface DocSpace {
 }
 
 const byPosition = (a: PageSummary, b: PageSummary) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-const spaceOf = (page: PageSummary) => (page.private || !page.teamspace_id ? 'private' : `teamspace:${page.teamspace_id}`)
+/** The space key of a page: `private`, or `teamspace:<id>`. */
+export const spaceOf = (page: Pick<PageSummary, 'private' | 'teamspace_id'>) => (page.private || !page.teamspace_id ? 'private' : `teamspace:${page.teamspace_id}`)
 
 /**
  * Teamspaces by position, then Private: each with its pages depth first in the server's order. The children of a page
  * in `collapsed` are left out.
  */
 export function docSpaces(pages: readonly PageSummary[], teamspaces: readonly Teamspace[], collapsed: ReadonlySet<string>): { teamspaces: DocSpace[]; private: DocSpace } {
-  const children = (parentId: string) => pages.filter((page) => page.parent_id === parentId).sort(byPosition)
+  // the children of each page, found once: a search per page would make a big tree slow (n²)
+  const byParent = new Map<string, PageSummary[]>()
+  for (const page of pages) {
+    if (page.parent_id === null) continue
+    const siblings = byParent.get(page.parent_id)
+    if (siblings) siblings.push(page)
+    else byParent.set(page.parent_id, [page])
+  }
+  const children = (parentId: string) => [...(byParent.get(parentId) ?? [])].sort(byPosition)
   const rowsOf = (roots: PageSummary[], depth: number): TreeRow[] =>
     roots.flatMap((page) => {
       const below = children(page.id)
@@ -51,7 +61,7 @@ export function docSpaces(pages: readonly PageSummary[], teamspaces: readonly Te
   const space = (key: string, name: string): DocSpace => ({ key, name, rows: rowsOf(pages.filter((page) => page.parent_id === null && spaceOf(page) === key).sort(byPosition), 0) })
   return {
     teamspaces: [...teamspaces].sort((a, b) => a.position - b.position).map((teamspace) => space(`teamspace:${teamspace.id}`, teamspace.name)),
-    private: space('private', 'Private'),
+    private: space('private', i18next.t('docs:space.private')),
   }
 }
 
@@ -88,8 +98,8 @@ export async function subPagesOf(pages: readonly PageSummary[], pageId: string, 
 
 /** "Private", the teamspace's name, or "Teamspace" while the list is unknown. */
 export function spaceLabel(space: string, teamspaces: readonly Pick<Teamspace, 'id' | 'name'>[] | undefined): string {
-  if (space === 'private') return 'Private'
-  return teamspaces?.find((teamspace) => `teamspace:${teamspace.id}` === space)?.name ?? 'Teamspace'
+  if (space === 'private') return i18next.t('docs:space.private')
+  return teamspaces?.find((teamspace) => `teamspace:${teamspace.id}` === space)?.name ?? i18next.t('docs:space.teamspace')
 }
 
 /** Where "Move to" sends a page: the end of a space's root pages, or the last sub-page (or row) of a page or database. */
@@ -115,15 +125,15 @@ export function moveRequest(pages: readonly PageSummary[], movingId: string, des
 
 /** The search result's hint, as the web palette: "Row · Research" for a database row, else "Page · General". */
 export function searchHint(result: { database_title: string | null; private: boolean; teamspace_id: string | null }, teamspaces: readonly Pick<Teamspace, 'id' | 'name'>[] | undefined): string {
-  if (result.database_title !== null) return `Row · ${result.database_title || 'Untitled'}`
-  return `Page · ${spaceLabel(result.private || !result.teamspace_id ? 'private' : `teamspace:${result.teamspace_id}`, teamspaces)}`
+  if (result.database_title !== null) return i18next.t('docs:mobile.search.rowHint', { database: result.database_title || i18next.t('common:untitled') })
+  return i18next.t('docs:mobile.search.pageHint', { space: spaceLabel(result.private || !result.teamspace_id ? 'private' : `teamspace:${result.teamspace_id}`, teamspaces) })
 }
 
 /** The web's "Move to trash" confirmation; `below` is the number of sub-pages that go with the page. */
 export function trashPrompt(page: Pick<PageSummary, 'title'>, below: number): { title: string; description: string } {
   return {
-    title: `Move “${pageTitle(page)}” to the trash?`,
-    description: below > 0 ? `Its ${below} sub-page${below === 1 ? '' : 's'} move with it. You can restore them from Trash.` : 'You can restore it from Trash.',
+    title: i18next.t('docs:trashConfirm.title', { title: pageTitle(page) }),
+    description: below > 0 ? i18next.t('docs:trashConfirm.withChildren', { count: below }) : i18next.t('docs:trashConfirm.description'),
   }
 }
 

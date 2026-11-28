@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { fonts, useTheme } from '../../theme'
 
@@ -7,9 +8,11 @@ const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1)
 /** The browser's date field: the system picker has no web version (the web preview of the app). */
 export function DayPicker({ value, onPick }: { value: Date; onPick: (day: Date) => void; onCancel: () => void }) {
   const { colors, scheme } = useTheme()
+  const { t } = useTranslation('tasks')
   return createElement('input', {
     type: 'date',
-    'aria-label': 'Due date',
+    'aria-label': t('detail.dueDate'),
+
     defaultValue: isoDay(value),
     onChange: (event: { target: { value: string } }) => {
       const [year, month, day] = event.target.value.split('-').map(Number)

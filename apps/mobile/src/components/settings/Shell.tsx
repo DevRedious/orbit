@@ -1,12 +1,15 @@
 import { type Href, usePathname } from 'expo-router'
 import type { Permission } from '@orbit/api/generated/types.gen'
+import type { resources } from '@orbit/i18n/resources'
 import { type ReactNode, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Platform, Pressable, ScrollView, Switch, View } from 'react-native'
 
+import i18next from 'i18next'
 import { useOrbit } from '../../orbit-context'
 import { guestMayOpen } from '../../data/guest'
 import { alpha, cssColors, useButtonStyle, useTheme } from '../../theme'
-import { Icon, type IconName, KeyboardSpace, LabelTip, PaneHeader, PickerSheet, type Presence, PullRefresh, SafeAreaView, Spinner, StatusMark, Text } from '../../ui'
+import { Icon, type IconName, HelpTip, KeyboardSpace, LabelTip, PaneHeader, PickerSheet, type Presence, PullRefresh, SafeAreaView, Spinner, StatusMark, Text } from '../../ui'
 
 export interface SettingsNavItem {
   href: Href & string
@@ -16,60 +19,88 @@ export interface SettingsNavItem {
   permission?: Permission
   /** Shown only in Orbit Cloud (billing on), and never on iOS: App Store guideline 3.1.1 refuses links to purchases outside the app. */
   cloud?: boolean
+  /** Shown only while Mail is on for the server (Admin → Mail). */
+  mail?: boolean
 }
 
 /**
  * The web's workspace settings in its order; `drawerAreas.ts` groups them under the web's section labels. Agentic
  * lives at `/settings/workspace-agentic` because `/settings/agentic` is the account's.
  */
+type NavItemKey = keyof (typeof resources)['en']['settings']['nav']['items']
+
+/** A link whose label follows the UI language: `label` reads `settings:nav.items.<key>` each time it is shown. */
+function navItem(href: SettingsNavItem['href'], key: NavItemKey, icon: IconName, extra?: Pick<SettingsNavItem, 'permission' | 'cloud' | 'mail'>): SettingsNavItem {
+  return {
+    href,
+    icon,
+    ...extra,
+    get label() {
+      return i18next.t(`settings:nav.items.${key}`)
+    },
+  }
+}
+
 export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
-  { href: '/settings', label: 'General', icon: 'settings' },
-  { href: '/settings/members', label: 'Members', icon: 'people' },
-  { href: '/settings/roles', label: 'Roles', icon: 'shieldUser', permission: 'roles.manage' },
-  { href: '/settings/billing', label: 'Billing', icon: 'card', cloud: true },
-  { href: '/settings/emoji', label: 'Emoji', icon: 'smile', permission: 'chat.manage' },
-  { href: '/settings/stickers', label: 'Stickers', icon: 'sticker', permission: 'chat.manage' },
-  { href: '/settings/reports', label: 'Reports', icon: 'flag', permission: 'chat.manage' },
-  { href: '/settings/file-storage', label: 'File storage', icon: 'cloudConnection' },
-  { href: '/settings/github', label: 'GitHub', icon: 'link2' },
-  { href: '/settings/workspace-agentic', label: 'Agentic', icon: 'robot' },
+  navItem('/settings', 'general', 'settings'),
+  navItem('/settings/members', 'members', 'people'),
+  navItem('/settings/roles', 'roles', 'shieldUser', { permission: 'roles.manage' }),
+  navItem('/settings/billing', 'billing', 'card', { cloud: true }),
+  navItem('/settings/task-fields', 'taskFields', 'tasks'),
+  navItem('/settings/emoji', 'emoji', 'smile', { permission: 'chat.manage' }),
+  navItem('/settings/stickers', 'stickers', 'sticker', { permission: 'chat.manage' }),
+  navItem('/settings/reports', 'reports', 'flag', { permission: 'chat.manage' }),
+  navItem('/settings/mail/domains', 'mailDomains', 'global', { permission: 'mail.manage', mail: true }),
+  navItem('/settings/mail/providers', 'mailProviders', 'routing', { permission: 'mail.manage', mail: true }),
+  navItem('/settings/mail/mailboxes', 'mailboxes', 'directInbox', { permission: 'mail.manage', mail: true }),
+  navItem('/settings/mail/labels', 'mailLabels', 'tag', { permission: 'mail.manage', mail: true }),
+  navItem('/settings/mail/sending', 'mailSending', 'send', { permission: 'mail.manage', mail: true }),
+  navItem('/settings/mail/suppressions', 'mailSuppressions', 'shieldCross', { permission: 'mail.manage', mail: true }),
+  navItem('/settings/mail/failed', 'failedMail', 'smsTracking', { permission: 'mail.manage', mail: true }),
+  // every member's own: signatures, undo send, snippets, vacation reply
+  navItem('/settings/mail/me', 'mailPreferences', 'mail', { mail: true }),
+  navItem('/settings/file-storage', 'fileStorage', 'cloudConnection'),
+  navItem('/settings/github', 'github', 'link2'),
+  navItem('/settings/workspace-agentic', 'agentic', 'robot'),
   // every member but a guest may create a personal export token there
-  { href: '/settings/api-tokens', label: 'API tokens', icon: 'key', permission: 'workspace.export_personal' },
-  { href: '/settings/webhooks', label: 'Webhooks', icon: 'global', permission: 'integrations.manage' },
-  { href: '/settings/import', label: 'Import', icon: 'import' },
-  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: 'workspace.export' },
-  { href: '/settings/danger-zone', label: 'Danger zone', icon: 'danger', permission: 'workspace.delete' },
+  navItem('/settings/api-tokens', 'apiTokens', 'key', { permission: 'workspace.export_personal' }),
+  navItem('/settings/webhooks', 'webhooks', 'global', { permission: 'integrations.manage' }),
+  navItem('/settings/import', 'import', 'import'),
+  navItem('/settings/export', 'export', 'documentDownload', { permission: 'workspace.export' }),
+  navItem('/settings/danger-zone', 'dangerZone', 'danger', { permission: 'workspace.delete' }),
 ]
 
 /**
- * The links of `nav` this person may open: by permission, the cloud-only ones only in Orbit Cloud off iOS, and for a guest
- * only its own settings (`guestMayOpen`).
+ * The links of `nav` this person may open: by permission, the cloud-only ones only in Orbit Cloud off iOS, the Mail
+ * ones only while Mail is on, and for a guest only its own settings (`guestMayOpen`).
  */
-export function allowedNav<T extends SettingsNavItem>(nav: readonly T[], permissions: readonly Permission[], cloud: boolean, guest = false): T[] {
-  return nav.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!guest || guestMayOpen(item.href)))
+export function allowedNav<T extends SettingsNavItem>(nav: readonly T[], permissions: readonly Permission[], cloud: boolean, mail: boolean, guest = false): T[] {
+  return nav.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
 }
 
 export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
-  { href: '/settings/profile', label: 'Profile', icon: 'user' },
-  { href: '/settings/security', label: 'Security', icon: 'lock' },
-  { href: '/settings/sessions', label: 'Sessions', icon: 'shield' },
-  { href: '/settings/blocked-people', label: 'Blocked people', icon: 'shieldCross' },
-  { href: '/settings/appearance', label: 'Appearance', icon: 'brush' },
-  { href: '/settings/notifications', label: 'Notifications', icon: 'bell' },
-  { href: '/settings/agentic', label: 'Agentic', icon: 'robot' },
+  navItem('/settings/profile', 'profile', 'user'),
+  navItem('/settings/security', 'security', 'lock'),
+  navItem('/settings/sessions', 'sessions', 'shield'),
+  navItem('/settings/github-account', 'github', 'link2'),
+  navItem('/settings/blocked-people', 'blocked', 'shieldCross'),
+  navItem('/settings/appearance', 'appearance', 'brush'),
+  navItem('/settings/notifications', 'notifications', 'bell'),
+  navItem('/settings/agentic', 'agentic', 'robot'),
 ]
 
 /** The web's Admin pages in its order; General is the area's first page, as `/admin` is on the web. */
 export const ADMIN_NAV: readonly SettingsNavItem[] = [
-  { href: '/settings/admin', label: 'General', icon: 'settings' },
-  { href: '/settings/admin/users', label: 'Users', icon: 'people' },
-  { href: '/settings/admin/email', label: 'Email', icon: 'mail' },
-  { href: '/settings/admin/sign-in-providers', label: 'Sign-in providers', icon: 'login' },
-  { href: '/settings/admin/limits', label: 'Limits', icon: 'chart' },
-  { href: '/settings/admin/storage', label: 'Storage', icon: 'cloudConnection' },
-  { href: '/settings/admin/backups', label: 'Backups', icon: 'archiveBox' },
-  { href: '/settings/admin/audit', label: 'Audit log', icon: 'clipboardText' },
-  { href: '/settings/admin/jobs', label: 'Background jobs', icon: 'cpu' },
+  navItem('/settings/admin', 'general', 'settings'),
+  navItem('/settings/admin/users', 'users', 'people'),
+  navItem('/settings/admin/email', 'email', 'mail'),
+  navItem('/settings/admin/sign-in-providers', 'signInProviders', 'login'),
+  navItem('/settings/admin/limits', 'limits', 'chart'),
+  navItem('/settings/admin/mail', 'mail', 'directInbox'),
+  navItem('/settings/admin/storage', 'storage', 'cloudConnection'),
+  navItem('/settings/admin/backups', 'backups', 'archiveBox'),
+  navItem('/settings/admin/audit', 'auditLog', 'clipboardText'),
+  navItem('/settings/admin/jobs', 'jobs', 'cpu'),
 ]
 
 /**
@@ -78,7 +109,9 @@ export const ADMIN_NAV: readonly SettingsNavItem[] = [
  */
 export function SettingsShell({ title, nav, children, onRefresh }: { title: string; nav: readonly SettingsNavItem[]; children: ReactNode; onRefresh?: () => Promise<unknown> }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('settings')
   const pathname = usePathname()
+  const area = AREAS[title]
   // the longest matching link names the page, so `/settings/admin/users` beats `/settings/admin`
   const page = nav
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
@@ -87,9 +120,9 @@ export function SettingsShell({ title, nav, children, onRefresh }: { title: stri
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       {/* the web's breadcrumb header: the area (muted, with its icon) / the page; same left inset as the cards */}
       <PaneHeader className="min-h-12 gap-[7px] pl-5">
-        <Icon name={AREA_ICON[title] ?? 'settings'} size={15} color={colors.mutedForeground} />
+        <Icon name={area?.icon ?? 'settings'} size={15} color={colors.mutedForeground} />
         <Text numberOfLines={1} className="shrink font-noto-semibold text-[13px] text-muted-foreground">
-          {title}
+          {area ? t(`nav.areas.${area.key}`) : title}
         </Text>
         {page ? (
           <>
@@ -113,43 +146,46 @@ export function SettingsShell({ title, nav, children, onRefresh }: { title: stri
   )
 }
 
-/** The web areas' header icons (`settingsNav.ts`). */
-const AREA_ICON: Record<string, IconName> = { Settings: 'settings', 'Account settings': 'user', Admin: 'admin' }
+/** The web areas' header icons (`settingsNav.ts`) and names (`settings:nav.areas`), by the English `title` the pages pass. */
+const AREAS: Record<string, { icon: IconName; key: 'settings' | 'profile' | 'admin' }> = {
+  Settings: { icon: 'settings', key: 'settings' },
+  'Account settings': { icon: 'user', key: 'profile' },
+  Admin: { icon: 'admin', key: 'admin' },
+}
 
 /** The Admin area: only instance admins see it (the server refuses the others anyway). */
 export function AdminShell({ children, onRefresh }: { children: ReactNode; onRefresh?: () => Promise<unknown> }) {
   const { user } = useOrbit()
+  const { t } = useTranslation('settings')
   return (
     <SettingsShell title="Admin" nav={ADMIN_NAV} onRefresh={onRefresh}>
-      {user.installation_admin ? children : <Note>Only the instance admins of this Orbit server see the Admin area.</Note>}
+      {user.installation_admin ? children : <Note>{t('nav.adminOnly')}</Note>}
     </SettingsShell>
   )
 }
 
 /**
  * The web `SettingsCard`: a title strip (with its actions on the right) on the card surface, the body on a panel below
- * a hairline. A description hides behind the underlined title (the web's tooltip); tapping the title shows it.
+ * a hairline. A description hides behind the underlined title: a tap on the title shows it in a tooltip.
  */
 export function SettingsCard({ title, description, actions, flush = false, danger = false, children }: { title: string; description?: string; actions?: ReactNode; flush?: boolean; /** Delete account: a destructive ring and title, and a body without its own fill. */ danger?: boolean; children?: ReactNode }) {
-  const [open, setOpen] = useState(false)
   return (
     <View className={`rounded-lg bg-card ${danger ? 'shadow-[0_0_0_1px_var(--color-destructive)]' : 'shadow-[0_0_0_1px_var(--color-border)]'}`}>
       <View className="min-h-12 justify-center py-2 pr-2 pl-4">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
           <View className="min-w-0 shrink py-0.5">
-            <Text
-              accessibilityRole={description ? 'button' : 'header'}
-              accessibilityHint={description}
-              onPress={description ? () => setOpen((value) => !value) : undefined}
-              className={`font-noto-medium text-[14px] leading-[20px] ${danger ? 'text-destructive' : 'text-foreground'} ${description ? 'underline' : ''}`}
-            >
-              {title}
-            </Text>
+            {description ? (
+              <HelpTip text={description} label={title}>
+                <Text className={`font-noto-medium text-[14px] leading-[20px] underline ${danger ? 'text-destructive' : 'text-foreground'}`}>{title}</Text>
+              </HelpTip>
+            ) : (
+              <Text accessibilityRole="header" className={`font-noto-medium text-[14px] leading-[20px] ${danger ? 'text-destructive' : 'text-foreground'}`}>
+                {title}
+              </Text>
+            )}
           </View>
           {actions ? <View className="min-w-0 max-w-full flex-row flex-wrap items-center gap-2">{actions}</View> : null}
         </View>
-        {/* the web shows it in a tooltip; a tap on the title shows it here, under the whole row */}
-        {description && open ? <Text className="pr-2 pb-0.5 text-[12px] leading-[16px] text-muted-foreground">{description}</Text> : null}
       </View>
       {children !== undefined ? (
         <View className={`rounded-b-lg overflow-hidden border-t border-border ${danger ? '' : 'bg-background'} ${flush ? 'p-0' : 'p-4'}`}>{children}</View>
@@ -159,9 +195,10 @@ export function SettingsCard({ title, description, actions, flush = false, dange
 }
 
 /** The web `Select` (its 32px trigger, or the 28px `sm` one): the current choice and a chevron; the choices open in a `PickerSheet`. */
-export function Select<T extends string>({ value, options, onChange, label, size = 'default', disabled = false }: { value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; label: string; size?: 'default' | 'sm'; disabled?: boolean }) {
+export function Select<T extends string>({ value, options, onChange, label, placeholder, size = 'default', disabled = false }: { value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; label: string; placeholder?: string; size?: 'default' | 'sm'; disabled?: boolean }) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
+  const selected = options.find((option) => option.value === value)
   return (
     <>
       <Pressable
@@ -172,8 +209,8 @@ export function Select<T extends string>({ value, options, onChange, label, size
         onPress={() => setOpen(true)}
         className={`flex-row items-center justify-between gap-1.5 border border-input pr-2 pl-2.5 dark:bg-input/30 active:bg-input/50 ${size === 'sm' ? 'h-7 rounded-md' : 'h-8 rounded-lg'} ${disabled ? 'opacity-50' : ''}`}
       >
-        <Text numberOfLines={1} className={`shrink text-foreground ${size === 'sm' ? 'text-[13px]' : 'text-[14px]'}`}>
-          {options.find((option) => option.value === value)?.label}
+        <Text numberOfLines={1} className={`shrink ${selected ? 'text-foreground' : 'text-muted-foreground'} ${size === 'sm' ? 'text-[13px]' : 'text-[14px]'}`}>
+          {selected?.label ?? placeholder}
         </Text>
         <Icon name="chevronDown" size={16} color={colors.mutedForeground} />
       </Pressable>
@@ -256,8 +293,8 @@ export type BadgeTone = 'primary' | 'secondary' | 'outline' | 'destructive'
 /** The web `Badge`: a 20px pill. */
 export function Badge({ label, tone = 'primary' }: { label: string; tone?: BadgeTone }) {
   return (
-    <View className={`h-5 justify-center rounded-full border px-2 ${BADGE[tone].box}`}>
-      <Text className={`font-noto-medium text-[12px] leading-[16px] ${BADGE[tone].text}`}>{label}</Text>
+    <View className={`h-5 max-w-full shrink justify-center rounded-full border px-2 ${BADGE[tone].box}`}>
+      <Text numberOfLines={1} className={`font-noto-medium text-[12px] leading-[16px] ${BADGE[tone].text}`}>{label}</Text>
     </View>
   )
 }
@@ -281,6 +318,8 @@ export function Toggle({ value, label, onChange, disabled }: { value: boolean; l
       trackColor={{ false: colors.input, true: colors.primary }}
       thumbColor={cssColors.white}
       ios_backgroundColor={colors.input}
+      // React Native's iOS Switch sets alignSelf: 'flex-start', which puts it at the top of a centered row
+      style={{ alignSelf: 'center' }}
       // react-native-web paints the on thumb teal unless told otherwise
       {...({ activeThumbColor: cssColors.white } as object)}
     />
@@ -314,9 +353,10 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
 
 /** The web's `SetByEnvironment`: the note on a setting that an `ORBIT_*` environment variable sets. */
 export function SetByEnvironment({ variable }: { variable: string }) {
+  const { t } = useTranslation('admin')
   return (
     <OptionHint>
-      Set by <Text className="font-mono text-[12px] leading-[17px] text-muted-foreground">{variable}</Text> on the server. Change the environment variable and restart Orbit.
+      <Trans t={t} i18nKey="setByEnvironment" values={{ variable }} components={{ code: <Text className="font-mono text-[12px] leading-[17px] text-muted-foreground" /> }} />
     </OptionHint>
   )
 }

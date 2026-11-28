@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { canSaveCustomStatus, type ClearAfter, clearAfterOptions, customStatusBody, hasCustomStatus, withoutCustomStatus, type UserStatus } from '../data/status'
@@ -7,15 +8,17 @@ import { errorMessage } from '../session-context'
 import { alpha, useTheme } from '../theme'
 import { Button, Icon, Input, PickerSheet, Text } from '../ui'
 import { Emoji, EmojiPicker } from './chat/EmojiPicker'
+import { i18n } from '../i18n'
 import { Dialog } from './settings/Dialog'
 
-const formatEnd = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const formatEnd = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
 
 /**
  * The web's `CustomStatusDialog`: sets or clears the signed-in user's custom status (emoji, text and when it ends). The
  * presence stays as it is. Callers mount it while it is open; a failure keeps it open with what was typed.
  */
 export function CustomStatusSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation(['shell', 'common'])
   const { colors } = useTheme()
   const status = useOwnStatus()
   const setStatus = useSetStatus({ alertOnError: false })
@@ -39,21 +42,21 @@ export function CustomStatusSheet({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       visible
-      title="Custom status"
+      title={t('status.dialog.title')}
       onClose={close}
       footer={
         <>
-          <Button label="Clear status" variant="outline" disabled={!hadCustom || busy} onPress={() => save(withoutCustomStatus(status))} />
-          <Button label="Save" loading={busy} disabled={busy || !canSaveCustomStatus(status, emoji, text)} onPress={() => save(customStatusBody(status, emoji, text, clearAfter))} />
+          <Button label={t('status.dialog.clear')} variant="outline" disabled={!hadCustom || busy} onPress={() => save(withoutCustomStatus(status))} />
+          <Button label={t('common:save')} loading={busy} disabled={busy || !canSaveCustomStatus(status, emoji, text)} onPress={() => save(customStatusBody(status, emoji, text, clearAfter))} />
         </>
       }
     >
       <View className="gap-2">
-        <Text className="font-noto-medium text-[14px] leading-[19.25px]">Status</Text>
+        <Text className="font-noto-medium text-[14px] leading-[19.25px]">{t('status.dialog.status')}</Text>
         <View className="flex-row items-center gap-2">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={emoji ? 'Change emoji' : 'Add emoji'}
+            accessibilityLabel={emoji ? t('status.dialog.changeEmoji') : t('status.dialog.addEmoji')}
             onPress={() => setPicking('emoji')}
             className="size-8 items-center justify-center rounded-lg border border-input active:bg-muted dark:bg-input/30"
           >
@@ -61,10 +64,10 @@ export function CustomStatusSheet({ onClose }: { onClose: () => void }) {
           </Pressable>
           <View className="min-w-0 flex-1">
             <Input
-              accessibilityLabel="Status"
+              accessibilityLabel={t('status.dialog.status')}
               autoFocus
               maxLength={100}
-              placeholder="What's your status?"
+              placeholder={t('status.dialog.placeholder')}
               value={text}
               onChangeText={setText}
               returnKeyType="done"
@@ -73,16 +76,16 @@ export function CustomStatusSheet({ onClose }: { onClose: () => void }) {
         </View>
         {emoji ? (
           <View className="items-start">
-            <Button label="Remove emoji" variant="ghost" size="xs" muted onPress={() => setEmoji(null)} />
+            <Button label={t('mobile.customStatus.removeEmoji')} variant="ghost" size="xs" muted onPress={() => setEmoji(null)} />
           </View>
         ) : null}
       </View>
 
       <View className="gap-2">
-        <Text className="font-noto-medium text-[14px] leading-[19.25px]">Clear after</Text>
+        <Text className="font-noto-medium text-[14px] leading-[19.25px]">{t('status.dialog.clearAfter')}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Clear after: ${options.find((option) => option.value === clearAfter)?.label ?? ''}`}
+          accessibilityLabel={t('mobile.customStatus.clearAfterValue', { value: options.find((option) => option.value === clearAfter)?.label ?? '' })}
           onPress={() => setPicking('clear-after')}
           className="min-h-8 flex-row items-center gap-2 rounded-lg border border-input px-2.5 active:bg-muted dark:bg-input/30"
         >
@@ -95,7 +98,7 @@ export function CustomStatusSheet({ onClose }: { onClose: () => void }) {
 
       {setStatus.isError ? (
         <Text accessibilityRole="alert" className="text-[13px] leading-[19px] text-destructive">
-          {`Could not update your status. ${errorMessage(setStatus.error)}`}
+          {t('mobile.customStatus.updateFailed', { error: errorMessage(setStatus.error) })}
         </Text>
       ) : null}
 
@@ -109,7 +112,7 @@ export function CustomStatusSheet({ onClose }: { onClose: () => void }) {
       />
       <PickerSheet
         visible={picking === 'clear-after'}
-        title="Clear after"
+        title={t('status.dialog.clearAfter')}
         options={options.map((option) => ({ key: option.value, label: option.label, selected: option.value === clearAfter }))}
         onSelect={(key) => {
           setClearAfter(key as ClearAfter)

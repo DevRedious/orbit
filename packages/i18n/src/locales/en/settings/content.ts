@@ -1,5 +1,12 @@
 /** Files and chat assets: the workspace bucket and storage use, the S3 form, custom emoji and stickers. */
 export default {
+  imageOpenFailed: 'The image could not be opened.',
+  photoLibrary: 'Photo library',
+  chooseFileButton: 'Choose File',
+  noFileChosen: 'No file chosen',
+  chooseImage: 'Choose an image',
+  imageChosen: 'Image: {{name}}. Choose another',
+  countOf: '{{used}} of {{limit}} in this workspace.',
   delete: 'Delete',
   addedBy: 'Added by {{name}} · {{date}}',
   formerMember: 'a former member',
@@ -10,6 +17,11 @@ export default {
   image: 'Image',
   name: 'Name',
   fileStorage: {
+    bucketLoadFailed: 'File storage could not be loaded.',
+    bucketLoading: 'Loading file storage…',
+    removingShort: "Removing: files move back to Orbit's storage.",
+    savedNote: 'Bucket saved.',
+    fillRequired: 'Fill in the required fields.',
     title: 'Own bucket',
     loading: 'Loading settings…',
     loadFailed: 'Settings could not be loaded.',
@@ -57,6 +69,7 @@ export default {
     untitled: 'Untitled',
   },
   s3: {
+    pathStyleShort: 'Path-style URLs',
     pathStyleHint: 'For MinIO and some other S3-compatible services.',
     endpoint: 'Endpoint',
     region: 'Region',
@@ -71,10 +84,16 @@ export default {
     save: 'Save bucket',
   },
   reports: {
+    mobileDescription: 'Chat messages that members reported. Read each report, then delete the message if it breaks your rules.',
+    chatManagersOnly: 'Only members who manage chat can see reports.',
+    emptyShort: 'No reports.',
+    reportedFrom: '<name>{{reporter}}</name> reported a message from <name>{{author}}</name>',
+    deleteFailedShort: 'Could not delete the message',
     title: 'Reports',
     managersOnly: 'Only workspace owners and admins can see the reports.',
     description: 'Chat messages that members reported. Deleting a message removes it for everyone, also in direct messages.',
     deleteConfirm: {
+      mobileDescription: 'This deletes the message from {{name}} for everyone. This cannot be undone.',
       title: 'Delete message?',
       description: 'This deletes the message of {{name}} for everyone. You cannot undo this.',
     },

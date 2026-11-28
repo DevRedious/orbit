@@ -36,3 +36,20 @@ test('reads the url from the iOS remote payload, then from data', () => {
   expect(pushUrl({ content: { data: { url: '/chat/c1?thread=m9' } }, trigger: { type: 'push', remoteMessage: { data: { url: '/chat/c1?thread=m9' } } } })).toBe('/chat/c1?thread=m9')
   expect(pushUrl({ content: { data: {} }, trigger: { type: 'push', payload: { aps: {} } } })).toBeNull()
 })
+
+test('pull request paths open the pull request screens', () => {
+  expect(pushRoute('https://orbit.test/tasks/pulls/acme/repo/12')).toBe('/pulls/acme/repo/12')
+  expect(pushRoute('/tasks/pulls/acme/repo/12?comment=5')).toBe('/pulls/acme/repo/12?comment=5')
+  expect(pushRoute('/tasks/pulls/my%20org/repo/12')).toBe('/pulls/my%20org/repo/12')
+  expect(pushRoute('/tasks/projects/p1/pulls')).toBe('/tasks/project/p1/pulls')
+  expect(pushRoute('/tasks/projects/p1/settings')).toBe('/tasks')
+  expect(pushRoute('/tasks/pulls/acme')).toBe('/tasks')
+})
+
+test('maps mail threads and folders', () => {
+  expect(pushRoute('/mail')).toBe('/mail')
+  expect(pushRoute('https://orbit.test/mail/t/th1')).toBe('/mail/th1')
+  expect(pushRoute('/mail/m1/inbox/t/th2')).toBe('/mail/th2')
+  expect(pushRoute('/mail/search/t/th3?q=from%3Aana')).toBe('/mail/th3')
+  expect(pushRoute('/mail/archive')).toBe('/mail?tab=archive')
+})

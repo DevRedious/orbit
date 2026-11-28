@@ -1,26 +1,21 @@
 import * as Clipboard from 'expo-clipboard'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest } from '../../../../components/settings/Dialog'
-import { AdminShell, Note, SetByEnvironment, SettingsCard } from '../../../../components/settings/Shell'
-import type { InstanceSettingsView, SignInProviderView } from '../../../../data/admin-api'
+import { AdminShell, Note, OptionHint, OptionText, SetByEnvironment, SettingsCard, Toggle } from '../../../../components/settings/Shell'
+import { adminProblem, type InstanceSettingsView, type SignInProviderView } from '../../../../data/admin-api'
 import { PROVIDER_LABEL, type Provider } from '../../../../data/sign-in-provider'
-import { useAuthOptions } from '../../../../hooks/account'
-import { useInstanceSettings, useRemoveSignInProvider, useSaveSignInProvider } from '../../../../hooks/admin'
+import { useInstanceSettings, useRemoveSignInProvider, useSaveSignInProvider, useSetOidcProvision } from '../../../../hooks/admin'
 import { useOrbit } from '../../../../orbit-context'
-import { errorMessage } from '../../../../session-context'
 import { Button, Input, Text } from '../../../../ui'
 
-/** The providers an admin can save here; OpenID Connect is set by environment variables only. */
-type SavableProvider = Exclude<Provider, 'oidc'>
-
-const PROVIDERS: { provider: SavableProvider; variable: string; description: string }[] = [
-  { provider: 'google', variable: 'ORBIT_GOOGLE_*', description: 'Create a client of type "Web application" in Google Cloud Console (APIs & Services → Credentials) and add the callback URL as an authorized redirect URI.' },
-  { provider: 'github', variable: 'ORBIT_GITHUB_*', description: 'Register an app in GitHub (Settings → Developer settings → OAuth Apps) with the callback URL as its authorization callback URL.' },
+const PROVIDERS: { provider: Provider; variable: string }[] = [
+  { provider: 'google', variable: 'ORBIT_GOOGLE_*' },
+  { provider: 'github', variable: 'ORBIT_GITHUB_*' },
+  { provider: 'oidc', variable: 'ORBIT_OIDC_*' },
 ]
-
-const OIDC_VARIABLES = ['ORBIT_OIDC_ISSUER', 'ORBIT_OIDC_CLIENT_ID', 'ORBIT_OIDC_CLIENT_SECRET', 'ORBIT_OIDC_DISPLAY_NAME']
 
 /** The server reports the callback URL of saved providers only; before that it is the server's own. */
 function useCallbackUrl(provider: Provider, saved: SignInProviderView | null) {
@@ -30,82 +25,112 @@ function useCallbackUrl(provider: Provider, saved: SignInProviderView | null) {
 
 /** The web's Admin → Sign-in providers: the client that Google and GitHub issued to this Orbit, and the OpenID Connect values. */
 export default function AdminSignInProvidersScreen() {
+  const { t } = useTranslation('admin')
   const settings = useInstanceSettings()
   return (
     <AdminShell onRefresh={() => settings.refetch()}>
-      {settings.isPending ? <SettingsCard title="Sign-in providers"><Note loading>Loading settings…</Note></SettingsCard> : null}
+      {settings.isPending ? <SettingsCard title={t('signInProviders.title')}><Note loading>{t('loadingSettings')}</Note></SettingsCard> : null}
       {settings.isError ? (
-        <SettingsCard title="Sign-in providers">
+        <SettingsCard title={t('signInProviders.title')}>
           <View className="flex-row items-center gap-2">
-            <Note error>Settings could not be loaded.</Note>
-            <Button label="Retry" variant="ghost" onPress={() => void settings.refetch()} />
+            <Note error>{t('settingsFailed')}</Note>
+            <Button label={t('retry')} variant="ghost" onPress={() => void settings.refetch()} />
           </View>
         </SettingsCard>
       ) : null}
       {settings.data ? (
         <>
-          {PROVIDERS.map(({ provider, variable, description }) => {
+          {PROVIDERS.map(({ provider, variable }) => {
+            const title = provider === 'oidc' ? t('signInProviders.oidc.title') : provider === 'google' ? 'Google' : 'GitHub'
+            const description = provider === 'oidc' ? t('signInProviders.oidc.description') : t(`signInProviders.${provider}`)
             const saved = settings.data.sign_in_providers.find((item) => item.provider === provider) ?? null
             const lockedBy = settings.data.environment.sign_in_providers.includes(provider) ? variable : null
-            return <ProviderCard key={provider} provider={provider} description={description} saved={saved} lockedBy={lockedBy} />
+            return (
+              <ProviderCard key={provider} provider={provider} title={title} description={description} saved={saved} lockedBy={lockedBy}>
+                {provider === 'oidc' && saved ? <ProvisionSwitch on={settings.data.oidc_provision} locked={settings.data.environment.oidc_provision} /> : null}
+              </ProviderCard>
+            )
           })}
-          <OidcCard configured={settings.data.environment.sign_in_providers.includes('oidc')} saved={settings.data.sign_in_providers.find((item) => item.provider === 'oidc') ?? null} />
         </>
       ) : null}
     </AdminShell>
   )
 }
 
-/** `lockedBy`: the environment variables that set this provider. */
-function ProviderCard({ provider, description, saved, lockedBy }: { provider: SavableProvider; description: string; saved: SignInProviderView | null; lockedBy: string | null }) {
+/** `lockedBy`: the environment variables that set this provider. OpenID Connect also has an issuer and a button name. */
+function ProviderCard({ provider, title, description, saved, lockedBy, children }: { provider: Provider; title: string; description: string; saved: SignInProviderView | null; lockedBy: string | null; children?: ReactNode }) {
+  const { t } = useTranslation('admin')
   const locked = lockedBy != null
   const save = useSaveSignInProvider()
   const remove = useRemoveSignInProvider()
   const [clientId, setClientId] = useState(saved?.client_id ?? '')
   const [secret, setSecret] = useState('')
+  const [issuer, setIssuer] = useState(saved?.issuer ?? '')
+  const [displayName, setDisplayName] = useState(saved?.display_name ?? '')
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
-  const name = PROVIDER_LABEL[provider]
-  const ready = clientId.trim() !== '' && (saved?.secret_set || secret !== '')
+  const oidc = provider === 'oidc'
+  const name = oidc ? title : PROVIDER_LABEL[provider]
+  const ready = clientId.trim() !== '' && (saved?.secret_set || secret !== '') && (!oidc || issuer.trim() !== '')
   // after a save or a removal the form shows what the server stored
   const stored = {
     onSuccess: (settings: InstanceSettingsView) => {
-      setClientId(settings.sign_in_providers.find((item) => item.provider === provider)?.client_id ?? '')
+      const stored = settings.sign_in_providers.find((item) => item.provider === provider)
+      setClientId(stored?.client_id ?? '')
+      setIssuer(stored?.issuer ?? '')
+      setDisplayName(stored?.display_name ?? '')
       setSecret('')
     },
   }
 
   return (
-    <SettingsCard title={name} description={description}>
+    <SettingsCard title={title} description={description}>
       <View className="gap-4">
         <CallbackUrlField url={useCallbackUrl(provider, saved)} />
-        <Input label="Client ID" required editable={!locked} value={clientId} onChangeText={setClientId} autoCapitalize="none" autoCorrect={false} autoComplete="off" spellCheck={false} />
+        {oidc ? (
+          <Input
+            label={t('signInProviders.oidc.issuer')}
+            required
+            help={t('signInProviders.oidc.issuerHint')}
+            keyboardType="url"
+            editable={!locked}
+            value={issuer}
+            onChangeText={setIssuer}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        ) : null}
+        <Input label={t('signInProviders.clientId')} required editable={!locked} value={clientId} onChangeText={setClientId} autoCapitalize="none" autoCorrect={false} autoComplete="off" spellCheck={false} />
         <Input
-          label="Client secret"
+          label={t('signInProviders.clientSecret')}
           required={!saved?.secret_set}
-          help="Stored encrypted."
+          help={t('signInProviders.storedEncrypted')}
           secureTextEntry
           autoComplete="new-password"
-          placeholder={saved?.secret_set ? 'Saved. Leave empty to keep it.' : undefined}
+          placeholder={saved?.secret_set ? t('savedSecret') : undefined}
           editable={!locked}
           value={secret}
           onChangeText={setSecret}
         />
+        {oidc ? <Input label={t('signInProviders.oidc.displayName')} help={t('signInProviders.oidc.displayNameHint')} placeholder="SSO" maxLength={50} editable={!locked} value={displayName} onChangeText={setDisplayName} /> : null}
+        {children}
         {lockedBy ? <SetByEnvironment variable={lockedBy} /> : null}
-        {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
-        {remove.isError ? <Note error>{errorMessage(remove.error)}</Note> : null}
-        {save.isSuccess ? <Note>{name} saved.</Note> : null}
-        {remove.isSuccess ? <Note>{name} removed.</Note> : null}
+        {save.isError ? <Note error>{adminProblem(save.error)}</Note> : null}
+        {remove.isError ? <Note error>{adminProblem(remove.error)}</Note> : null}
+        {save.isSuccess ? <Note>{t('signInProviders.mobile.saved', { name })}</Note> : null}
+        {remove.isSuccess ? <Note>{t('signInProviders.mobile.removed', { name })}</Note> : null}
         <View className="flex-row items-center justify-end gap-2">
           {saved ? (
             <Button
-              label="Remove"
+              label={t('remove')}
               variant="destructive"
               disabled={locked || remove.isPending}
               onPress={() =>
                 setConfirm({
-                  title: `Remove ${name}?`,
-                  description: `"Continue with ${name}" disappears from the sign-in page. Accounts that only sign in with ${name} need a password reset to get back in.`,
-                  confirmLabel: 'Remove',
+                  title: t('signInProviders.removeTitle', { name }),
+                  description: t('signInProviders.removeDescription', { name }),
+                  confirmLabel: t('remove'),
                   danger: true,
                   onConfirm: () => {
                     save.reset()
@@ -115,9 +140,10 @@ function ProviderCard({ provider, description, saved, lockedBy }: { provider: Sa
               }
             />
           ) : null}
-          <Button label={save.isPending ? 'Saving…' : `Save ${name}`} disabled={locked || save.isPending || !ready} onPress={() => {
+          <Button label={save.isPending ? t('saving') : t('signInProviders.save', { name })} disabled={locked || save.isPending || !ready} onPress={() => {
               remove.reset()
-              save.mutate({ provider, body: { client_id: clientId.trim(), client_secret: secret || null } }, stored)
+              const body = { client_id: clientId.trim(), client_secret: secret || null }
+              save.mutate({ provider, body: oidc ? { ...body, issuer: issuer.trim(), display_name: displayName.trim() || null } : body }, stored)
             }}
           />
         </View>
@@ -127,53 +153,34 @@ function ProviderCard({ provider, description, saved, lockedBy }: { provider: Sa
   )
 }
 
-/** A generic OpenID Connect provider (Authentik, Keycloak, …). Only `ORBIT_OIDC_*` sets it, so the card shows the values without letting Admin change them. */
-function OidcCard({ configured, saved }: { configured: boolean; saved: SignInProviderView | null }) {
-  const displayName = useAuthOptions().data?.oidc_name ?? ''
+/** Whether a first OpenID Connect sign-in creates an account, also when open registration is off. */
+function ProvisionSwitch({ on, locked }: { on: boolean; locked: boolean }) {
+  const { t } = useTranslation('admin')
+  const setProvision = useSetOidcProvision()
   return (
-    <SettingsCard
-      title="OpenID Connect"
-      description="Sign in with your own identity provider (Authentik, Keycloak, Authelia, Zitadel, Pocket ID…). Register Orbit as a confidential client with the callback URL as its redirect URI, and the scopes openid, email and profile."
-    >
-      <View className="gap-4">
-        <CallbackUrlField url={useCallbackUrl('oidc', saved)} />
-        {configured ? (
-          <>
-            <Input label="Issuer" editable={false} value={saved?.issuer ?? ''} />
-            <Input label="Client ID" editable={false} value={saved?.client_id ?? ''} />
-            <Input label="Client secret" editable={false} value={saved?.secret_set ? 'Set' : 'Not set'} />
-            <Input label="Display name" help={'The sign-in button reads "Continue with" and this name.'} editable={false} value={displayName} />
-            <SetByEnvironment variable="ORBIT_OIDC_*" />
-          </>
-        ) : (
-          <Text className="text-[12px] leading-[17px] text-muted-foreground">
-            Off. To turn it on, set{' '}
-            {OIDC_VARIABLES.map((variable, index) => (
-              <Text key={variable} className="text-[12px] leading-[17px] text-muted-foreground">
-                {index === 0 ? '' : index === OIDC_VARIABLES.length - 1 ? ' and ' : ', '}
-                <Text className="font-mono text-[12px] leading-[17px] text-muted-foreground">{variable}</Text>
-              </Text>
-            ))}{' '}
-            on the server, then restart Orbit.
-          </Text>
-        )}
-      </View>
-    </SettingsCard>
+    <View className="flex-row items-center gap-3">
+      <OptionText title={t('signInProviders.oidc.provision')} help={t('signInProviders.oidc.provisionHint')}>
+        {locked ? <SetByEnvironment variable="ORBIT_OIDC_PROVISION" /> : null}
+        {setProvision.isError ? <OptionHint error>{adminProblem(setProvision.error)}</OptionHint> : null}
+      </OptionText>
+      <Toggle label={t('signInProviders.oidc.provision')} value={on} disabled={locked || setProvision.isPending} onChange={(checked) => setProvision.mutate(checked)} />
+    </View>
   )
 }
 
 function CallbackUrlField({ url }: { url: string }) {
+  const { t } = useTranslation('admin')
   const [copied, setCopied] = useState<'copied' | 'failed'>()
   return (
     <Input
-      label="Callback URL"
+      label={t('signInProviders.callbackUrl')}
       editable={false}
       selectTextOnFocus
       value={url}
-      error={copied === 'failed' ? 'Could not copy. Select and copy it manually.' : undefined}
+      error={copied === 'failed' ? t('copyFailed') : undefined}
       accessory={
         <Button
-          label={copied === 'copied' ? 'Copied' : 'Copy'}
+          label={copied === 'copied' ? t('copied') : t('copy')}
           icon="copy"
           variant="outline"
           onPress={() => void Clipboard.setStringAsync(url).then((done) => setCopied(done ? 'copied' : 'failed'), () => setCopied('failed'))}

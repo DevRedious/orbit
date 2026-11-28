@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { Trans, useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { chatQueryKeys } from '../../../chat-cache'
@@ -13,6 +14,7 @@ import { Button, Text } from '../../../ui'
 
 /** The chat reports of the workspace, newest first, for members who manage chat. Each can delete the reported message. */
 export default function ReportsScreen() {
+  const { t } = useTranslation(['settings', 'common'])
   const { workspace, workspaceId } = useOrbit()
   const allowed = workspace.permissions.includes('chat.manage')
   const reports = useChatReports(allowed)
@@ -22,18 +24,18 @@ export default function ReportsScreen() {
   const list = reports.data ?? []
 
   const remove = async (report: chat.ChatReportRecord) => {
-    if (!(await confirmAction('Delete message?', `This deletes the message from ${report.author_name} for everyone. This cannot be undone.`, 'Delete'))) return
-    const done = await run('Could not delete the message', (client, workspaceId) => chat.deleteReportedMessage(client, workspaceId, report.id))
+    if (!(await confirmAction(t('reports.deleteConfirm.title'), t('reports.deleteConfirm.mobileDescription', { name: report.author_name }), t('common:delete')))) return
+    const done = await run(t('reports.deleteFailedShort'), (client, workspaceId) => chat.deleteReportedMessage(client, workspaceId, report.id))
     if (done) await queryClient.invalidateQueries({ queryKey: chatQueryKeys.reports(workspaceId) })
   }
 
   return (
     <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={allowed ? () => reports.refetch() : undefined}>
-      <SettingsCard title="Reports" description="Chat messages that members reported. Read each report, then delete the message if it breaks your rules." flush>
-        {!allowed ? <View className="p-4"><Note>Only members who manage chat can see reports.</Note></View> : null}
-        {allowed && reports.isPending ? <View className="p-4"><Note loading>Loading reports…</Note></View> : null}
-        {reports.isError ? <View className="p-4"><Note error>Reports could not be loaded.</Note></View> : null}
-        {reports.isSuccess && list.length === 0 ? <View className="p-4"><Note>No reports.</Note></View> : null}
+      <SettingsCard title={t('reports.title')} description={t('reports.mobileDescription')} flush>
+        {!allowed ? <View className="p-4"><Note>{t('reports.chatManagersOnly')}</Note></View> : null}
+        {allowed && reports.isPending ? <View className="p-4"><Note loading>{t('reports.loading')}</Note></View> : null}
+        {reports.isError ? <View className="p-4"><Note error>{t('reports.loadFailed')}</Note></View> : null}
+        {reports.isSuccess && list.length === 0 ? <View className="p-4"><Note>{t('reports.emptyShort')}</Note></View> : null}
         {list.map((report, index) => (
           <SettingsRow key={report.id} first={index === 0}>
             <View className="flex-1 min-w-0 gap-1.5">
@@ -42,18 +44,22 @@ export default function ReportsScreen() {
                 <Text className="text-[12px] leading-[16px] text-muted-foreground/70">{relativeTime(report.created_at)}</Text>
               </View>
               <Text className="text-[12px] leading-[16px] text-muted-foreground">
-                <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground">{report.reporter_name}</Text> reported a message from{' '}
-                <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground">{report.author_name}</Text>
+                <Trans
+                  t={t}
+                  i18nKey="reports.reportedFrom"
+                  values={{ reporter: report.reporter_name, author: report.author_name }}
+                  components={{ name: <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground" /> }}
+                />
               </Text>
               <View className="rounded-md border border-border bg-muted/50 px-3 py-2">
-                <Text numberOfLines={6} className="text-[13px] leading-[19px] text-foreground/85">{words.text(report.body) || 'No text'}</Text>
+                <Text numberOfLines={6} className="text-[13px] leading-[19px] text-foreground/85">{words.text(report.body) || t('reports.noText')}</Text>
               </View>
-              {report.note ? <Text className="text-[13px] leading-[19px] text-muted-foreground">Note: {report.note}</Text> : null}
+              {report.note ? <Text className="text-[13px] leading-[19px] text-muted-foreground">{t('reports.note', { note: report.note })}</Text> : null}
               <View className="flex-row items-center justify-end">
                 {report.message_deleted || !report.message_id ? (
-                  <Badge label="Message deleted" tone="outline" />
+                  <Badge label={t('reports.deleted')} tone="outline" />
                 ) : (
-                  <Button label="Delete message" variant="destructive" size="sm" onPress={() => void remove(report)} />
+                  <Button label={t('reports.deleteMessage')} variant="destructive" size="sm" onPress={() => void remove(report)} />
                 )}
               </View>
             </View>

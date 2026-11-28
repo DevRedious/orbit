@@ -4,6 +4,7 @@ import type { CellValue, DatabaseRelatedPage, Row, ViewContext } from '@orbit/da
 import { cellOf, displayText } from '@orbit/database/values'
 import { router } from 'expo-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { useDatabase, useRememberRelatedPages } from '../../hooks/database'
@@ -16,6 +17,7 @@ const PICKER_ROWS = 50
 
 /** A relation value: a pill per related page (a tap opens it), then "+N without access". */
 export function RelationValue({ property, row, ctx }: { property: RelationProperty; row: Row; ctx: ViewContext }) {
+  const { t } = useTranslation(['database', 'common'])
   const value = cellOf(row, property)
   const ids = value?.kind === 'pages' ? value.ids : []
   const hidden = hiddenLinks(row, property.id)
@@ -23,23 +25,24 @@ export function RelationValue({ property, row, ctx }: { property: RelationProper
   return (
     <View className="flex-row flex-wrap items-center gap-1 min-w-0">
       {ids.map((id) => {
-        const title = relatedTitle(ctx, id) ?? 'Untitled'
+        const title = relatedTitle(ctx, id) ?? t('common:untitled')
         const icon = ctx.relatedPages?.[id]?.icon
         return (
-          <Pressable key={id} accessibilityRole="link" accessibilityLabel={`Open ${title}`} hitSlop={4} onPress={() => router.push(`/docs/${id}`)} className="max-w-full active:opacity-60">
+          <Pressable key={id} accessibilityRole="link" accessibilityLabel={t('mobile.openNamed', { name: title })} hitSlop={4} onPress={() => router.push(`/docs/${id}`)} className="max-w-full active:opacity-60">
             <Pill color="default" label={icon ? `${icon} ${title}` : title} />
           </Pressable>
         )
       })}
-      {hidden > 0 ? <Text className="text-[12px] text-muted-foreground">+{hidden} without access</Text> : null}
+      {hidden > 0 ? <Text className="text-[12px] text-muted-foreground">{t('cells.withoutAccess', { count: hidden })}</Text> : null}
     </View>
   )
 }
 
 /** A rollup value, read-only: a list as pills, a number or a date as text; a note when pages the viewer cannot read are left out. */
 export function RollupValue({ property, row, ctx, chip }: { property: RollupProperty; row: Row; ctx: ViewContext; chip: boolean }) {
+  const { t } = useTranslation(['database', 'common'])
   const value = cellOf(row, property)
-  const hiddenNote = !chip && rollupHidesPages(row, property) ? <Text className="text-[12px] text-muted-foreground">Some pages are hidden</Text> : null
+  const hiddenNote = !chip && rollupHidesPages(row, property) ? <Text className="text-[12px] text-muted-foreground">{t('cells.pagesHidden')}</Text> : null
   if (!value) return hiddenNote
   const content =
     value.kind === 'list' ? (
@@ -69,6 +72,7 @@ export function RollupValue({ property, row, ctx, chip }: { property: RollupProp
 
 /** The relation sheet: the linked pages, then the target database's rows by title. Each tap saves; a one-page relation replaces its page and closes. */
 export function RelationEditor({ property, row, onCommit, onDone }: { property: RelationProperty; row: Row; onCommit: (value: CellValue | null) => void; onDone: () => void }) {
+  const { t } = useTranslation(['database', 'common'])
   const target = useDatabase(property.config.database_id)
   const remember = useRememberRelatedPages()
   const value = cellOf(row, property)
@@ -80,7 +84,7 @@ export function RelationEditor({ property, row, onCommit, onDone }: { property: 
   const byId = new Map(rows.map((candidate) => [candidate.id, candidate]))
   const titleOf = (id: string) => {
     const known = byId.get(id)
-    return known ? known.title || 'Untitled' : 'Untitled'
+    return known ? known.title || t('common:untitled') : t('common:untitled')
   }
   const needle = query.trim().toLowerCase()
   const fits = (id: string) => needle === '' || titleOf(id).toLowerCase().includes(needle)
@@ -104,26 +108,26 @@ export function RelationEditor({ property, row, onCommit, onDone }: { property: 
       commit(ids[0] === id ? [] : [id])
       onDone()
     } else if (ids.includes(id)) commit(ids.filter((other) => other !== id))
-    else if (ids.length >= MAX_RELATION_LINKS) setNotice(`A relation links at most ${MAX_RELATION_LINKS} pages.`)
+    else if (ids.length >= MAX_RELATION_LINKS) setNotice(t('cells.tooManyLinks', { count: MAX_RELATION_LINKS }))
     else commit([...ids, id])
   }
   const rowLabel = (icon: string | null | undefined, title: string) => (icon ? `${icon} ${title}` : title)
 
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder={`Search ${target.data?.database.title || 'pages'}…`} />
+      <SheetSearch value={query} onChange={setQuery} placeholder={target.data?.database.title ? t('cells.searchDatabase', { title: target.data.database.title }) : t('cells.searchPages')} />
       <SheetList>
         {linked.map((id) => (
           <SheetRow key={id} label={rowLabel(byId.get(id)?.icon, titleOf(id))} checked onPress={() => toggle(id)} />
         ))}
         {candidates.map((candidate) => (
-          <SheetRow key={candidate.id} label={rowLabel(candidate.icon, candidate.title || 'Untitled')} onPress={() => toggle(candidate.id)} />
+          <SheetRow key={candidate.id} label={rowLabel(candidate.icon, candidate.title || t('common:untitled'))} onPress={() => toggle(candidate.id)} />
         ))}
-        {target.isError ? <SheetNote tone="destructive">You cannot open the related database.</SheetNote> : null}
-        {target.isPending ? <SheetNote>Loading…</SheetNote> : null}
-        {target.data && linked.length === 0 && candidates.length === 0 ? <SheetNote>No pages</SheetNote> : null}
+        {target.isError ? <SheetNote tone="destructive">{t('cells.relatedUnavailable')}</SheetNote> : null}
+        {target.isPending ? <SheetNote>{t('cells.loading')}</SheetNote> : null}
+        {target.data && linked.length === 0 && candidates.length === 0 ? <SheetNote>{t('cells.noPages')}</SheetNote> : null}
         {notice ? <SheetNote tone="destructive">{notice}</SheetNote> : null}
-        {hidden > 0 ? <SheetNote>{hidden === 1 ? '1 linked page you cannot open stays linked.' : `${hidden} linked pages you cannot open stay linked.`}</SheetNote> : null}
+        {hidden > 0 ? <SheetNote>{t('cells.hiddenLinks', { count: hidden })}</SheetNote> : null}
       </SheetList>
     </>
   )

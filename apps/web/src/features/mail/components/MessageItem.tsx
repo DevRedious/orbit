@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Code, DocumentDownload, Gallery, More, Printer, ShieldTick } from 'reicon-react'
+import { ArrowDown2 as ChevronDown, Code, DocumentDownload, Gallery, More, Printer, ShieldTick } from 'reicon-react'
+import { cn } from 'cn'
 import type { MailMessageView, MailPerson } from '@orbit/api/generated/types.gen'
 import { Attachments } from '@/components/common/Attachments'
 import { Modal } from '@/components/common/Modal'
@@ -15,13 +16,19 @@ import { fullDate, timeOfDay } from '@/lib/format'
 import { useSetSenderPref } from '@/features/mail/api/mutations'
 import { useRawMessage } from '@/features/mail/api/queries'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
-import { firstLine, mailAttachment, personName, problemText, rawMessageUrl } from '@/features/mail/mailLib'
+import { deliverySummary } from '@/features/mail/mailStatus'
+import { firstLine, mailAttachment, personName, problemText, rawMessageUrl, splitTextQuote } from '@/features/mail/mailLib'
+import { DeliveryStatus } from './DeliveryStatus'
+import { FileLinks } from './FileLinks'
 import { MailHtmlFrame } from './MailHtmlFrame'
 import { SafetyBanner } from './SafetyBanner'
+import type { AvatarOf } from './useMailAvatar'
 
 interface MessageItemProps {
+  threadId: string
   message: MailMessageView
   expanded: boolean
+  avatarOf: AvatarOf
   onToggle: () => void
   onPrint: () => void
 }
@@ -61,25 +68,31 @@ function OriginalMessage({ messageId, onClose }: { messageId: string; onClose: (
 }
 
 /** One message of a thread: a header that expands it, then the warnings, the body and the attachments. */
-export function MessageItem({ message, expanded, onToggle, onPrint }: MessageItemProps) {
+export function MessageItem({ threadId, message, expanded, avatarOf, onToggle, onPrint }: MessageItemProps) {
   const { t } = useTranslation('mail')
   const { workspace } = useWorkspace()
   const [imagesLoaded, setImagesLoaded] = useState(false)
   const [originalOpen, setOriginalOpen] = useState(false)
+  /** The delivery line hides behind the details toggle; it shows by itself when something needs attention. */
+  const [details, setDetails] = useState(false)
+  /** Remote images the view removed, as the frame says (`null` until it does). */
+  const [blocked, setBlocked] = useState<number | null>(null)
   const senderPref = useSetSenderPref()
   const loadImages = imagesLoaded || message.load_images_default
   const address = message.from?.address
   const name = personName(message.from)
   const date = message.sent_at ?? message.received_at
   const files = message.attachments.filter((attachment) => !attachment.inline).map((attachment) => mailAttachment(workspace.id, attachment))
-  // the view cannot tell how many remote images it removed, so every HTML message offers them until they load
-  const offerImages = message.has_html && !loadImages
+  // the frame counts the remote images the view removed: no offer for a message without any
+  const offerImages = message.has_html && !loadImages && (blocked ?? 0) > 0
+  const deliveryLabel = message.delivery ? deliverySummary(message.delivery.recipients).label : null
+  const deliveryProblem = deliveryLabel !== null && deliveryLabel !== 'Sending' && deliveryLabel !== 'Delivered'
 
   return (
-    <div data-slot="mail-message" className="py-4 [[data-slot=mail-message]+&]:border-t" data-expanded={expanded || undefined}>
-      <div className="flex items-center gap-1">
+    <div data-slot="mail-message" className={`pt-2.5 ${expanded ? 'pb-4' : 'pb-2.5'} [[data-slot=mail-message]+&]:border-t`} data-expanded={expanded || undefined}>
+      <div className="flex items-start gap-1">
         <div
-          className="-m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md p-1 transition-colors outline-none hover:bg-muted/45 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+          className="-m-1 flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-md p-1 transition-colors outline-none hover:bg-muted/45 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
           role="button"
           tabIndex={0}
           aria-expanded={expanded}
@@ -90,10 +103,15 @@ export function MessageItem({ message, expanded, onToggle, onPrint }: MessageIte
             onToggle()
           }}
         >
-          <UserAvatar user={null} name={name} size={32} />
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-[0.8125rem] font-semibold text-foreground">{name}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground/70">
+          <UserAvatar user={avatarOf(message.from, name, Boolean(message.delivery) || Boolean(message.auth.aligned_domain))} size={32} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate text-[0.8125rem] leading-5 font-semibold text-foreground">{name}</span>
+              <span className="shrink-0 text-xs leading-5 text-muted-foreground/70" title={new Date(message.received_at).toLocaleString(i18n.language)}>
+                {t('message.dateTime', { date: fullDate(date), time: timeOfDay(date) })}
+              </span>
+            </div>
+            <span className="flex min-w-0 items-center gap-1.5 text-xs leading-5 text-muted-foreground/70">
               <span className="truncate">{address}</span>
               {message.auth.aligned_domain ? (
                 <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground" title={t('message.dmarcConfirmed')}>
@@ -102,16 +120,14 @@ export function MessageItem({ message, expanded, onToggle, onPrint }: MessageIte
                 </span>
               ) : null}
             </span>
+            {/* folded: the first line of the text under the address */}
+            {expanded ? null : <span className="truncate text-[0.8125rem] leading-5 text-muted-foreground">{firstLine(message.body_text)}</span>}
           </div>
-          <span className="flex-1" />
-          <span className="shrink-0 text-xs text-muted-foreground/70" title={new Date(message.received_at).toLocaleString(i18n.language)}>
-            {t('message.dateTime', { date: fullDate(date), time: timeOfDay(date) })}
-          </span>
         </div>
         <DropdownMenu>
           <Tip label={t('message.actions')}>
             <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground/70" aria-label={t('message.actions')} data-print-hide="" />}
+              render={<Button variant="ghost" size="icon-sm" className="-mt-1 shrink-0 text-muted-foreground/70" aria-label={t('message.actions')} data-print-hide="" />}
             >
               <More className="size-4" />
             </DropdownMenuTrigger>
@@ -135,10 +151,29 @@ export function MessageItem({ message, expanded, onToggle, onPrint }: MessageIte
       {expanded ? (
         <div className="animate-relation-enter motion-reduce:animate-none">
           <div className="mt-2 flex flex-col gap-0.5 pl-[42px] text-xs text-muted-foreground">
-            {message.to.length > 0 ? <span className="truncate">{t('message.to', { people: people(message.to) })}</span> : null}
+            {message.to.length > 0 || (message.delivery && !deliveryProblem) ? (
+              <span className="flex min-w-0 items-center gap-1">
+                {message.to.length > 0 ? <span className="truncate">{t('message.to', { people: people(message.to) })}</span> : null}
+                {message.delivery && !deliveryProblem ? (
+                  <Tip label={details ? t('message.hideDetails') : t('message.showDetails')}>
+                    <button
+                      type="button"
+                      className="inline-flex size-5 shrink-0 items-center justify-center rounded outline-none hover:bg-muted/45 focus-visible:ring-2 focus-visible:ring-ring/50"
+                      aria-expanded={details}
+                      aria-label={details ? t('message.hideDetails') : t('message.showDetails')}
+                      data-print-hide=""
+                      onClick={() => setDetails(!details)}
+                    >
+                      <ChevronDown className={cn('size-3 transition-transform duration-150', details && 'rotate-180')} aria-hidden="true" />
+                    </button>
+                  </Tip>
+                ) : null}
+              </span>
+            ) : null}
             {message.cc.length > 0 ? <span className="truncate">{t('message.cc', { people: people(message.cc) })}</span> : null}
             {message.sender ? <span className="truncate">{t('message.sentBy', { sender: message.sender })}</span> : null}
           </div>
+          {message.delivery && (details || deliveryProblem) ? <DeliveryStatus outboundId={message.delivery.outbound_id} recipients={message.delivery.recipients} /> : null}
           <SafetyBanner message={message} />
           {offerImages ? (
             <div data-print-hide="" className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[0.8125rem] text-muted-foreground">
@@ -172,17 +207,46 @@ export function MessageItem({ message, expanded, onToggle, onPrint }: MessageIte
           ) : null}
           <div className="mt-3">
             {message.has_html ? (
-              <MailHtmlFrame messageId={message.id} loadImages={loadImages} title={message.subject || t('message.frameTitle')} />
+              <MailHtmlFrame messageId={message.id} loadImages={loadImages} title={message.subject || t('message.frameTitle')} onBlockedImages={setBlocked} />
             ) : (
-              <div className="text-sm leading-[1.6] break-words whitespace-pre-wrap text-foreground">{message.body_text}</div>
+              <PlainBody text={message.body_text} />
             )}
           </div>
           {files.length > 0 ? <Attachments attachments={files} /> : null}
+          <FileLinks threadId={threadId} messageId={message.id} links={message.file_links} />
         </div>
-      ) : (
-        <div className="mt-1.5 truncate pl-[42px] text-[0.8125rem] text-muted-foreground">{firstLine(message.body_text)}</div>
-      )}
+      ) : null}
       {originalOpen ? <OriginalMessage messageId={message.id} onClose={() => setOriginalOpen(false)} /> : null}
+    </div>
+  )
+}
+
+/** A plain-text body; its trailing quote folds behind "•••", as in the HTML view. */
+function PlainBody({ text }: { text: string }) {
+  const { t } = useTranslation('mail')
+  const [open, setOpen] = useState(false)
+  const { body, quote } = splitTextQuote(text)
+  return (
+    <div className="flex flex-col items-start gap-2 text-sm leading-[1.6] break-words whitespace-pre-wrap text-foreground">
+      <div>{body}</div>
+      {quote ? (
+        <>
+          <Tip label={open ? t('message.hideQuote') : t('message.showQuote')}>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={open ? t('message.hideQuote') : t('message.showQuote')}
+              data-print-hide=""
+              className="h-[22px] rounded-full border bg-muted/50 px-2.5 text-xs leading-none tracking-widest text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+              onClick={() => setOpen((value) => !value)}
+            >
+              •••
+            </button>
+          </Tip>
+          {/* Folded only on screen: a printed message keeps its quote. */}
+          <div className={`border-l-2 pl-3 text-muted-foreground ${open ? '' : 'hidden print:block'}`}>{quote}</div>
+        </>
+      ) : null}
     </div>
   )
 }

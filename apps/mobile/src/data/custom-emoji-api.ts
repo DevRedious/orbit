@@ -3,6 +3,7 @@
  * one (the web's `lib/customEmoji.ts` and `lib/customSticker.ts`) and the server's refusals in words. No React.
  */
 import { ApiProblem } from '@orbit/api/problem'
+import i18next from 'i18next'
 import { createChatEmoji, createChatSticker, deleteChatEmoji, deleteChatSticker, listChatStickers } from '@orbit/api/generated/sdk.gen'
 import type { CustomEmojiRecord, CustomStickerRecord } from '@orbit/api/generated/types.gen'
 
@@ -41,22 +42,26 @@ export function emojiNameFromFile(fileName: string): string {
 
 /** Why a new emoji cannot be added, in words for the form; `null` when the server will take it. */
 export function emojiProblem(file: { type: string; size: number }, name: string, taken: (name: string) => boolean): string | null {
-  if (file.type !== '' && !IMAGE_TYPES.includes(file.type)) return 'Choose a PNG, JPEG, WebP or GIF image.'
-  if (file.size > EMOJI_MAX_BYTES) return 'The image is too large. The limit is 256 KB.'
-  if (!EMOJI_NAME.test(name)) return 'A name has 2 to 32 characters: lower case letters, digits and underscores.'
-  if (taken(name)) return `:${name}: exists already. Choose another name.`
+  if (file.type !== '' && !IMAGE_TYPES.includes(file.type)) return i18next.t('shell:imageProblems.type')
+  if (file.size > EMOJI_MAX_BYTES) return i18next.t('shell:imageProblems.emojiTooLarge')
+  if (!EMOJI_NAME.test(name)) return i18next.t('shell:imageProblems.emojiName')
+  if (taken(name)) return i18next.t('shell:imageProblems.emojiTaken', { name })
   return null
 }
 
-export const EMOJI_PROBLEMS: Record<string, string> = {
-  chat_forbidden: 'Only workspace owners and administrators can manage custom emoji.',
-  emoji_too_large: 'The image is too large. The limit is 256 KB.',
-  invalid_emoji: 'The file is not a PNG, JPEG, WebP or GIF image.',
-  validation_failed: 'A name has 2 to 32 characters: lower case letters, digits and underscores.',
-  emoji_name_taken: 'An emoji with this name exists already. Choose another name.',
-  emoji_limit_reached: 'The workspace has 200 custom emoji, which is the limit. Delete one first.',
-  storage_quota_exceeded: 'The workspace storage is full. Delete files, or ask the administrator of this Orbit for a higher quota.',
-}
+/** Server problem codes to their words, each read in the current language when it is looked up. */
+const translated = (words: Record<string, () => string>): Record<string, string> =>
+  Object.defineProperties({}, Object.fromEntries(Object.entries(words).map(([code, text]) => [code, { enumerable: true, get: text }]))) as Record<string, string>
+
+export const EMOJI_PROBLEMS: Record<string, string> = translated({
+  chat_forbidden: () => i18next.t('settings:emoji.problems.chat_forbidden'),
+  emoji_too_large: () => i18next.t('settings:emoji.problems.emoji_too_large'),
+  invalid_emoji: () => i18next.t('settings:invalidImage'),
+  validation_failed: () => i18next.t('settings:emoji.problems.validation_failed'),
+  emoji_name_taken: () => i18next.t('settings:emoji.problems.emoji_name_taken'),
+  emoji_limit_reached: () => i18next.t('settings:emoji.problems.emoji_limit_reached'),
+  storage_quota_exceeded: () => i18next.t('settings:storageFull'),
+})
 
 // ---- stickers (`chat/stickers` on the server)
 
@@ -77,26 +82,26 @@ export function stickerNameFromFile(fileName: string): string {
 export function stickerProblem(file: { type: string; size: number }, name: string, names: readonly string[]): string | null {
   const trimmed = name.trim()
   const length = Array.from(trimmed).length
-  if (file.type !== '' && !IMAGE_TYPES.includes(file.type)) return 'Choose a PNG, JPEG, WebP or GIF image.'
-  if (file.size > STICKER_MAX_BYTES) return 'The image is too large. The limit is 512 KB.'
-  if (length < 2 || length > STICKER_NAME_MAX || /\p{Cc}/u.test(trimmed)) return 'A name has 2 to 30 characters.'
-  if (names.some((used) => foldCase(used) === foldCase(trimmed))) return `A sticker named ${trimmed} exists already. Choose another name.`
+  if (file.type !== '' && !IMAGE_TYPES.includes(file.type)) return i18next.t('shell:imageProblems.type')
+  if (file.size > STICKER_MAX_BYTES) return i18next.t('shell:imageProblems.stickerTooLarge')
+  if (length < 2 || length > STICKER_NAME_MAX || /\p{Cc}/u.test(trimmed)) return i18next.t('shell:imageProblems.stickerName')
+  if (names.some((used) => foldCase(used) === foldCase(trimmed))) return i18next.t('shell:imageProblems.stickerTaken', { name: trimmed })
   return null
 }
 
-export const STICKER_PROBLEMS: Record<string, string> = {
-  chat_forbidden: 'Only workspace owners and administrators can manage stickers.',
-  sticker_too_large: 'The image is too large. The limit is 512 KB.',
-  storage_quota_exceeded: 'The workspace storage is full. Delete files, or ask the administrator of this Orbit for a higher quota.',
-  invalid_sticker: 'The file is not a PNG, JPEG, WebP or GIF image.',
-  validation_failed: 'A name has 2 to 30 characters.',
-  sticker_name_taken: 'A sticker with this name exists already. Choose another name.',
-  sticker_limit_reached: 'The workspace has 100 stickers, which is the limit. Delete one first.',
-}
+export const STICKER_PROBLEMS: Record<string, string> = translated({
+  chat_forbidden: () => i18next.t('settings:stickers.problems.chat_forbidden'),
+  sticker_too_large: () => i18next.t('settings:stickers.problems.sticker_too_large'),
+  storage_quota_exceeded: () => i18next.t('settings:storageFull'),
+  invalid_sticker: () => i18next.t('settings:invalidImage'),
+  validation_failed: () => i18next.t('settings:stickers.problems.validation_failed'),
+  sticker_name_taken: () => i18next.t('settings:stickers.problems.sticker_name_taken'),
+  sticker_limit_reached: () => i18next.t('settings:stickers.problems.sticker_limit_reached'),
+})
 
 /** The reason in words: ours for a known code, else what the server said (with the status), else that it did not answer. */
 export function serverProblem(error: unknown, fallback: string, problems: Record<string, string>): string {
-  if (!(error instanceof ApiProblem)) return `${fallback} Orbit did not answer. Check your connection and try again.`
+  if (!(error instanceof ApiProblem)) return i18next.t('chat:mobile.customEmoji.noAnswer', { fallback })
   return problems[error.code] ?? `${fallback} ${error.detail} (${error.status} ${error.code})`
 }
 

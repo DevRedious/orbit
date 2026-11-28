@@ -14,7 +14,9 @@ import { filledProperties } from '@orbit/database/values'
 import { applyView, groupable, laneable, repairConfig, withGroupBy } from '@orbit/database/view'
 import { withRelatedPages } from '@orbit/database/relations'
 import { router } from 'expo-router'
+import type { TFunction } from 'i18next'
 import { type ReactElement, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 
 import { advancedFilterLabel, listProperties, pickView, PROPERTY_ICONS, sortedViews, summaryLines, VIEW_ICONS, viewStorageKey } from '../../data/database'
@@ -56,6 +58,7 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   header: ReactElement
   notify: Notify
 }) {
+  const { t } = useTranslation(['database', 'common'])
   const query = useDatabase(databaseId, linkId)
   // Relation values, filters and the CSV export show the related pages' titles.
   const ctx = withRelatedPages(useViewContext(), query.data)
@@ -181,8 +184,8 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
             />
           ) : (
             <View className="items-center gap-1 py-10 px-6">
-              <Text className="text-[14px] text-muted-foreground">Choose a property to group by</Text>
-              <Text className="text-[12px] text-muted-foreground text-center">A board groups its cards by a Status, Select, Multi-select or Person property.</Text>
+              <Text className="text-[14px] text-muted-foreground">{t('board.chooseGroupBy')}</Text>
+              <Text className="text-[12px] text-muted-foreground text-center">{t('board.chooseGroupByHint')}</Text>
               <View className="mt-2 flex-row flex-wrap justify-center gap-1.5">
                 {database.properties.filter(groupable).map((choice) => (
                   <Button key={choice.id} label={choice.name} icon={PROPERTY_ICONS[choice.type]} variant="outline" size="sm" onPress={() => onConfig(withGroupBy(config, choice.id))} />
@@ -201,13 +204,13 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
       ) : (
         <RowList database={database} config={config} rows={rows} ctx={ctx} header={<>{header}{toolbar}</>} empty={empty} refresh={refresh} allProperties={view.type === 'list'} />
       )}
-      <Sheet visible={sheet.visible} title={sheetTitle(sheet.sheet, moving)} onClose={sheet.close}>
+      <Sheet visible={sheet.visible} title={sheetTitle(t, sheet.sheet, moving)} onClose={sheet.close}>
         {sheet.sheet?.kind === 'views' ? (
           <SheetList>
             {sortedViews(database.views).map((candidate) => (
               <SheetRow key={candidate.id} label={candidate.name} icon={VIEW_ICONS[candidate.type]} checked={candidate.id === view.id} onPress={() => selectView(candidate.id)} />
             ))}
-            <SheetNote>Add, rename and set up views on the web.</SheetNote>
+            <SheetNote>{t('mobile.view.viewsOnWeb')}</SheetNote>
           </SheetList>
         ) : sheet.sheet?.kind === 'filters' ? (
           <FilterContent properties={database.properties} config={config} onConfig={onConfig} ctx={ctx} openRule={openRule} onOpenRule={setOpenRule} />
@@ -217,7 +220,7 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
               <SheetRow
                 key={template.id}
                 label={template.name}
-                subtitle={template.id === config.default_template_id ? 'Default for this view' : undefined}
+                subtitle={template.id === config.default_template_id ? t('mobile.view.defaultTemplate') : undefined}
                 icon="docs"
                 onPress={() => {
                   sheet.close()
@@ -226,28 +229,28 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
               />
             ))}
             <SheetRow
-              label="Empty"
+              label={t('newRow.empty')}
               icon="plus"
               onPress={() => {
                 sheet.close()
                 addRow({}, null)
               }}
             />
-            <SheetNote>Create and edit templates on the web.</SheetNote>
+            <SheetNote>{t('mobile.view.templatesOnWeb')}</SheetNote>
           </SheetList>
         ) : sheet.sheet?.kind === 'sorts' ? (
           <SortContent properties={database.properties} config={config} onConfig={onConfig} />
         ) : sheet.sheet?.kind === 'more' ? (
           <SheetList>
             <SheetRow
-              label="Export view as CSV"
+              label={t('toolbar.exportCsv')}
               icon="documentDownload"
               onPress={() => {
                 sheet.close()
-                shareViewCsv(database, { ...view, config }, rows, ctx).catch(() => notify('Could not export the view.'))
+                shareViewCsv(database, { ...view, config }, rows, ctx).catch(() => notify(t('mobile.view.exportFailed')))
               }}
             />
-            <SheetNote>Import a CSV or merge one into this database on the web.</SheetNote>
+            <SheetNote>{t('mobile.view.importOnWeb')}</SheetNote>
           </SheetList>
         ) : open?.kind === 'move' && moving && groupable(groupProperty) ? (
           <MoveChoices
@@ -270,20 +273,20 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   )
 }
 
-function sheetTitle(sheet: DatabaseSheet | null, moving: Row | undefined): string {
+function sheetTitle(t: TFunction<['database', 'common']>, sheet: DatabaseSheet | null, moving: Row | undefined): string {
   switch (sheet?.kind) {
     case 'views':
-      return 'Views'
+      return t('view.views')
     case 'filters':
-      return 'Filter'
+      return t('toolbar.filter')
     case 'sorts':
-      return 'Sort'
+      return t('toolbar.sort')
     case 'more':
-      return 'View options'
+      return t('toolbar.viewOptions')
     case 'templates':
-      return 'New row from'
+      return t('mobile.view.newRowFrom')
     case 'move':
-      return `Move “${moving?.title || 'Untitled'}” to…`
+      return t('mobile.view.moveTo', { title: moving?.title || t('common:untitled') })
     case undefined:
       return ''
   }
@@ -310,6 +313,7 @@ function Toolbar(props: {
 }) {
   const { database, view, config, ctx, search, onSearch } = props
   const { colors, scheme } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   const muted = alpha(colors.mutedForeground, 0.7)
   const byId = new Map(database.properties.map((property) => [property.id, property]))
   const count = filterRules(config.filter).length
@@ -317,7 +321,7 @@ function Toolbar(props: {
   return (
     <View className="px-3 gap-2 pb-2">
       <View className="flex-row items-center gap-1 border-b border-border pb-1.5">
-        <Pressable accessibilityRole="button" accessibilityLabel={`View: ${view.name}`} onPress={props.onViews} className="h-8 flex-row items-center gap-1.5 px-2 rounded-md active:bg-muted shrink">
+        <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.viewLabel', { name: view.name })} onPress={props.onViews} className="h-8 flex-row items-center gap-1.5 px-2 rounded-md active:bg-muted shrink">
           <Icon name={VIEW_ICONS[view.type]} size={15} color={colors.foreground} />
           <Text numberOfLines={1} className="font-noto-medium text-[14px] shrink">
             {view.name}
@@ -325,18 +329,18 @@ function Toolbar(props: {
           <Icon name="chevronDown" size={12} color={colors.mutedForeground} />
         </Pressable>
         <View className="flex-1" />
-        <IconButton icon="filter" label={count > 0 ? `Filter, ${count}` : 'Filter'} color={count > 0 ? colors.primary : muted} onPress={() => props.onFilters(null)} />
-        <IconButton icon="sort" label={config.sorts.length > 0 ? `Sort, ${config.sorts.length}` : 'Sort'} color={config.sorts.length > 0 ? colors.primary : muted} onPress={props.onSorts} />
-        <IconButton icon="more" label="View options" color={muted} onPress={props.onMore} />
-        {props.canAdd ? <IconButton icon="plus" label="New row" size={28} variant="primary" disabled={props.adding} onPress={props.onAdd} onLongPress={props.onAddLongPress} /> : null}
+        <IconButton icon="filter" label={count > 0 ? t('mobile.view.filterCount', { n: count }) : t('toolbar.filter')} color={count > 0 ? colors.primary : muted} onPress={() => props.onFilters(null)} />
+        <IconButton icon="sort" label={config.sorts.length > 0 ? t('mobile.view.sortCount', { n: config.sorts.length }) : t('toolbar.sort')} color={config.sorts.length > 0 ? colors.primary : muted} onPress={props.onSorts} />
+        <IconButton icon="more" label={t('toolbar.viewOptions')} color={muted} onPress={props.onMore} />
+        {props.canAdd ? <IconButton icon="plus" label={t('mobile.view.newRow')} size={28} variant="primary" disabled={props.adding} onPress={props.onAdd} onLongPress={props.onAddLongPress} /> : null}
       </View>
       <View className="h-9 flex-row items-center gap-2 px-2.5 rounded-lg border border-input">
         <Icon name="search" size={15} color={colors.mutedForeground} />
         <TextInput
           value={search}
           onChangeText={onSearch}
-          placeholder="Search"
-          accessibilityLabel="Search rows"
+          placeholder={t('common:search')}
+          accessibilityLabel={t('mobile.view.searchRows')}
           placeholderTextColor={colors.mutedForeground}
           selectionColor={colors.primary}
           keyboardAppearance={scheme}
@@ -345,10 +349,10 @@ function Toolbar(props: {
           returnKeyType="search"
           className="flex-1 font-noto text-[16px] leading-[22px] p-0 text-foreground"
         />
-        {search ? <IconButton icon="close" label="Clear search" size={22} iconSize={13} color={muted} onPress={() => onSearch('')} /> : null}
+        {search ? <IconButton icon="close" label={t('toolbar.clearSearch')} size={22} iconSize={13} color={muted} onPress={() => onSearch('')} /> : null}
       </View>
       {rules === null ? (
-        <View accessibilityLabel="Filters" className="flex-row flex-wrap gap-1.5">
+        <View accessibilityLabel={t('filter.filters')} className="flex-row flex-wrap gap-1.5">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={advancedFilterLabel(count)}
@@ -362,7 +366,7 @@ function Toolbar(props: {
           </Pressable>
         </View>
       ) : rules.length > 0 ? (
-        <View accessibilityLabel="Filters" className="flex-row flex-wrap gap-1.5">
+        <View accessibilityLabel={t('filter.filters')} className="flex-row flex-wrap gap-1.5">
           {rules.map((rule, index) => {
             const property = byId.get(rule.property_id)
             if (!property) return null
@@ -371,7 +375,7 @@ function Toolbar(props: {
               <Pressable
                 key={`${index}:${rule.property_id}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${property.name} filter: ${summary}`}
+                accessibilityLabel={t('filter.chipLabel', { name: property.name, summary })}
                 onPress={() => props.onFilters(index)}
                 className="h-7 max-w-full flex-row items-center gap-1.5 px-2 rounded-md border border-border bg-background active:bg-muted"
               >
@@ -386,9 +390,9 @@ function Toolbar(props: {
       ) : null}
       {props.localOnly ? (
         <View accessibilityRole="text" className="flex-row items-center gap-1.5">
-          <Text className="text-[12px] text-muted-foreground">Changes are only visible to you ·</Text>
+          <Text className="text-[12px] text-muted-foreground">{t('mobile.view.localOnly')}</Text>
           <Text accessibilityRole="button" onPress={props.onReset} className="font-noto-medium text-[12px] text-foreground underline">
-            Reset
+            {t('common:reset')}
           </Text>
         </View>
       ) : null}
@@ -397,10 +401,11 @@ function Toolbar(props: {
 }
 
 function EmptyRows({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
+  const { t } = useTranslation(['database', 'common'])
   return (
     <View className="items-center gap-2 py-10">
-      <Text className="text-[14px] text-muted-foreground">{filtered ? 'No results' : 'No rows yet'}</Text>
-      {filtered ? <Button label="Clear filters" variant="outline" size="sm" onPress={onClear} /> : null}
+      <Text className="text-[14px] text-muted-foreground">{filtered ? t('view.noResults') : t('view.noRows')}</Text>
+      {filtered ? <Button label={t('view.clearFilters')} variant="outline" size="sm" onPress={onClear} /> : null}
     </View>
   )
 }
@@ -435,22 +440,24 @@ function RowList({ database, config, rows, ctx, header, empty, refresh, allPrope
 
 /** The web footer's calculations, read only (spec P2 4.6). */
 function Summary({ lines }: { lines: { id: string; text: string }[] }) {
+  const { t } = useTranslation(['database', 'common'])
   return (
-    <View accessibilityLabel="Summary" className="mx-3 pt-4 px-1.5 gap-1">
-      <Text className="font-noto-medium text-[12px] text-muted-foreground">Summary</Text>
+    <View accessibilityLabel={t('mobile.view.summary')} className="mx-3 pt-4 px-1.5 gap-1">
+      <Text className="font-noto-medium text-[12px] text-muted-foreground">{t('mobile.view.summary')}</Text>
       {lines.map((line) => (
         <Text key={line.id} className="text-[13px] text-foreground">
           {line.text}
         </Text>
       ))}
-      <Text className="text-[12px] text-muted-foreground">To change a calculation, edit on the web.</Text>
+      <Text className="text-[12px] text-muted-foreground">{t('mobile.view.summaryOnWeb')}</Text>
     </View>
   )
 }
 
 function ListRowItem({ row, properties, ctx }: { row: Row; properties: Property[]; ctx: ViewContext }) {
+  const { t } = useTranslation(['database', 'common'])
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={row.title || 'Untitled'} onPress={() => router.push(`/docs/${row.id}`)} className="mx-3 py-2.5 px-1.5 gap-1.5 border-b border-border active:bg-muted">
+    <Pressable accessibilityRole="link" accessibilityLabel={row.title || t('common:untitled')} onPress={() => router.push(`/docs/${row.id}`)} className="mx-3 py-2.5 px-1.5 gap-1.5 border-b border-border active:bg-muted">
       <RowTitle row={row} />
       {properties.length > 0 ? (
         <View className="flex-row flex-wrap items-center gap-1.5">
@@ -478,6 +485,7 @@ function Board({ database, config, rows, property, laneProperty, ctx, canEdit, o
   onAdd: (cell: Cell) => void
   onMove: (row: Row, from: Cell) => void
 }) {
+  const { t } = useTranslation(['database', 'common'])
   const { width } = useWindowDimensions()
   const [picked, setPicked] = useState<{ id: string | null } | null>(null)
   const columnWidth = Math.round(width * COLUMN_SHARE)
@@ -512,7 +520,7 @@ function Board({ database, config, rows, property, laneProperty, ctx, canEdit, o
           />
         ))}
       </ScrollView>
-      {hidden > 0 ? <Text className="text-[12px] px-4 pt-3 text-muted-foreground">{hidden === 1 ? '1 hidden group' : `${hidden} hidden groups`}. Show them on the web.</Text> : null}
+      {hidden > 0 ? <Text className="text-[12px] px-4 pt-3 text-muted-foreground">{t('mobile.view.hiddenGroups', { count: hidden })}</Text> : null}
     </>
   )
 }
@@ -550,14 +558,15 @@ function LanePicker({ lanes, property, ctx, selected, onSelect }: {
 /** A group's label: its option pill, its member, a checkbox, or "No <property>". */
 function GroupLabel({ property, group, ctx }: { property: LaneProperty; group: BoardGroup; ctx: ViewContext }) {
   const { colors } = useTheme()
-  if (group.id === null) return <Text className="text-[13px] text-muted-foreground">No {property.name}</Text>
+  const { t } = useTranslation(['database', 'common'])
+  if (group.id === null) return <Text className="text-[13px] text-muted-foreground">{t('board.noValue', { name: property.name })}</Text>
   switch (property.type) {
     case 'person': {
       const name = ctx.members.get(group.id)
       return (
         <View className="flex-row items-center gap-1.5 min-w-0">
           <Avatar id={group.id} name={name ?? '?'} size={18} />
-          <Text numberOfLines={1} className="text-[13px] text-foreground shrink">{name ?? 'Former member'}</Text>
+          <Text numberOfLines={1} className="text-[13px] text-foreground shrink">{name ?? t('form.formerMember')}</Text>
         </View>
       )
     }
@@ -584,6 +593,7 @@ function Column({ group, property, cardProperties, ctx, width, canEdit, onAdd, o
   onMove: (row: Row) => void
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   const [shown, setShown] = useState(PAGE)
   const name = groupName(property, group, ctx.members)
   return (
@@ -592,24 +602,25 @@ function Column({ group, property, cardProperties, ctx, width, canEdit, onAdd, o
         <GroupLabel property={property} group={group} ctx={ctx} />
         <Text className="text-[12px] text-muted-foreground">{group.rows.length}</Text>
         <View className="flex-1" />
-        {canEdit ? <IconButton icon="plus" label={`Add a card to ${name}`} size={24} iconSize={14} color={colors.mutedForeground} onPress={onAdd} /> : null}
+        {canEdit ? <IconButton icon="plus" label={t('board.addCardTo', { name })} size={24} iconSize={14} color={colors.mutedForeground} onPress={onAdd} /> : null}
       </View>
       {group.rows.slice(0, shown).map((row) => (
         <Card key={row.id} row={row} properties={cardProperties} ctx={ctx} onMove={canEdit ? () => onMove(row) : undefined} />
       ))}
-      {group.rows.length > shown ? <Button label={`Show ${Math.min(PAGE, group.rows.length - shown)} more`} variant="ghost" size="sm" muted onPress={() => setShown((count) => count + PAGE)} /> : null}
+      {group.rows.length > shown ? <Button label={t('board.showMore', { count: Math.min(PAGE, group.rows.length - shown) })} variant="ghost" size="sm" muted onPress={() => setShown((count) => count + PAGE)} /> : null}
     </View>
   )
 }
 
 /** A card: the title, then each card property that has a value. A long press offers "Move to…". */
 function Card({ row, properties, ctx, onMove }: { row: Row; properties: Property[]; ctx: ViewContext; onMove?: () => void }) {
+  const { t } = useTranslation(['database', 'common'])
   const filled = filledProperties(row, properties)
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={row.title || 'Untitled'}
-      accessibilityHint={onMove ? 'Long press to move it to another group' : undefined}
+      accessibilityLabel={row.title || t('common:untitled')}
+      accessibilityHint={onMove ? t('mobile.view.moveHint') : undefined}
       onPress={() => router.push(`/docs/${row.id}`)}
       onLongPress={onMove}
       className="gap-1.5 rounded-md border border-border bg-card px-2.5 py-2 active:bg-muted"

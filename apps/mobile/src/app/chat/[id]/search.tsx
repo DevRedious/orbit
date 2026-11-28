@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Pressable, View } from 'react-native'
 import { TextInput } from '../../../ui/scaled'
 
@@ -15,6 +16,7 @@ import { Button, EmptyState, ErrorView, Icon, LoadingView, PickerSheet, Spinner,
 
 /** Search in a conversation (or all of them) with the web's filters. A result opens the message where it is. */
 export default function SearchScreen() {
+  const { t } = useTranslation('chat')
   const { id, q } = useLocalSearchParams<{ id: string; q?: string }>()
   const { user } = useOrbit()
   const { colors, scheme } = useTheme()
@@ -60,7 +62,7 @@ export default function SearchScreen() {
   )
 
   return (
-    <ChatSidePane title="Search">
+    <ChatSidePane title={t('panes.search.title')}>
       {/* the web's search field sits in the conversation header, behind its sheet; here it leads the filters */}
       <View className="p-2 gap-2 border-b border-border">
         <View className="h-9 flex-row items-center gap-2 px-2.5 rounded-lg bg-secondary/60">
@@ -71,8 +73,8 @@ export default function SearchScreen() {
             onChangeText={setInput}
             onSubmitEditing={() => setQuery(input.trim())}
             returnKeyType="search"
-            placeholder="Search"
-            accessibilityLabel={`Search in ${title}`}
+            placeholder={t('panes.search.title')}
+            accessibilityLabel={t('conversation.header.searchIn', { title })}
             placeholderTextColor={colors.mutedForeground}
             selectionColor={colors.primary}
             keyboardAppearance={scheme}
@@ -81,25 +83,25 @@ export default function SearchScreen() {
             className="font-noto text-[16px] leading-[1.45] flex-1 py-0 text-foreground"
           />
         </View>
-        <View accessibilityLabel="Filters" className="flex-row flex-wrap items-center gap-1.5">
-          {toggle('This conversation', thisConversation, () => setThisConversation(!thisConversation))}
+        <View accessibilityLabel={t('panes.search.filters')} className="flex-row flex-wrap items-center gap-1.5">
+          {toggle(t('panes.search.thisConversation'), thisConversation, () => setThisConversation(!thisConversation))}
           {/* the web's `Select` trigger at `sm` */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="From a member"
+            accessibilityLabel={t('panes.search.fromMember')}
             onPress={() => setPickAuthor(true)}
             className={`h-7 max-w-44 flex-row items-center gap-1.5 pl-2.5 pr-2 rounded-md border border-input ${scheme === 'dark' ? 'bg-input/30 active:bg-input/50' : 'active:bg-muted'}`}
           >
             <Text numberOfLines={1} className="shrink text-[14px] leading-[20px]">
-              {authorId ? `From ${words.nameOf(authorId)}` : 'From…'}
+              {authorId ? t('panes.search.fromPerson', { name: words.nameOf(authorId) }) : t('panes.search.fromAnyone')}
             </Text>
             <Icon name="chevronDown" size={16} color={colors.mutedForeground} />
           </Pressable>
-          {toggle('Has file', hasFile, () => setHasFile(!hasFile))}
+          {toggle(t('panes.search.hasFile'), hasFile, () => setHasFile(!hasFile))}
         </View>
       </View>
       {!searching ? (
-        <EmptyState icon="search" title="Search messages" description="Type in the search field, or choose a filter." />
+        <EmptyState icon="search" title={t('panes.search.idleTitle')} description={t('mobile.search.idleDescription')} />
       ) : search.isPending ? (
         <LoadingView />
       ) : search.isError ? (
@@ -107,9 +109,9 @@ export default function SearchScreen() {
       ) : hits.length === 0 ? (
         <EmptyState
           icon="search"
-          title={query ? `No results for "${query}"` : 'No results'}
-          description={thisConversation ? 'Nothing matches in this conversation.' : 'Try other words or remove a filter.'}
-          action={thisConversation ? <Button label="Search all conversations" variant="outline" size="sm" onPress={() => setThisConversation(false)} /> : undefined}
+          title={query ? t('panes.search.noResultsFor', { query }) : t('panes.search.noResults')}
+          description={thisConversation ? t('panes.search.nothingHere') : t('panes.search.tryOther')}
+          action={thisConversation ? <Button label={t('panes.search.searchAll')} variant="outline" size="sm" onPress={() => setThisConversation(false)} /> : undefined}
         />
       ) : (
         <FlatList
@@ -132,8 +134,7 @@ export default function SearchScreen() {
                   {/* a result names its conversation only when the search covers all of them */}
                   {!thisConversation && where ? (
                     <Text numberOfLines={1} className="shrink text-[12px] leading-[16px] text-muted-foreground">
-                      in {where.kind === 'dm' ? '' : '#'}
-                      {conversationTitle(where, people, user.id)}
+                      {t(where.kind === 'dm' ? 'panes.search.inDm' : 'panes.search.inChannel', { name: conversationTitle(where, people, user.id) })}
                     </Text>
                   ) : null}
                 </MessageByline>
@@ -154,7 +155,7 @@ export default function SearchScreen() {
                   <View className="flex-row items-center gap-1">
                     <Icon name="attach" size={14} color={colors.mutedForeground} />
                     <Text numberOfLines={1} className="shrink text-[12px] leading-[16px] text-muted-foreground">
-                      {files === 1 ? hit.message.attachments[0]!.file_name : `${files} files`}
+                      {files === 1 ? hit.message.attachments[0]!.file_name : t('panes.search.fileCount', { count: files })}
                     </Text>
                   </View>
                 ) : null}
@@ -165,8 +166,8 @@ export default function SearchScreen() {
       )}
       <PickerSheet
         visible={pickAuthor}
-        title="From"
-        options={[{ key: '', label: 'Anyone', selected: authorId === null }, ...[...people].sort((a, b) => a.name.localeCompare(b.name)).map((person) => ({ key: person.id, label: person.name, selected: person.id === authorId }))]}
+        title={t('mobile.search.from')}
+        options={[{ key: '', label: t('panes.search.anyone'), selected: authorId === null }, ...[...people].sort((a, b) => a.name.localeCompare(b.name)).map((person) => ({ key: person.id, label: person.name, selected: person.id === authorId }))]}
         onSelect={(key) => {
           setAuthorId(key || null)
           setPickAuthor(false)

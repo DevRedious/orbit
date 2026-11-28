@@ -7,12 +7,16 @@ import { OPTION_COLORS, type CellValue, type Property, type Row, type SelectOpti
 import { cellOf, numberEditText, numberFromEditText, options, parseValue } from '@orbit/database/values'
 import { randomUUID } from 'expo-crypto'
 import { useState } from 'react'
-import { Pressable, Switch, View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import { Pressable, View } from 'react-native'
+
+import { i18n } from '../../i18n'
 
 import { parseTime } from '../../data/database'
 import { usePeople } from '../../queries'
 import { useTheme } from '../../theme'
 import { Avatar, Button, Icon, Input, Text } from '../../ui'
+import { Toggle } from '../settings/Shell'
 import { DayPicker } from '../tasks/DayPicker'
 import { SheetList, SheetNote, SheetRow, SheetSearch } from '../tasks/Sheet'
 import { ChoiceRow, Pill } from './cells'
@@ -30,6 +34,7 @@ export interface ValueEditorProps {
 
 export function ValueEditor(props: ValueEditorProps) {
   const { property, row, onCommit, onDone } = props
+  const { t } = useTranslation(['database', 'common'])
   const value = cellOf(row, property)
   switch (property.type) {
     case 'text':
@@ -57,7 +62,7 @@ export function ValueEditor(props: ValueEditorProps) {
               return onDone()
             }
             const number = numberFromEditText(property, text)
-            if (number === null) return 'Enter a number.'
+            if (number === null) return t('cells.invalidNumber')
             if (value?.kind !== 'number' || value.number !== number) onCommit({ kind: 'number', number })
             onDone()
           }}
@@ -76,7 +81,7 @@ export function ValueEditor(props: ValueEditorProps) {
               return onDone()
             }
             const url = parseValue(property, trimmed)
-            if (!url) return 'Enter a link that starts with http:// or https://.'
+            if (!url) return t('cells.invalidUrl')
             if (value?.kind !== 'url' || value.url !== trimmed) onCommit(url)
             onDone()
           }}
@@ -96,7 +101,7 @@ export function ValueEditor(props: ValueEditorProps) {
               return onDone()
             }
             const next = parseValue(property, trimmed)
-            if (!next) return property.type === 'email' ? 'Enter an email address.' : 'Enter a phone number (digits, spaces and + - ( ) .).'
+            if (!next) return property.type === 'email' ? t('cells.invalidEmail') : t('cells.invalidPhone')
             if (value?.kind !== 'text' || value.text !== trimmed) onCommit(next)
             onDone()
           }}
@@ -135,6 +140,7 @@ function TextForm({ initial, label, multiline = false, keyboard, onSave }: {
   keyboard?: 'decimal-pad' | 'url' | 'email-address' | 'phone-pad'
   onSave: (text: string) => string | void
 }) {
+  const { t } = useTranslation(['database', 'common'])
   const [text, setText] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const save = () => setError(onSave(text) ?? null)
@@ -155,7 +161,7 @@ function TextForm({ initial, label, multiline = false, keyboard, onSave }: {
         error={error ?? undefined}
       />
       <View className="flex-row justify-end">
-        <Button label="Save" onPress={save} />
+        <Button label={t('common:save')} onPress={save} />
       </View>
     </View>
   )
@@ -163,6 +169,7 @@ function TextForm({ initial, label, multiline = false, keyboard, onSave }: {
 
 function ChoiceEditor({ property, row, onCommit, onOptions, onDone }: ValueEditorProps) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const multi = property.type === 'multi_select'
@@ -205,21 +212,22 @@ function ChoiceEditor({ property, row, onCommit, onOptions, onDone }: ValueEdito
 
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder={onOptions ? 'Search or create an option…' : 'Search options…'} />
+      <SheetSearch value={query} onChange={setQuery} placeholder={onOptions ? t('cells.searchOrCreateOption') : t('cells.searchOptions')} />
       <SheetList>
         {shown.map((option) => (
           <ChoiceRow key={option.id} label={option.name} checked={selected.includes(option.id)} onPress={() => pick(option.id)}>
             <Pill color={option.color} label={option.name} dot={property.type === 'status'} />
           </ChoiceRow>
         ))}
-        {canCreate ? <SheetRow label={`${creating ? 'Creating' : 'Create'} “${trimmed}”`} leading={<Icon name="plus" size={18} color={colors.mutedForeground} />} onPress={() => void create()} /> : null}
-        {shown.length === 0 && !canCreate ? <SheetNote>No options</SheetNote> : null}
+        {canCreate ? <SheetRow label={t(creating ? 'mobile.value.creating' : 'mobile.value.create', { name: trimmed })} leading={<Icon name="plus" size={18} color={colors.mutedForeground} />} onPress={() => void create()} /> : null}
+        {shown.length === 0 && !canCreate ? <SheetNote>{t('cells.noOptions')}</SheetNote> : null}
       </SheetList>
     </>
   )
 }
 
 function PersonEditor({ ids, onCommit }: { ids: string[]; onCommit: (value: CellValue | null) => void }) {
+  const { t } = useTranslation(['database', 'common'])
   const people = usePeople()
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
@@ -230,12 +238,12 @@ function PersonEditor({ ids, onCommit }: { ids: string[]; onCommit: (value: Cell
   }
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder="Search people…" />
+      <SheetSearch value={query} onChange={setQuery} placeholder={t('cells.searchPeople')} />
       <SheetList>
         {shown.map((person) => (
           <SheetRow key={person.id} label={person.name} leading={<Avatar id={person.id} name={person.name} size={20} />} checked={ids.includes(person.id)} onPress={() => toggle(person.id)} />
         ))}
-        {shown.length === 0 ? <SheetNote>No people</SheetNote> : null}
+        {shown.length === 0 ? <SheetNote>{t('cells.noPeople')}</SheetNote> : null}
       </SheetList>
     </>
   )
@@ -244,6 +252,7 @@ function PersonEditor({ ids, onCommit }: { ids: string[]; onCommit: (value: Cell
 type DateField = 'start' | 'end'
 
 function DateEditor({ value, onCommit, onDone }: ValueEditorProps & { value: Extract<CellValue, { kind: 'date' }> | null }) {
+  const { t } = useTranslation(['database', 'common'])
   const start = value ? localParts(value.date.start) : null
   const end = value?.date.end ? localParts(value.date.end) : null
   const [hasEnd, setHasEnd] = useState(end !== null)
@@ -263,12 +272,12 @@ function DateEditor({ value, onCommit, onDone }: ValueEditorProps & { value: Ext
   }
   return (
     <SheetList>
-      <DateRow label={hasEnd ? 'Start' : 'Date'} day={current.start} active={picking === 'start'} onPress={() => setPicking(picking === 'start' ? null : 'start')} />
+      <DateRow label={hasEnd ? t('mobile.value.start') : t('filter.date')} day={current.start} active={picking === 'start'} onPress={() => setPicking(picking === 'start' ? null : 'start')} />
       {picking === 'start' ? <DayPicker value={current.start ? localDate(current.start) : new Date()} onPick={(day) => pickDay('start', day)} onCancel={() => setPicking(null)} /> : null}
-      {hasEnd ? <DateRow label="End" day={current.end} active={picking === 'end'} onPress={() => setPicking(picking === 'end' ? null : 'end')} /> : null}
+      {hasEnd ? <DateRow label={t('mobile.value.end')} day={current.end} active={picking === 'end'} onPress={() => setPicking(picking === 'end' ? null : 'end')} /> : null}
       {hasEnd && picking === 'end' ? <DayPicker value={localDate(current.end ?? current.start ?? dayOf(new Date()))} onPick={(day) => pickDay('end', day)} onCancel={() => setPicking(null)} /> : null}
       <SwitchRow
-        label="End date"
+        label={t('cells.endDate')}
         value={hasEnd}
         onChange={(checked) => {
           setHasEnd(checked)
@@ -277,7 +286,7 @@ function DateEditor({ value, onCommit, onDone }: ValueEditorProps & { value: Ext
         }}
       />
       <SwitchRow
-        label="Include time"
+        label={t('cells.includeTime')}
         value={withTime}
         onChange={(checked) => {
           setWithTime(checked)
@@ -286,13 +295,13 @@ function DateEditor({ value, onCommit, onDone }: ValueEditorProps & { value: Ext
       />
       {withTime && current.start ? (
         <View className="flex-row gap-2 px-4 pb-2">
-          <TimeField label="Start time" value={startTime} onChange={setStartTime} onSave={(time) => save({ startTime: time })} />
-          {hasEnd && current.end ? <TimeField label="End time" value={endTime} onChange={setEndTime} onSave={(time) => save({ endTime: time })} /> : null}
+          <TimeField label={t('cells.startTime')} value={startTime} onChange={setStartTime} onSave={(time) => save({ startTime: time })} />
+          {hasEnd && current.end ? <TimeField label={t('cells.endTime')} value={endTime} onChange={setEndTime} onSave={(time) => save({ endTime: time })} /> : null}
         </View>
       ) : null}
       {value ? (
         <SheetRow
-          label="Clear"
+          label={t('common:clear')}
           icon="close"
           onPress={() => {
             onCommit(null)
@@ -306,21 +315,21 @@ function DateEditor({ value, onCommit, onDone }: ValueEditorProps & { value: Ext
 
 function DateRow({ label, day, active, onPress }: { label: string; day: string | null; active: boolean; onPress: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['database', 'common'])
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${day ?? 'none'}`} onPress={onPress} className="min-h-11 flex-row items-center gap-3 px-4 active:bg-accent">
+    <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.value.dateLabel', { label, day: day ?? t('mobile.value.none') })} onPress={onPress} className="min-h-11 flex-row items-center gap-3 px-4 active:bg-accent">
       <Icon name="calendar" size={18} color={colors.mutedForeground} />
       <Text className="font-noto-medium text-[14px] flex-1">{label}</Text>
-      <Text className={`text-[14px] ${active ? 'text-primary' : day ? 'text-foreground' : 'text-muted-foreground'}`}>{day ? localDate(day).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Pick a day'}</Text>
+      <Text className={`text-[14px] ${active ? 'text-primary' : day ? 'text-foreground' : 'text-muted-foreground'}`}>{day ? localDate(day).toLocaleDateString(i18n.language, { dateStyle: 'medium' }) : t('mobile.value.pickDay')}</Text>
     </Pressable>
   )
 }
 
 function SwitchRow({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
-  const { colors } = useTheme()
   return (
     <View className="min-h-11 flex-row items-center justify-between px-4">
       <Text className="font-noto-medium text-[14px]">{label}</Text>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: colors.primary, false: colors.input }} />
+      <Toggle label={label} value={value} onChange={onChange} />
     </View>
   )
 }

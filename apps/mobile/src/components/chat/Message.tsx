@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system'
 import { useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Image, Modal, Platform, Pressable, Share, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -12,6 +13,7 @@ import { useOrbit } from '../../orbit-context'
 import { cssColors, useTheme } from '../../theme'
 import { Avatar, Icon, IconButton, Spinner, Text } from '../../ui'
 import { Emoji } from './EmojiPicker'
+import { LinkCards } from './LinkCards'
 
 /** What a message row needs from the screen: names, the shown text of a body, and what a tap does. */
 export interface MessageHandlers {
@@ -38,6 +40,7 @@ export interface MessageHandlers {
  * reactions and the thread summary. A long press opens the action sheet.
  */
 export function MessageItem({ message, groupStart, highlighted = false, handlers }: { message: MessageRecord; groupStart: boolean; highlighted?: boolean; handlers: MessageHandlers }) {
+  const { t } = useTranslation(['chat', 'common'])
   const { colors, scheme } = useTheme()
   const { user } = useOrbit()
   const [revealed, setRevealed] = useState(false)
@@ -46,11 +49,11 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
   const mentioned = message.mentions.user_ids.includes(user.id) || message.mentions.channel || message.mentions.here
 
   if (message.kind !== 'message') {
-    const what = message.kind === 'join' ? 'joined' : message.kind === 'leave' ? 'left' : 'pinned a message'
+    const what = message.kind === 'join' ? 'messages.rows.system.join' : message.kind === 'leave' ? 'messages.rows.system.leave' : 'messages.rows.system.pin'
     return (
       // the web `SystemRow`: the name a little brighter, the time 8px after the text
       <Text className="text-[12px] leading-[16px] px-4 py-1 text-muted-foreground">
-        <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground/80">{author}</Text> {what}
+        <Trans t={t} i18nKey={what} values={{ name: author }} components={{ author: <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground/80" /> }} />
         <Text className="text-[12px] leading-[16px] text-muted-foreground">{'  '}{timeOfDay(message.created_at)}</Text>
       </Text>
     )
@@ -60,8 +63,8 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Message from a person you blocked"
-        accessibilityHint="Shows the message"
+        accessibilityLabel={t('messages.rows.blocked')}
+        accessibilityHint={t('mobile.message.showsMessage')}
         onPress={() => setRevealed(true)}
         onLongPress={() => handlers.onLongPress(message)}
         delayLongPress={350}
@@ -70,25 +73,25 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
         <View className="w-7.5 items-center">
           <Icon name="eyeSlash" size={16} color={colors.mutedForeground} />
         </View>
-        <Text className="flex-1 text-[13px] leading-[20px] text-muted-foreground">Message from a person you blocked</Text>
-        <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">Show</Text>
+        <Text className="flex-1 text-[13px] leading-[20px] text-muted-foreground">{t('messages.rows.blocked')}</Text>
+        <Text className="font-noto-medium text-[12px] leading-[16px] text-muted-foreground">{t('messages.rows.showBlocked')}</Text>
       </Pressable>
     )
   }
 
-  const body = message.deleted ? 'Message deleted.' : handlers.text(message.body)
+  const body = message.deleted ? t('mobile.message.deleted') : handlers.text(message.body)
   return (
     <Pressable
       onLongPress={() => handlers.onLongPress(message)}
       delayLongPress={350}
-      accessibilityHint="Long press for actions"
+      accessibilityHint={t('mobile.message.longPressHint')}
       className={`${highlighted ? 'bg-primary/12' : mentioned ? 'bg-primary/8' : ''} ${groupStart ? 'mt-2' : 'mt-0'}`}
     >
-      {message.reply_to ? <Quote author={handlers.nameOf(message.reply_to.author_id)} body={message.reply_to.sticker && !message.reply_to.body ? 'Sticker' : handlers.text(message.reply_to.body)} /> : null}
+      {message.reply_to ? <Quote author={handlers.nameOf(message.reply_to.author_id)} body={message.reply_to.sticker && !message.reply_to.body ? t('mobile.message.sticker') : handlers.text(message.reply_to.body)} /> : null}
       <View className={`flex-row gap-2 px-3 pb-0.5 ${groupStart ? 'pt-1' : 'pt-0.5'}`}>
         <View className="w-7.5 pt-0.5">
           {groupStart ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Open ${author}`} onPress={() => handlers.onOpenPerson(message)}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.open', { name: author })} onPress={() => handlers.onOpenPerson(message)}>
               <Avatar id={message.author_id} name={author} size={30} />
             </Pressable>
           ) : null}
@@ -106,7 +109,7 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
           {message.forwarded ? (
             <View className="flex-row items-center gap-1">
               <Icon name="forward" size={12} color={colors.mutedForeground} />
-              <Text className="text-[12px] leading-[16px] text-muted-foreground">Forwarded from {handlers.nameOf(message.forwarded.author_id)}</Text>
+              <Text className="text-[12px] leading-[16px] text-muted-foreground">{t('mobile.message.forwardedFrom', { name: handlers.nameOf(message.forwarded.author_id) })}</Text>
             </View>
           ) : null}
           {body ? (
@@ -123,10 +126,11 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
                       part.text
                     ),
                   )}
-              {message.edited_at && !message.deleted ? <Text className="text-[11px] text-muted-foreground"> (edited)</Text> : null}
+              {message.edited_at && !message.deleted ? <Text className="text-[11px] text-muted-foreground"> {t('messages.body.edited')}</Text> : null}
             </Text>
           ) : null}
-          {message.sticker ? <Sticker url={message.sticker.url} name={message.sticker.name} /> : message.sticker_id && !message.deleted ? <Text className="text-[12px] text-muted-foreground">Sticker was deleted</Text> : null}
+          {message.deleted ? null : <LinkCards body={message.body} />}
+          {message.sticker ? <Sticker url={message.sticker.url} name={message.sticker.name} /> : message.sticker_id && !message.deleted ? <Text className="text-[12px] text-muted-foreground">{t('messages.body.stickerDeleted')}</Text> : null}
           {!message.deleted && message.attachments.length > 0 ? <Attachments files={message.attachments} hasText={body !== ''} /> : null}
           {!message.deleted && message.reactions.length > 0 ? (
             <View className="flex-row flex-wrap gap-1 mt-1">
@@ -137,7 +141,7 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
                     key={reaction.emoji}
                     accessibilityRole="button"
                     accessibilityState={{ selected: own }}
-                    accessibilityLabel={`${reaction.emoji} ${reaction.user_ids.length}, ${reaction.user_ids.map(handlers.nameOf).join(', ')} reacted`}
+                    accessibilityLabel={t('messages.reactions.label', { emoji: reaction.emoji, count: reaction.user_ids.length, names: reaction.user_ids.map(handlers.nameOf).join(', ') })}
                     onPress={() => handlers.onReact(message, reaction.emoji)}
                     onLongPress={() => handlers.onLongPress(message)}
                     className={`h-6.5 min-w-11 flex-row items-center justify-center gap-1 px-2 rounded-full border ${own ? 'border-primary/40 bg-primary/10' : 'border-border bg-muted/50'} active:scale-97`}
@@ -149,7 +153,7 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
               })}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Add reaction"
+                accessibilityLabel={t('messages.actions.addReaction')}
                 onPress={() => handlers.onAddReaction(message)}
                 className="h-6.5 w-8.5 items-center justify-center rounded-full border border-border active:bg-muted"
               >
@@ -181,13 +185,14 @@ function Quote({ author, body }: { author: string; body: string }) {
 
 /** "2 replies · last reply 5m ago" with the last reply's preview, behind a 2px guide line. Opens the thread. */
 function ReplySummary({ message, handlers }: { message: MessageRecord; handlers: MessageHandlers }) {
+  const { t } = useTranslation('chat')
   const reply = message.last_reply
-  const replies = `${message.reply_count} ${message.reply_count === 1 ? 'reply' : 'replies'}`
+  const replies = t('messages.rows.replyCount', { count: message.reply_count })
   const unread = handlers.threadUnread?.(message.id) ?? false
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open thread, ${replies}${unread ? ', unread replies' : ''}`}
+      accessibilityLabel={unread ? t('mobile.message.openThreadUnread', { replies }) : t('mobile.message.openThread', { replies })}
       onPress={() => handlers.onOpenThread?.(message)}
       className="mt-1.5 -ml-1 py-1 pl-1 pr-2 rounded-md active:bg-muted"
     >
@@ -199,14 +204,14 @@ function ReplySummary({ message, handlers }: { message: MessageRecord; handlers:
               {reply.bot_name ?? handlers.nameOf(reply.author_id)}
             </Text>
             <Text numberOfLines={1} className="text-[13px] leading-[17px] shrink text-muted-foreground">
-              {reply.sticker ? 'Sticker' : handlers.text(reply.body)}
+              {reply.sticker ? t('mobile.message.sticker') : handlers.text(reply.body)}
             </Text>
           </View>
         ) : null}
         <View className="flex-row items-center gap-1.5">
           {unread ? <View className="size-1.5 bg-primary" /> : null}
           <Text className={`text-[12px] leading-[16px] ${unread ? 'font-noto-bold text-foreground' : 'font-noto-medium text-foreground/90'}`}>{replies}</Text>
-          {message.last_reply_at ? <Text className={`text-[12px] leading-[16px] text-muted-foreground ${unread ? 'font-noto-semibold' : ''}`}>last reply {relativeAgo(message.last_reply_at)}</Text> : null}
+          {message.last_reply_at ? <Text className={`text-[12px] leading-[16px] text-muted-foreground ${unread ? 'font-noto-semibold' : ''}`}>{t('messages.replySummary.lastReply', { time: relativeAgo(message.last_reply_at) })}</Text> : null}
         </View>
       </View>
     </Pressable>
@@ -214,12 +219,14 @@ function ReplySummary({ message, handlers }: { message: MessageRecord; handlers:
 }
 
 function Sticker({ url, name }: { url: string; name: string }) {
+  const { t } = useTranslation('chat')
   const image = useServerImage()
-  return <Image accessibilityLabel={`Sticker ${name}`} source={image(url)} className="size-30 mt-1" resizeMode="contain" />
+  return <Image accessibilityLabel={t('mobile.message.stickerNamed', { name })} source={image(url)} className="size-30 mt-1" resizeMode="contain" />
 }
 
 /** The web `Attachments` at phone size: images in a grid (one alone up to 300px high), other files as cards. */
 export function Attachments({ files, hasText }: { files: readonly ChatFileRecord[]; hasText: boolean }) {
+  const { t } = useTranslation('chat')
   const image = useServerImage()
   const { width: screen } = useWindowDimensions()
   const [viewing, setViewing] = useState<ChatFileRecord | null>(null)
@@ -236,7 +243,7 @@ export function Attachments({ files, hasText }: { files: readonly ChatFileRecord
       {images.length > 0 ? (
         <View className="flex-row flex-wrap gap-1" style={{ maxWidth }}>
           {images.slice(0, 4).map((file, index) => (
-            <Pressable key={file.id} accessibilityRole="imagebutton" accessibilityLabel={`Open image ${file.file_name}`} onPress={() => setViewing(file)}>
+            <Pressable key={file.id} accessibilityRole="imagebutton" accessibilityLabel={t('panes.files.openImage', { name: file.file_name })} onPress={() => setViewing(file)}>
               <Image
                 source={image(file.url)}
                 className="rounded-md bg-muted" style={single ? singleSize : { width: cell, height: cell }}
@@ -269,6 +276,7 @@ const fit = (width: number, height: number, maxWidth: number, maxHeight: number)
  * iOS, the app for its type on Android), where it can be saved or shared.
  */
 export function useOpenFile() {
+  const { t } = useTranslation('chat')
   const { session } = useOrbit()
   const image = useServerImage()
   const [opening, setOpening] = useState<string | null>(null)
@@ -281,7 +289,7 @@ export function useOpenFile() {
       if (await local.canPreview()) await local.preview()
       else await Share.share({ url: local.uri, title: file.file_name })
     } catch (error) {
-      showError(`Could not open ${file.file_name}`, error)
+      showError(t('mobile.errors.openFile', { name: file.file_name }), error)
     } finally {
       setOpening(null)
     }
@@ -290,15 +298,16 @@ export function useOpenFile() {
 }
 
 function FileCard({ file }: { file: ChatFileRecord }) {
+  const { t } = useTranslation('chat')
   const { colors } = useTheme()
   const { open, opening } = useOpenFile()
   if (file.deleted) {
     return (
-      <View accessibilityLabel={`Deleted file ${file.file_name}`} className="max-w-112 flex-row items-center gap-3 p-3 rounded-lg border border-dashed border-border">
+      <View accessibilityLabel={t('mobile.message.deletedFile', { name: file.file_name })} className="max-w-112 flex-row items-center gap-3 p-3 rounded-lg border border-dashed border-border">
         <Icon name="attach" size={28} color={colors.mutedForeground} />
         <View className="flex-1 min-w-0">
-          <Text className="font-noto-medium text-[14px] leading-[20px] text-muted-foreground">Deleted file</Text>
-          <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground">{file.file_name} · an admin deleted it</Text>
+          <Text className="font-noto-medium text-[14px] leading-[20px] text-muted-foreground">{t('panes.files.deletedFile')}</Text>
+          <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground">{t('mobile.message.deletedByAdmin', { name: file.file_name })}</Text>
         </View>
       </View>
     )
@@ -306,7 +315,7 @@ function FileCard({ file }: { file: ChatFileRecord }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open ${file.file_name}, ${fileSize(file.size_bytes)}`}
+      accessibilityLabel={t('mobile.message.openFile', { name: file.file_name, size: fileSize(file.size_bytes) })}
       onPress={() => void open(file)}
       className="max-w-112 flex-row items-center gap-3 p-3 rounded-lg border border-border bg-background active:bg-muted"
     >
@@ -324,6 +333,7 @@ function FileCard({ file }: { file: ChatFileRecord }) {
 
 /** An image of a message over the whole screen, with its name, Close and Open (save or share). */
 export function ImageViewer({ file, onClose }: { file: ChatFileRecord | null; onClose: () => void }) {
+  const { t } = useTranslation(['chat', 'common'])
   const image = useServerImage()
   const { open, opening } = useOpenFile()
   // Read outside the Modal: a SafeAreaView inside a full-screen iOS Modal measures no insets, and the bar sat under the status bar.
@@ -332,11 +342,11 @@ export function ImageViewer({ file, onClose }: { file: ChatFileRecord | null; on
     <Modal visible={file !== null} animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <View className="flex-1 bg-black" style={{ paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <View className="h-12 flex-row items-center gap-2 px-2">
-          <IconButton icon="x" label="Close" size={36} iconSize={22} color={cssColors.white} onPress={onClose} />
+          <IconButton icon="x" label={t('common:close')} size={36} iconSize={22} color={cssColors.white} onPress={onClose} />
           <Text numberOfLines={1} className="font-noto-medium text-[14px] flex-1 text-white">
             {file?.file_name}
           </Text>
-          {file ? opening ? <Spinner color={cssColors.white} /> : <IconButton icon="download" label="Open or save" size={36} iconSize={22} color={cssColors.white} onPress={() => void open(file)} /> : null}
+          {file ? opening ? <Spinner color={cssColors.white} /> : <IconButton icon="download" label={t('mobile.message.openOrSave')} size={36} iconSize={22} color={cssColors.white} onPress={() => void open(file)} /> : null}
         </View>
         {file ? <Image accessibilityLabel={file.file_name} source={image(file.url)} className="flex-1" resizeMode="contain" /> : null}
       </View>

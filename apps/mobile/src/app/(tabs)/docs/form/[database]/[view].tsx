@@ -1,5 +1,6 @@
 import { repairConfig } from '@orbit/database/view'
 import { router, useLocalSearchParams } from 'expo-router'
+import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { FormFill } from '../../../../../components/database/FormFill'
@@ -13,6 +14,7 @@ import { ErrorView, IconButton, LoadingView, PaneHeader, SafeAreaView, Text } fr
  */
 export default function FormScreen() {
   const { colors } = useTheme()
+  const { t } = useTranslation('database')
   const params = useLocalSearchParams<{ database: string; view: string; link?: string }>()
   const databaseId = params.database ?? ''
   const query = useDatabase(databaseId, params.link ?? '')
@@ -24,9 +26,9 @@ export default function FormScreen() {
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <PaneHeader className="min-h-12 px-3">
-        <IconButton icon="back" label="Back" color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate(`/docs/${databaseId}`))} />
+        <IconButton icon="back" label={t('formPage.back')} color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate(`/docs/${databaseId}`))} />
         <Text numberOfLines={1} className="font-noto-semibold text-[13px] flex-1 min-w-0">
-          {database?.database.title || 'Form'}
+          {database?.database.title || t('formPage.form')}
         </Text>
       </PaneHeader>
       {database && view ? (
@@ -35,8 +37,8 @@ export default function FormScreen() {
         <ErrorView error={query.error} onRetry={() => void query.refetch()} />
       ) : database ? (
         <View className="items-center gap-1 px-6 py-10">
-          <Text className="text-[14px] text-muted-foreground">Form not found</Text>
-          <Text className="text-center text-[12px] text-muted-foreground">This form was deleted.</Text>
+          <Text className="text-[14px] text-muted-foreground">{t('formPage.notFound')}</Text>
+          <Text className="text-center text-[12px] text-muted-foreground">{t('formPage.notFoundHint')}</Text>
         </View>
       ) : (
         <LoadingView />

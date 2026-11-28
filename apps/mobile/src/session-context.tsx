@@ -1,8 +1,11 @@
+import { ApiProblem } from '@orbit/api/problem'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react'
 
 import { createClient, currentUser, type OrbitClient, signOut as endSession, type User } from './data/orbit'
 import { launchErrorEndsSession } from './data/session-launch'
+import { i18n } from './i18n'
+import { problemMessage } from './i18n/problem'
 import { clearSession, loadSession, saveSession, type StoredSession } from './session'
 
 export type SessionState =
@@ -24,7 +27,8 @@ interface SessionContextValue {
 
 const SessionContext = createContext<SessionContextValue | null>(null)
 
-export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+/** An error's message to show: a known server problem in the UI language, else its own text. */
+export const errorMessage = (error: unknown) => (error instanceof ApiProblem ? problemMessage(error, error.message) : error instanceof Error ? error.message : String(error))
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -46,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       session.server,
       () => session.token,
       () => {
-        if (current.current === session) void end('Your session ended. Sign in again.')
+        if (current.current === session) void end(i18n.t('auth:mobile.sessionEnded'))
       },
       // a write the workspace's subscription refused: fetch the billing state again, so the banner shows at once
       () => void queryClient.invalidateQueries({ queryKey: ['billing'] }),

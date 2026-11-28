@@ -4,11 +4,12 @@
  */
 import { router } from 'expo-router'
 import { type ReactNode, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Platform, Pressable, View } from 'react-native'
 
 import type { Person } from '../../data/chat'
 import type { TaskRecurrence, TaskRecurrenceBase, TaskRecurrenceFrequency } from '@orbit/api/generated/types.gen'
-import { DEFAULT_RECURRENCE, MAX_RECURRENCE_INTERVAL, normalizeRecurrence, RECURRENCE_FREQUENCIES, RECURRENCE_WEEKDAYS, recurrenceUnit } from '@orbit/api/recurrence'
+import { DEFAULT_RECURRENCE, MAX_RECURRENCE_INTERVAL, normalizeRecurrence, RECURRENCE_FREQUENCIES, RECURRENCE_WEEKDAYS } from '@orbit/api/recurrence'
 
 import type { LabelRecord, StatusRecord, TaskRecord } from '../../data/orbit'
 import { canInProject } from '../../data/permissions'
@@ -70,9 +71,10 @@ export function StatusChoices({ statuses, value, onSelect }: { statuses: readonl
 
 /** Opens the project's settings from an empty milestone or cycle picker. */
 function SettingsLink({ projectId, onOpen }: { projectId: string; onOpen: () => void }) {
+  const { t } = useTranslation('tasks')
   return (
     <SheetRow
-      label="Open project settings"
+      label={t('projectSettings.open')}
       icon="settings"
       onPress={() => {
         onOpen()
@@ -85,6 +87,7 @@ function SettingsLink({ projectId, onOpen }: { projectId: string; onOpen: () => 
 /** The project's milestones in their order, with their progress, and No milestone. One tap picks and closes. */
 export function MilestoneChoices({ projectId, value, onSelect, onOpenSettings }: { projectId: string; value: string | null; onSelect: (milestoneId: string | null) => void; /** Offers project settings when the list is empty (not in the New task dialog, which would lose its draft). */ onOpenSettings?: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const milestones = useMilestones(projectId)
   const rows = sortMilestones(milestones.data ?? [])
   return (
@@ -99,12 +102,12 @@ export function MilestoneChoices({ projectId, value, onSelect, onOpenSettings }:
           onPress={() => onSelect(milestone.id)}
         />
       ))}
-      {value ? <SheetRow label="No milestone" icon="close" onPress={() => onSelect(null)} /> : null}
-      {milestones.isPending ? <SheetNote>Loading milestones…</SheetNote> : null}
-      {milestones.isError ? <SheetNote tone="destructive">Could not load the milestones.</SheetNote> : null}
+      {value ? <SheetRow label={t('milestone.none')} icon="close" onPress={() => onSelect(null)} /> : null}
+      {milestones.isPending ? <SheetNote>{t('milestones.loading')}</SheetNote> : null}
+      {milestones.isError ? <SheetNote tone="destructive">{t('milestones.loadFailedShort')}</SheetNote> : null}
       {milestones.isSuccess && rows.length === 0 ? (
         <>
-          <SheetNote>This project has no milestones yet. Add them in the project settings.</SheetNote>
+          <SheetNote>{t('milestones.emptyHint')}</SheetNote>
           {onOpenSettings ? <SettingsLink projectId={projectId} onOpen={onOpenSettings} /> : null}
         </>
       ) : null}
@@ -115,6 +118,7 @@ export function MilestoneChoices({ projectId, value, onSelect, onOpenSettings }:
 /** The project's cycles, the current one first and marked, then the upcoming and past ones, and No cycle. */
 export function CycleChoices({ projectId, value, onSelect, onOpenSettings }: { projectId: string; value: string | null; onSelect: (cycleId: string | null) => void; onOpenSettings?: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const cycles = useCycles(projectId)
   const now = new Date()
   const rows = cyclesForPicker(cycles.data ?? [], now)
@@ -125,20 +129,20 @@ export function CycleChoices({ projectId, value, onSelect, onOpenSettings }: { p
         return (
           <SheetRow
             key={cycle.id}
-            label={timing === 'current' ? `${cycleLabel(cycle)} · Current` : cycleLabel(cycle)}
-            subtitle={timing === 'past' ? `${cycleDates(cycle)} · Ended` : cycleDates(cycle)}
+            label={timing === 'current' ? `${cycleLabel(cycle)} · ${t('cycle.currentTag')}` : cycleLabel(cycle)}
+            subtitle={timing === 'past' ? `${cycleDates(cycle)} · ${t('cycle.ended')}` : cycleDates(cycle)}
             leading={<Icon name="refresh" size={18} color={timing === 'current' ? colors.primary : colors.mutedForeground} />}
             checked={cycle.id === value}
             onPress={() => onSelect(cycle.id)}
           />
         )
       })}
-      {value ? <SheetRow label="No cycle" icon="close" onPress={() => onSelect(null)} /> : null}
-      {cycles.isPending ? <SheetNote>Loading cycles…</SheetNote> : null}
-      {cycles.isError ? <SheetNote tone="destructive">Could not load the cycles.</SheetNote> : null}
+      {value ? <SheetRow label={t('cycle.none')} icon="close" onPress={() => onSelect(null)} /> : null}
+      {cycles.isPending ? <SheetNote>{t('cycles.loading')}</SheetNote> : null}
+      {cycles.isError ? <SheetNote tone="destructive">{t('cycles.loadFailedShort')}</SheetNote> : null}
       {cycles.isSuccess && rows.length === 0 ? (
         <>
-          <SheetNote>This project has no cycles yet. Add them in the project settings.</SheetNote>
+          <SheetNote>{t('cycles.emptyHint')}</SheetNote>
           {onOpenSettings ? <SettingsLink projectId={projectId} onOpen={onOpenSettings} /> : null}
         </>
       ) : null}
@@ -148,30 +152,32 @@ export function CycleChoices({ projectId, value, onSelect, onOpenSettings }: { p
 
 /** The estimate points, a value set elsewhere (an import's 4) at the top, and No estimate. */
 export function EstimateChoices({ value, onSelect }: { value: number | null; onSelect: (estimate: number | null) => void }) {
+  const { t } = useTranslation('tasks')
   const choices = value !== null && !ESTIMATE_CHOICES.includes(value) ? [value, ...ESTIMATE_CHOICES] : ESTIMATE_CHOICES
   return (
     <SheetList>
       {choices.map((points) => (
         <SheetRow key={points} label={estimateLabel(points)} icon="chart" checked={points === value} onPress={() => onSelect(points)} />
       ))}
-      {value !== null ? <SheetRow label="No estimate" icon="close" onPress={() => onSelect(null)} /> : null}
+      {value !== null ? <SheetRow label={t('estimate.none')} icon="close" onPress={() => onSelect(null)} /> : null}
     </SheetList>
   )
 }
 
 /** The workspace members with a check each: every tap changes the assignees and the sheet stays open. */
 export function PeopleChoices({ people, value, onChange }: { people: readonly Person[]; value: readonly string[]; onChange: (ids: string[]) => void }) {
+  const { t } = useTranslation('tasks')
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
   const shown = people.filter((person) => !needle || person.name.toLowerCase().includes(needle))
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder="Change assignees…" />
+      <SheetSearch value={query} onChange={setQuery} placeholder={t('assignee.changePlaceholder')} />
       <SheetList>
         {shown.map((person) => (
           <SheetRow key={person.id} label={person.name} leading={<Avatar id={person.id} name={person.name} size={20} />} checked={value.includes(person.id)} onPress={() => onChange(toggleId(value, person.id))} />
         ))}
-        {shown.length === 0 ? <SheetNote>No members match.</SheetNote> : null}
+        {shown.length === 0 ? <SheetNote>{t('assignee.noMatch')}</SheetNote> : null}
       </SheetList>
     </>
   )
@@ -185,6 +191,7 @@ export function PeopleChoices({ people, value, onChange }: { people: readonly Pe
  */
 export function LabelChoices({ projectId, value, onChange }: { projectId: string; value: readonly string[]; onChange: (ids: string[]) => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const labels = useLabels()
   const create = useCreateLabel()
   const { workspace } = useOrbit()
@@ -216,29 +223,30 @@ export function LabelChoices({ projectId, value, onChange }: { projectId: string
   }
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder={own.length > 0 || !canCreate ? 'Change labels…' : 'New label name…'} />
+      <SheetSearch value={query} onChange={setQuery} placeholder={own.length > 0 || !canCreate ? t('labels.changePlaceholder') : t('labels.newNamePlaceholder')} />
       <SheetList>
         {rows.map((label) => (
           <SheetRow key={label.id} label={label.name} leading={<Dot color={label.color} />} checked={value.includes(label.id)} onPress={() => toggle(label.id)} />
         ))}
         {name ? (
           <>
-            <SheetRow label={`${create.isPending ? 'Creating' : 'Create'} “${name}”`} leading={<Icon name="plus" size={18} color={colors.mutedForeground} />} onPress={add} />
+            <SheetRow label={create.isPending ? t('labels.creatingNamed', { name }) : t('labels.createNamed', { name })} leading={<Icon name="plus" size={18} color={colors.mutedForeground} />} onPress={add} />
             <Swatches value={color} onChange={setPicked} />
           </>
         ) : null}
-        {own.length === 0 && !query.trim() ? <SheetNote>{canCreate ? 'This project has no labels yet. Type a name to create one.' : 'This project has no labels yet.'}</SheetNote> : null}
-        {query.trim() && rows.length === 0 && !name ? <SheetNote>No labels match.</SheetNote> : null}
-        {create.isError ? <SheetNote tone="destructive">The label could not be created. Try again.</SheetNote> : null}
+        {own.length === 0 && !query.trim() ? <SheetNote>{canCreate ? t('labels.emptyProject') : t('labels.emptyProjectReadOnly')}</SheetNote> : null}
+        {query.trim() && rows.length === 0 && !name ? <SheetNote>{t('labels.noMatch')}</SheetNote> : null}
+        {create.isError ? <SheetNote tone="destructive">{t('labels.createFailedRetry')}</SheetNote> : null}
       </SheetList>
     </>
   )
 }
 
 /** The label palette as round swatches; the chosen one wears a ring in its own colour. */
-function Swatches({ value, onChange }: { value: string; onChange: (color: string) => void }) {
+export function Swatches({ value, onChange, label, className = 'px-4 pt-1 pb-3' }: { value: string; onChange: (color: string) => void; label?: string; className?: string }) {
+  const { t } = useTranslation('tasks')
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Label color" className="flex-row flex-wrap gap-2.5 px-4 pt-1 pb-3">
+    <View accessibilityRole="radiogroup" accessibilityLabel={label ?? t('labels.color')} className={`flex-row flex-wrap gap-2.5 ${className}`}>
       {LABEL_PALETTE.map((swatch) => {
         const checked = swatch.color === value
         return (
@@ -264,6 +272,7 @@ function Swatches({ value, onChange }: { value: string; onChange: (color: string
  * user types. `excludeDuplicates` leaves out tasks that are duplicates themselves.
  */
 export function TaskChoices({ excludeIds, excludeDuplicates = false, onSelect }: { excludeIds: readonly string[]; excludeDuplicates?: boolean; onSelect: (task: TaskRecord) => void }) {
+  const { t } = useTranslation('tasks')
   const [query, setQuery] = useState('')
   const search = useTaskSearch(query, true)
   const projects = useProjects()
@@ -272,18 +281,18 @@ export function TaskChoices({ excludeIds, excludeDuplicates = false, onSelect }:
   const candidates = taskCandidates(search.data ?? [], projects.data ?? [], { query, excludeIds, duplicateStatusIds })
   return (
     <>
-      <SheetSearch value={query} onChange={setQuery} placeholder="Search tasks…" autoFocus={Platform.OS !== 'web'} />
+      <SheetSearch value={query} onChange={setQuery} placeholder={t('picker.placeholder')} autoFocus={Platform.OS !== 'web'} />
       <SheetList>
         {candidates.map((task) => (
           <SheetRow
             key={task.id}
-            label={task.title || 'Untitled'}
+            label={task.title || t('untitled')}
             subtitle={`${identifier(task, projects.data ?? [])} · ${projects.data?.find((project) => project.id === task.project_id)?.name ?? ''}`}
             leading={<StatusIcon status={statuses.data?.find((status) => status.id === task.status_id)} />}
             onPress={() => onSelect(task)}
           />
         ))}
-        {candidates.length === 0 ? <SheetNote>{search.isFetching || search.isPending ? 'Searching…' : search.isError ? 'Could not search the tasks.' : 'No matching tasks'}</SheetNote> : null}
+        {candidates.length === 0 ? <SheetNote>{search.isFetching || search.isPending ? t('picker.searching') : search.isError ? t('picker.searchFailed') : t('picker.empty')}</SheetNote> : null}
       </SheetList>
     </>
   )
@@ -294,54 +303,54 @@ export function TaskChoices({ excludeIds, excludeDuplicates = false, onSelect }:
  * calendar, and No due date. A pick keeps the time the task had (else 09:00) and closes the sheet.
  */
 export function DueDateChoices({ dueAt, onChange }: { dueAt: string | null | undefined; onChange: (due: DueRange | null) => void }) {
+  const { t } = useTranslation(['tasks', 'views'])
   const [picking, setPicking] = useState(false)
   const time = dueAt ? timeOf(new Date(dueAt)) : DEFAULT_DUE_TIME
   const now = new Date()
   const rows: { key: string; label: string; icon: IconName; due: () => DueRange }[] = [
-    { key: 'today', label: 'Today', icon: 'calendar', due: () => dueOn(dayAfter(now, 0), time) },
-    { key: 'tomorrow', label: 'Tomorrow', icon: 'calendar', due: () => dueOn(dayAfter(now, 1), time) },
-    { key: 'week', label: 'This week', icon: 'calendarTick', due: () => dueWeek(0, time, now) },
-    { key: 'next', label: 'Next week', icon: 'calendarTick', due: () => dueWeek(1, time, now) },
+    { key: 'today', label: t('tasks:due.today'), icon: 'calendar', due: () => dueOn(dayAfter(now, 0), time) },
+    { key: 'tomorrow', label: t('tasks:due.tomorrow'), icon: 'calendar', due: () => dueOn(dayAfter(now, 1), time) },
+    { key: 'week', label: t('tasks:preset.currentWeek'), icon: 'calendarTick', due: () => dueWeek(0, time, now) },
+    { key: 'next', label: t('views:valuePicker.range.nextWeek'), icon: 'calendarTick', due: () => dueWeek(1, time, now) },
   ]
   return (
     <SheetList>
       {rows.map((row) => (
         <SheetRow key={row.key} label={row.label} icon={row.icon} onPress={() => onChange(row.due())} />
       ))}
-      <SheetRow label="Pick a date…" icon="calendar" checked={picking} onPress={() => setPicking((value) => !value)} />
+      <SheetRow label={t('tasks:due.pick')} icon="calendar" checked={picking} onPress={() => setPicking((value) => !value)} />
       {picking ? <DayPicker value={dueAt ? new Date(dueAt) : now} onPick={(day) => onChange(dueOn(day, time))} onCancel={() => setPicking(false)} /> : null}
-      {dueAt ? <SheetRow label="No due date" icon="close" onPress={() => onChange(null)} /> : null}
+      {dueAt ? <SheetRow label={t('views:valuePicker.noDueDate')} icon="close" onPress={() => onChange(null)} /> : null}
     </SheetList>
   )
 }
 
-const BASE_HELP =
-  'Due date: a fixed calendar, such as every Monday. Completing late skips the missed dates. Completion date: the next due date counts from the day you complete the task, such as 3 days after.'
-
 /** The web's Repeat popover: the rule is a draft until Save (or Repeat); Stop repeating removes it. */
 export function RecurrenceForm({ value, onSave, onStop }: { value: TaskRecurrence | null | undefined; onSave: (rule: TaskRecurrence) => void; onStop: () => void }) {
   const { colors } = useTheme()
+  const { t } = useTranslation('tasks')
   const [draft, setDraft] = useState<TaskRecurrence>(value ?? DEFAULT_RECURRENCE)
   const update = (changes: Partial<TaskRecurrence>) => setDraft((current) => normalizeRecurrence({ ...current, ...changes }))
-  const unit = recurrenceUnit(draft.frequency, draft.interval)
+  // the units and weekdays of `@orbit/api/recurrence` are English: the catalog has them per language
+  const unit = t(`recurrence.unit.${draft.frequency}`, { count: draft.interval })
   return (
     <View className="px-4 pb-2 gap-4">
       <View className="flex-row items-center gap-2">
-        <Text className="font-noto-medium text-[13px]">Every</Text>
-        <IconButton icon="minus" label="Fewer" size={32} disabled={draft.interval <= 1} onPress={() => update({ interval: draft.interval - 1 })} />
-        <Text accessibilityLabel={`Interval ${draft.interval}`} className="min-w-8 text-center font-noto-semibold text-[15px] tabular-nums">{draft.interval}</Text>
-        <IconButton icon="plus" label="More" size={32} disabled={draft.interval >= MAX_RECURRENCE_INTERVAL} onPress={() => update({ interval: draft.interval + 1 })} />
+        <Text className="font-noto-medium text-[13px]">{t('recurrence.every', { context: draft.frequency })}</Text>
+        <IconButton icon="minus" label={t('recurrence.fewer')} size={32} disabled={draft.interval <= 1} onPress={() => update({ interval: draft.interval - 1 })} />
+        <Text accessibilityLabel={t('recurrence.intervalValue', { value: draft.interval })} className="min-w-8 text-center font-noto-semibold text-[15px] tabular-nums">{draft.interval}</Text>
+        <IconButton icon="plus" label={t('recurrence.more')} size={32} disabled={draft.interval >= MAX_RECURRENCE_INTERVAL} onPress={() => update({ interval: draft.interval + 1 })} />
         <Text className="font-noto-medium text-[13px]">{unit}</Text>
       </View>
       <Segmented<TaskRecurrenceFrequency>
-        label="Frequency"
+        label={t('recurrence.frequency')}
         value={draft.frequency}
-        options={RECURRENCE_FREQUENCIES.map((frequency) => ({ value: frequency, label: capitalize(recurrenceUnit(frequency, 1)) }))}
+        options={RECURRENCE_FREQUENCIES.map((frequency) => ({ value: frequency, label: t(`recurrence.frequencyName.${frequency}`) }))}
         onChange={(frequency) => update({ frequency })}
       />
       {draft.frequency === 'weekly' && draft.base === 'due' ? (
         <View className="gap-2">
-          <Text className="font-noto-medium text-[12px] text-muted-foreground">On</Text>
+          <Text className="font-noto-medium text-[12px] text-muted-foreground">{t('recurrence.on')}</Text>
           <View accessibilityRole="none" className="flex-row gap-1.5">
             {RECURRENCE_WEEKDAYS.map((day) => {
               const selected = draft.weekdays.includes(day.value)
@@ -349,12 +358,12 @@ export function RecurrenceForm({ value, onSave, onStop }: { value: TaskRecurrenc
                 <Pressable
                   key={day.value}
                   accessibilityRole="checkbox"
-                  accessibilityLabel={day.label}
+                  accessibilityLabel={t(`recurrence.weekday.${day.value}`)}
                   accessibilityState={{ checked: selected }}
                   onPress={() => update({ weekdays: selected ? draft.weekdays.filter((item) => item !== day.value) : [...draft.weekdays, day.value] })}
                   className={`size-9 items-center justify-center rounded-lg border ${selected ? 'border-primary bg-primary' : 'border-input'}`}
                 >
-                  <Text className="font-noto-medium text-[13px]" style={{ color: selected ? colors.primaryForeground : colors.foreground }}>{day.letter}</Text>
+                  <Text className="font-noto-medium text-[13px]" style={{ color: selected ? colors.primaryForeground : colors.foreground }}>{t(`recurrence.weekdayLetter.${day.value}`)}</Text>
                 </Pressable>
               )
             })}
@@ -362,34 +371,33 @@ export function RecurrenceForm({ value, onSave, onStop }: { value: TaskRecurrenc
         </View>
       ) : null}
       <View className="gap-2">
-        <LabelTip label="Next date from" text={BASE_HELP} className="font-noto-medium text-[12px] text-muted-foreground" />
+        <LabelTip label={t('recurrence.base')} text={t('recurrence.baseHelp')} className="font-noto-medium text-[12px] text-muted-foreground" />
         <Segmented<TaskRecurrenceBase>
-          label="Next date from"
+          label={t('recurrence.base')}
           value={draft.base}
           options={[
-            { value: 'due', label: 'Due date' },
-            { value: 'completion', label: 'Completion date' },
+            { value: 'due', label: t('recurrence.baseDue') },
+            { value: 'completion', label: t('recurrence.baseCompletion') },
           ]}
           onChange={(base) => update({ base })}
         />
       </View>
       <View className="flex-row justify-end gap-2">
-        {value ? <Button label="Stop repeating" variant="ghost" onPress={onStop} /> : null}
-        <Button label={value ? 'Save' : 'Repeat'} onPress={() => onSave(draft)} />
+        {value ? <Button label={t('recurrence.stop')} variant="ghost" onPress={onStop} /> : null}
+        <Button label={value ? t('save') : t('recurrence.repeat')} onPress={() => onSave(draft)} />
       </View>
     </View>
   )
 }
 
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
 /** The source URL form of the web's "Add source" popover: Save sets it, an empty field (or Remove) clears it. */
 export function SourceForm({ value, onSave }: { value: string | null | undefined; onSave: (url: string | null) => void }) {
+  const { t } = useTranslation(['tasks', 'common'])
   const [draft, setDraft] = useState(value ?? '')
   return (
     <View className="px-4 pb-2 gap-3">
       <Input
-        label="Source URL"
+        label={t('tasks:detail.sourceUrl')}
         value={draft}
         onChangeText={setDraft}
         placeholder="https://..."
@@ -401,8 +409,9 @@ export function SourceForm({ value, onSave }: { value: string | null | undefined
         onSubmitEditing={() => onSave(sourceValue(draft))}
       />
       <View className="flex-row justify-end gap-2">
-        {value ? <Button label="Remove" variant="ghost" onPress={() => onSave(null)} /> : null}
-        <Button label="Save" onPress={() => onSave(sourceValue(draft))} />
+        {value ? <Button label={t('common:remove')} variant="ghost" onPress={() => onSave(null)} /> : null}
+        <Button label={t('tasks:save')} onPress={() => onSave(sourceValue(draft))} />
+
       </View>
     </View>
   )

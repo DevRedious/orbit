@@ -1,19 +1,22 @@
 import type { ReactNode } from 'react'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { CloseCircle, InfoCircle, TickCircle, Warning } from 'reicon-react'
 import type { MailAdmin, PtrStatus } from '@orbit/api/generated/types.gen'
+import { confirmAction } from '@/components/common/confirmAction'
 import { InfoTip } from '@/components/common/InfoTip'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { useSetAdminMail } from '@/features/mail/api/mutations'
 import { useAdminMail, useMailProviders } from '@/features/mail/api/queries'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { dateTime, mailProblem } from '@/features/settings/pages/mail/mailSettingsLib'
+import { GetCertificateButton, MailCertificateCard } from '@/features/admin/components/MailCertificateCard'
 import { MailTestCard } from '@/features/admin/components/MailTestCard'
-import { MailProviders } from '@/features/settings/pages/mail/MailProvidersPage'
+import { MailConnections } from '@/features/settings/pages/mail/MailProvidersPage'
 import { i18n } from '@/i18n'
 
 type HealthState = 'ok' | 'warning' | 'error' | 'info'
@@ -24,11 +27,17 @@ interface HealthItem {
   detail: ReactNode
   /** What to do about it; shown when the item is not OK. */
   fix?: ReactNode
+  /** A button that fixes it from the dialog; shown when the item is not OK. */
+  action?: ReactNode
 }
 
 const STATE_ICONS: Record<HealthState, typeof TickCircle> = { ok: TickCircle, warning: Warning, error: CloseCircle, info: InfoCircle }
+const STATE_ICON_COLORS = 'text-muted-foreground group-data-[state=error]:text-destructive group-data-[state=ok]:text-emerald-600 group-data-[state=warning]:text-amber-600 dark:group-data-[state=ok]:text-emerald-400 dark:group-data-[state=warning]:text-amber-400'
 
-/** The instance's mail: the Mail switch, the listener's health, and a test message. */
+/**
+ * The instance's mail: the switches with the health button, receiving (providers, a test message) and sending (routes
+ * with the default route). The send limits are on the Limits page.
+ */
 export function AdminMailPage() {
   const { t } = useTranslation('admin')
   const admin = useAdminMail()
@@ -40,35 +49,57 @@ export function AdminMailPage() {
   }
   return (
     <>
-      <DomainsCard admin={admin.data} />
-      <MailProviders scope="instance" />
-      <HealthCard admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />
-      <MailTestCard admin={admin.data} />
+      <DomainsCard
+        admin={admin.data}
+        health={<HealthButton admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />}
+      />
+      {admin.data.enabled ? <MailCertificateCard /> : null}
+      <MailConnections scope="instance" hostname={admin.data.hostname} />
+      <MailTestCard admin={admin.data} hasProviders={hasProviders} />
     </>
   )
 }
 
-function DomainsCard({ admin }: { admin: MailAdmin }) {
+function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode }) {
   const { t } = useTranslation('admin')
   const save = useSetAdminMail()
+  const enabled = admin.mail_enabled
+  const toggle = (
+    <Button
+      type="button"
+      variant={enabled ? 'outline' : 'default'}
+      disabled={save.isPending}
+      onClick={async () => {
+        const confirmed = await confirmAction(enabled
+          ? {
+              title: t('mail.disableTitle'),
+              description: t('mail.disableDescription'),
+              confirmLabel: t('mail.disable'),
+              danger: true,
+            }
+          : {
+              title: t('mail.enableTitle'),
+              description: t('mail.enableDescription'),
+              confirmLabel: t('mail.enable'),
+            })
+        if (!confirmed) return
+        save.mutate({ mail_enabled: !enabled }, {
+          onSuccess: () => toast(enabled ? i18n.t('admin:mail.turnedOff') : i18n.t('admin:mail.turnedOn')),
+          onError: (error) => toast.error(mailProblem(error, i18n.t('admin:mail.saveFailed'))),
+        })
+      }}
+    >
+      {enabled ? t('mail.disable') : t('mail.enable')}
+    </Button>
+  )
   return (
-    <SettingsCard title={t('mail.title')} description={t('mail.description')} flush>
+    <SettingsCard
+      title={t('mail.title')}
+      description={t('mail.description')}
+      actions={<div className="flex items-center gap-2">{health}{toggle}</div>}
+      flush
+    >
       <div className="flex flex-col divide-y">
-        <SettingsRow className="flex-nowrap">
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
-            {t('mail.enabled')}
-            <InfoTip text={t('mail.enabledHint')} />
-          </span>
-          <Switch
-            aria-label={t('mail.title')}
-            checked={admin.mail_enabled}
-            disabled={save.isPending}
-            onCheckedChange={(checked: boolean) => save.mutate({ mail_enabled: checked }, {
-              onSuccess: () => toast(checked ? i18n.t('admin:mail.turnedOn') : i18n.t('admin:mail.turnedOff')),
-              onError: (error) => toast.error(mailProblem(error, i18n.t('admin:mail.saveFailed'))),
-            })}
-          />
-        </SettingsRow>
         <SettingsRow className="flex-nowrap">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
             {t('mail.workspaceProviders')}
@@ -85,10 +116,10 @@ function DomainsCard({ admin }: { admin: MailAdmin }) {
           />
         </SettingsRow>
         <SettingsRow>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
-            <span className="font-medium text-foreground">{t('mail.hostname')}</span>
-            <span className="text-xs text-muted-foreground"><Trans t={t} i18nKey="mail.hostnameHint" components={{ code: <code className="font-mono" /> }} /></span>
-          </div>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
+            {t('mail.hostname')}
+            <InfoTip text={t('mail.hostnameHint')} />
+          </span>
           <code className="font-mono text-[0.8125rem]">{admin.hostname ?? t('mail.hostnameNotSet')}</code>
         </SettingsRow>
         <SettingsRow>
@@ -129,12 +160,14 @@ function ptrItem(ptr: PtrStatus, mailHostname: string | null | undefined): Healt
 }
 
 function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
+  // only directly sent mail leaves from this server's address, so only then do receivers check its PTR
+  const ptr = admin.direct_sending ? ptrItem(admin.ptr, admin.hostname) : null
   if (!admin.enabled && hasProviders) {
     return [{
       label: i18n.t('admin:mail.health.server.label'),
       state: 'info',
       detail: i18n.t('admin:mail.health.server.providers'),
-    }]
+    }, ...(ptr ? [ptr] : [])]
   }
   if (!admin.enabled) {
     return [{
@@ -142,7 +175,7 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
       state: 'info',
       detail: i18n.t('admin:mail.health.server.off'),
       fix: i18n.t('admin:mail.health.server.offFix'),
-    }]
+    }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin
   const items: HealthItem[] = [
@@ -155,12 +188,12 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
   const hostname = String(admin.hostname)
   if (!cert) {
     items.push(admin.mode === 'direct'
-      ? { label: certificate, state: 'error', detail: i18n.t('admin:mail.health.certificate.missing'), fix: i18n.t('admin:mail.health.certificate.missingFix') }
-      : { label: certificate, state: 'info', detail: i18n.t('admin:mail.health.certificate.relay'), fix: i18n.t('admin:mail.health.certificate.relayFix') })
+      ? { label: certificate, state: 'error', detail: i18n.t('admin:mail.health.certificate.missing'), fix: i18n.t('admin:mail.health.certificate.missingFix'), action: <GetCertificateButton /> }
+      : { label: certificate, state: 'info', detail: i18n.t('admin:mail.health.certificate.relay'), fix: i18n.t('admin:mail.health.certificate.relayFix'), action: <GetCertificateButton /> })
   } else if (!cert.covers_hostname) {
-    items.push({ label: certificate, state: 'error', detail: i18n.t('admin:mail.health.certificate.wrongName', { names: cert.names.join(', '), hostname }), fix: i18n.t('admin:mail.health.certificate.wrongNameFix', { hostname }) })
+    items.push({ label: certificate, state: 'error', detail: i18n.t('admin:mail.health.certificate.wrongName', { names: cert.names.join(', '), hostname }), fix: i18n.t('admin:mail.health.certificate.wrongNameFix', { hostname }), action: <GetCertificateButton /> })
   } else if (cert.expires_soon) {
-    items.push({ label: certificate, state: 'warning', detail: i18n.t('admin:mail.health.certificate.expiresSoon', { date: dateTime(cert.expires_at) }), fix: i18n.t('admin:mail.health.certificate.expiresSoonFix') })
+    items.push({ label: certificate, state: 'warning', detail: i18n.t('admin:mail.health.certificate.expiresSoon', { date: dateTime(cert.expires_at) }), fix: i18n.t('admin:mail.health.certificate.expiresSoonFix'), action: <GetCertificateButton /> })
   } else {
     items.push({ label: certificate, state: 'ok', detail: i18n.t('admin:mail.health.certificate.ok', { hostname, date: dateTime(cert.expires_at) }) })
   }
@@ -177,41 +210,53 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
   } else {
     items.push({ label: client, state: 'info', detail: i18n.t('admin:mail.health.client.none'), fix: i18n.t('admin:mail.health.client.noneFix') })
   }
-  items.push(ptrItem(admin.ptr, admin.hostname))
+  items.push(ptr ?? { label: i18n.t('admin:mail.health.ptr.label'), state: 'info', detail: i18n.t('admin:mail.health.ptr.notNeeded') })
   return items
 }
 
-function HealthCard({ admin, hasProviders, refreshing, onRefresh }: { admin: MailAdmin; hasProviders: boolean; refreshing: boolean; onRefresh: () => void }) {
+const STATE_ORDER: HealthState[] = ['error', 'warning', 'info', 'ok']
+
+/** The header button shows the worst state; the dialog lists every check. */
+function HealthButton({ admin, hasProviders, refreshing, onRefresh }: { admin: MailAdmin; hasProviders: boolean; refreshing: boolean; onRefresh: () => void }) {
   const { t } = useTranslation('admin')
   const items = healthItems(admin, hasProviders)
+  const worst = STATE_ORDER.find((state) => items.some((item) => item.state === state)) ?? 'ok'
+  const WorstIcon = STATE_ICONS[worst]
   return (
-    <SettingsCard
-      title={t('mail.health.title')}
-      description={t('mail.health.description')}
-      actions={<Button type="button" variant="outline" disabled={refreshing} onClick={onRefresh}>{refreshing ? t('mail.health.checking') : t('mail.health.checkAgain')}</Button>}
-      flush
-    >
-      <ul className="m-0 flex list-none flex-col divide-y p-0">
-        {items.map((item) => {
-          const Icon = STATE_ICONS[item.state]
-          return (
-            <li key={item.label} data-slot="health-item" data-state={item.state} className="group flex items-start gap-3 px-4 py-3">
-              <Icon
-                aria-hidden
-                className="mt-0.5 size-4.5 shrink-0 text-muted-foreground group-data-[state=error]:text-destructive group-data-[state=ok]:text-emerald-600 group-data-[state=warning]:text-amber-600 dark:group-data-[state=ok]:text-emerald-400 dark:group-data-[state=warning]:text-amber-400"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
-                <span className="font-medium text-foreground">
-                  {item.label}
-                  <span className="sr-only">: {t(`mail.states.${item.state}`)}</span>
-                </span>
-                <span className="text-xs break-words text-muted-foreground">{item.detail}</span>
-                {item.fix && item.state !== 'ok' ? <span className="text-xs text-foreground">{item.fix}</span> : null}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </SettingsCard>
+    <Dialog>
+      <DialogTrigger render={<Button type="button" variant="outline" data-state={worst} className="group" />}>
+        <WorstIcon aria-hidden className={STATE_ICON_COLORS} />
+        {t('mail.health.title')}
+        <span className="sr-only">: {t(`mail.states.${worst}`)}</span>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{t('mail.health.title')}</DialogTitle>
+          <DialogDescription>{t('mail.health.description')}</DialogDescription>
+        </DialogHeader>
+        <ul className="-mx-4 my-0 flex list-none flex-col divide-y border-t p-0">
+          {items.map((item) => {
+            const Icon = STATE_ICONS[item.state]
+            return (
+              <li key={item.label} data-slot="health-item" data-state={item.state} className="group flex items-start gap-3 px-4 py-3">
+                <Icon aria-hidden className={`mt-0.5 size-4.5 shrink-0 ${STATE_ICON_COLORS}`} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
+                  <span className="font-medium text-foreground">
+                    {item.label}
+                    <span className="sr-only">: {t(`mail.states.${item.state}`)}</span>
+                  </span>
+                  <span className="text-xs break-words text-muted-foreground">{item.detail}</span>
+                  {item.fix && item.state !== 'ok' ? <span className="text-xs text-foreground">{item.fix}</span> : null}
+                  {item.action && item.state !== 'ok' ? <div className="mt-1.5">{item.action}</div> : null}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={refreshing} onClick={onRefresh}>{refreshing ? t('mail.health.checking') : t('mail.health.checkAgain')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

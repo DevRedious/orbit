@@ -2,6 +2,7 @@
 import { blockHasType, type BlockSchema, type InlineContentSchema, type StyleSchema } from '@blocknote/core'
 import { useBlockNoteEditor, useComponentsContext, useEditorState } from '@blocknote/react'
 import { useTranslation } from 'react-i18next'
+import { proxiedImageUrl } from '@orbit/editor/outsideUrl'
 import { SearchZoomIn } from 'reicon-react'
 import type { Attachment } from '@/lib/attachmentLib'
 
@@ -23,7 +24,8 @@ export function ImageZoomButton({ onZoom }: { onZoom: (image: Attachment) => voi
   if (!block) return null
 
   const open = async () => {
-    const url = editor.resolveFileUrl ? await editor.resolveFileUrl(block.props.url) : block.props.url
+    const source = proxiedImageUrl(block.props.url, window.location.origin)
+    const url = editor.resolveFileUrl ? await editor.resolveFileUrl(source) : source
     onZoom({ id: block.id, fileName: block.props.name || t('editor.imageFallbackName'), mimeType: '', fileSize: 0, url })
   }
 

@@ -4,6 +4,9 @@
  * matches that are sent as mentions.
  */
 
+// the app's i18next instance (`src/i18n`, `src/test-setup.ts` in tests)
+import i18next from 'i18next'
+
 import { findTaskIds, taskUrl } from './taskIds'
 
 /** Someone or something a mention can name. `handle` (the email's local part) also matches a query. */
@@ -36,8 +39,21 @@ export interface MentionSuggestion {
 
 /** `@channel` and `@here`, offered in a conversation (not in a thread). */
 export const GLOBAL_MENTIONS: readonly MentionTarget[] = [
-  { id: '!channel', name: 'channel', handle: 'everyone here' },
-  { id: '!here', name: 'here', handle: 'everyone online' },
+  // the handle is read in the current language each time the suggestions show
+  {
+    id: '!channel',
+    name: 'channel',
+    get handle() {
+      return i18next.t('chat:composer.everyoneHere')
+    },
+  },
+  {
+    id: '!here',
+    name: 'here',
+    get handle() {
+      return i18next.t('chat:composer.everyoneOnline')
+    },
+  },
 ]
 
 /**

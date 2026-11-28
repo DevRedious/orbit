@@ -1,7 +1,9 @@
 import type { ObsidianImport, ObsidianImportNode, ObsidianImportTree } from '@orbit/api/generated/types.gen'
 import * as DocumentPicker from 'expo-document-picker'
 import { router, useLocalSearchParams } from 'expo-router'
+import i18next from 'i18next'
 import { useMemo, useRef, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { View } from 'react-native'
 
 import { type FlowSource, ImportFlow, NoteLine, ResultStep } from '../../../../../components/import/Flow'
@@ -16,23 +18,36 @@ import { uploadPart } from '../../../../../upload-part'
 
 const HOME = '/settings/import/obsidian'
 
+// getters: the strings follow the language at the time they are shown
 const SOURCE: FlowSource<'obsidian'> = {
   kind: 'obsidian',
-  title: 'Import from Obsidian',
-  chooseTitle: 'Choose notes',
+  get title() {
+    return i18next.t('docs:obsidianImport.title')
+  },
+  get chooseTitle() {
+    return i18next.t('docs:obsidianImport.chooseNotes')
+  },
   home: HOME,
   detail: (item) => item.file_name,
-  scanning: (item) => ({ headline: `Reading “${item.file_name}”…`, text: 'Checking the archive and listing its notes. Large vaults take a minute.' }),
+  scanning: (item) => ({ headline: i18next.t('docs:obsidianImport.reading', { name: item.file_name }), text: i18next.t('docs:obsidianImport.readingHint') }),
   cancel: {
-    before: 'Orbit deletes the uploaded file. You can start a new import at any time.',
-    started: 'Pages already imported stay. Empty pages the import created but did not fill yet are moved to the trash.',
+    get before() {
+      return i18next.t('docs:obsidianImport.cancelDescription')
+    },
+    get started() {
+      return i18next.t('docs:notionImport.cancelStartedDescription')
+    },
   },
   importing: {
-    headline: (item) => (item.status === 'queued' ? 'Waiting for the import to start…' : 'Importing notes…'),
-    unit: 'pages',
-    note: 'You can leave this page; the import continues on the server and new pages appear in the sidebar as they are created.',
+    headline: (item) => (item.status === 'queued' ? i18next.t('docs:notionImport.waiting') : i18next.t('docs:obsidianImport.importing')),
+    imported: (done, total) => i18next.t('docs:notionImport.progressImported', { done, total }),
+    get note() {
+      return i18next.t('docs:notionImport.leaveHint')
+    },
   },
-  treeMissing: 'The scanned note list is not available.',
+  get treeMissing() {
+    return i18next.t('docs:obsidianImport.scanUnavailable')
+  },
 }
 
 /** The web's Obsidian import (`/docs/import/obsidian/:importId?`): upload the vault .zip, choose notes, follow it. */
@@ -42,6 +57,7 @@ export default function ObsidianImportScreen() {
 }
 
 function UploadStep() {
+  const { t } = useTranslation(['docs', 'settings'])
   const { colors } = useTheme()
   const { client, workspaceId } = useOrbit()
   const imports = useImports('obsidian')
@@ -57,7 +73,7 @@ function UploadStep() {
     const asset = picked.canceled ? undefined : picked.assets[0]
     if (!asset) return
     if (!asset.name.toLowerCase().endsWith('.zip')) {
-      setError({ message: 'Upload the vault as one .zip file.', inProgress: false })
+      setError({ message: t('obsidianImport.errors.archiveInvalid'), inProgress: false })
       return
     }
     busy.current = true
@@ -83,12 +99,12 @@ function UploadStep() {
     <ImportScreen title={SOURCE.title}>
       <ImportBody>
         <ConnectSection
-          title="Upload your vault"
+          title={t('obsidianImport.upload')}
           gap="gap-2"
-          help="Zip the vault folder and upload the .zip file. Its folders become pages with their notes inside, and a note named like its folder (Projects/Projects.md) becomes that folder’s page. Images and files that notes link to or embed are attached to those pages. The .obsidian/ settings folder, canvases and CSV files are skipped. You choose which notes to import after the upload."
+          help={t('obsidianImport.uploadHint')}
           intro={
             <Paragraph>
-              To find the vault folder, open the vault switcher in Obsidian (bottom left) and choose <Strong>Reveal vault in system explorer</Strong>. Then right-click the folder and choose <Strong>Compress</Strong> (macOS) or <Strong>Compress to ZIP file</Strong> (Windows).
+              <Trans t={t} i18nKey="obsidianImport.revealHint" components={{ b: <Strong /> }} />
             </Paragraph>
           }
         >
@@ -97,29 +113,30 @@ function UploadStep() {
               <View className="flex-row items-center gap-2">
                 <Spinner />
                 <Text numberOfLines={1} className="min-w-0 flex-1 text-[14px] leading-[20px]">
-                  Uploading {upload.name}…
+                  {t('obsidianImport.uploading', { name: upload.name })}
                 </Text>
               </View>
               <View className="flex-row">
-                <Button label="Cancel upload" variant="outline" size="sm" onPress={() => upload.controller.abort()} />
+                <Button label={t('obsidianImport.cancelUpload')} variant="outline" size="sm" onPress={() => upload.controller.abort()} />
               </View>
             </View>
           ) : (
             <View className="items-center gap-3 rounded-lg border border-dashed border-border px-4 py-8">
               <Icon name="documentUpload" size={24} color={colors.mutedForeground} />
-              <Text className="text-center text-[14px] leading-[20px] text-muted-foreground">Choose the vault’s .zip file</Text>
-              <Button label="Choose file" variant="outline" onPress={() => void choose()} />
+              <Text className="text-center text-[14px] leading-[20px] text-muted-foreground">{t('settings:importMobile.obsidian.chooseZip')}</Text>
+              <Button label={t('obsidianImport.chooseFile')} variant="outline" onPress={() => void choose()} />
             </View>
           )}
           {error ? <ConnectError message={error.message} running={error.inProgress && running ? `${HOME}/${running.id}` : null} /> : null}
         </ConnectSection>
-        <RecentImports imports={imports.data} name={(item) => item.file_name} unit="pages" href={(item) => `${HOME}/${item.id}`} />
+        <RecentImports imports={imports.data} name={(item) => item.file_name} progress={(done, total) => t('notionImport.progressShort', { done, total })} href={(item) => `${HOME}/${item.id}`} />
       </ImportBody>
     </ImportScreen>
   )
 }
 
 function Chooser({ item, tree }: { item: ObsidianImport; tree: ObsidianImportTree }) {
+  const { t } = useTranslation('docs')
   const pages = usePages()
   const teamspaces = useTeamspaces()
   const index = useMemo(() => buildSelectionTree(tree.nodes, (node) => [node.path, node.parent_path]), [tree.nodes])
@@ -135,21 +152,21 @@ function Chooser({ item, tree }: { item: ObsidianImport; tree: ObsidianImportTre
   }
   return (
     <View className="flex-1">
-      <View accessibilityLabel="Vault contents" className="gap-1 border-b border-border px-4 py-2">
+      <View accessibilityLabel={t('obsidianImport.vaultContents')} className="gap-1 border-b border-border px-4 py-2">
         <Text className="text-[12px] leading-[16px] text-muted-foreground">
-          {tree.attachments} {tree.attachments === 1 ? 'attachment' : 'attachments'} · {tree.unresolved_links} unresolved {tree.unresolved_links === 1 ? 'link' : 'links'} (kept as text) · {skipped.total} skipped {skipped.total === 1 ? 'file' : 'files'}
+          {t('obsidianImport.attachments', { count: tree.attachments })} · {t('obsidianImport.unresolvedLinks', { count: tree.unresolved_links })} · {t('obsidianImport.skippedFiles', { count: skipped.total })}
         </Text>
-        {skipped.parts.length > 0 ? <Text className="text-[12px] leading-[16px] text-muted-foreground">Skipped: {skipped.parts.join(', ')}</Text> : null}
+        {skipped.parts.length > 0 ? <Text className="text-[12px] leading-[16px] text-muted-foreground">{t('obsidianImport.skippedList', { list: skipped.parts.join(', ') })}</Text> : null}
       </View>
       <ImportTreePicker
         tree={index}
         selected={selected}
         onSelectedChange={setSelected}
-        label="Obsidian notes"
-        empty="The vault has no notes to import."
+        label={t('obsidianImport.treeLabel')}
+        empty={t('obsidianImport.noNotes')}
         icon={(node: ObsidianImportNode) => <NodeIcon name={node.kind === 'folder' ? 'folder' : 'docs'} />}
       />
-      <ChooserFooter error={start.isError ? importErrorMessage('obsidian', start.error) : null} label={`Import ${count} ${count === 1 ? 'page' : 'pages'}`} disabled={count === 0 || start.isPending} onImport={submit}>
+      <ChooserFooter error={start.isError ? importErrorMessage('obsidian', start.error) : null} label={t('notionImport.importCount', { count })} disabled={count === 0 || start.isPending} onImport={submit}>
         <DestinationFields destination={destination} />
       </ChooserFooter>
     </View>
@@ -157,6 +174,7 @@ function Chooser({ item, tree }: { item: ObsidianImport; tree: ObsidianImportTre
 }
 
 function Result({ item }: { item: ObsidianImport }) {
+  const { t } = useTranslation('docs')
   const pages = usePages()
   const teamspaces = useTeamspaces()
   const report = item.report
@@ -168,7 +186,7 @@ function Result({ item }: { item: ObsidianImport }) {
     ...(skipped && skipped.total > 0
       ? [
           <NoteLine key="skipped">
-            Skipped files: <Text className="text-[14px] leading-[20px] text-muted-foreground">{skipped.parts.join(', ')}</Text>
+            {t('obsidianImport.skippedFilesLabel')} <Text className="text-[14px] leading-[20px] text-muted-foreground">{skipped.parts.join(', ')}</Text>
           </NoteLine>,
         ]
       : []),
@@ -189,16 +207,16 @@ function Result({ item }: { item: ObsidianImport }) {
               <Text className="text-[14px] leading-[20px] text-muted-foreground">{item.error}</Text>
             )
           ) : null}
-          {destination && item.progress.total > 0 ? <Text className="text-[14px] leading-[20px] text-muted-foreground">Destination: {destination}</Text> : null}
+          {destination && item.progress.total > 0 ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{t('notionImport.destination', { destination })}</Text> : null}
         </>
       }
-      stats={item.progress.total > 0 ? [['Pages imported', item.progress.done], ['Files imported', report?.files_imported ?? 0], ['Pages failed', item.progress.failed]] : null}
+      stats={item.progress.total > 0 ? [[t('notionImport.statPagesImported'), item.progress.done], [t('notionImport.statFilesImported'), report?.files_imported ?? 0], [t('notionImport.statPagesFailed'), item.progress.failed]] : null}
       columns={1}
       notes={notes}
-      notesTitle="Conversion notes"
+      notesTitle={t('notionImport.notes')}
       failures={(report?.failures ?? []).map((failure) => ({ key: failure.path, title: failure.title.trim() ? failure.title : failure.path, error: failure.error }))}
-      failuresTitle="Failed pages"
-      again={failed ? { label: 'Upload another file', primary: true } : undefined}
+      failuresTitle={t('notionImport.failedPages')}
+      again={failed ? { label: t('obsidianImport.uploadAnother'), primary: true } : undefined}
     >
       <ImportedPages rootIds={item.root_page_ids} pages={pages.data} />
     </ResultStep>

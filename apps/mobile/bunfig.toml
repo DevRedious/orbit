@@ -1,0 +1,3 @@
+[test]
+# Unit tests assert the English UI: i18next starts in English with the bundled catalogs.
+preload = ["./src/test-setup.ts"]

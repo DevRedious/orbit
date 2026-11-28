@@ -101,15 +101,15 @@ body {
 
 /* Placeholders: only in the focused empty block. */
 .orbit-page-editor .bn-editor[contenteditable='true'] .bn-block-content[data-is-empty-and-focused]:has(.ProseMirror-trailingBreak:only-child)::after {
-  content: 'Write something';
+  content: var(--orbit-placeholder-text);
   color: var(--orbit-muted-foreground);
   font-style: normal;
 }
 .orbit-page-editor .bn-editor[contenteditable='true'] .bn-block-content[data-content-type='heading']:has(.ProseMirror-trailingBreak:only-child)::after {
-  content: 'Heading';
+  content: var(--orbit-placeholder-heading);
 }
 .orbit-page-editor .bn-editor[contenteditable='true'] .bn-block-content:is([data-content-type='bulletListItem'], [data-content-type='numberedListItem'], [data-content-type='checkListItem']):has(.ProseMirror-trailingBreak:only-child)::after {
-  content: 'List';
+  content: var(--orbit-placeholder-list);
 }
 
 /* Callouts (Notion-style): the whole block, so nested blocks sit inside the box. */

@@ -3,12 +3,15 @@
  * page's cover, its body's first image or text, or a files property's first image), the title and the card properties.
  */
 import { cardFace, galleryOf, type CardFace } from '@orbit/database/gallery'
+import { proxiedImageUrl } from '@orbit/editor/outsideUrl'
 import type { Database, Row, ViewConfig, ViewContext } from '@orbit/database/types'
 import { filledProperties } from '@orbit/database/values'
 import { router } from 'expo-router'
 import type { ReactElement } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FlatList, Image, Pressable, View } from 'react-native'
 
+import { useServerImage } from '../../hooks/chat'
 import { useOrbit } from '../../orbit-context'
 import { Text } from '../../ui'
 import { CellValue, RowTitle } from './cells'
@@ -24,6 +27,7 @@ export function Gallery({ database, config, rows, ctx, header, empty, refresh }:
   refresh: ReactElement
 }) {
   const { workspaceId } = useOrbit()
+  const { t } = useTranslation(['database', 'common'])
   const gallery = galleryOf(config)
   const columns = gallery.size === 'large' ? 1 : 2
   const cardProperties = config.card_properties.flatMap((id) => database.properties.find((property) => property.id === id) ?? [])
@@ -45,7 +49,7 @@ export function Gallery({ database, config, rows, ctx, header, empty, refresh }:
         <View className={columns > 1 ? 'w-[48.5%] mt-2.5' : 'mx-3 mt-2.5'}>
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={item.title || 'Untitled'}
+            accessibilityLabel={item.title || t('common:untitled')}
             onPress={() => router.push(`/docs/${item.id}`)}
             className="overflow-hidden rounded-md border border-border bg-card active:bg-muted"
           >
@@ -66,11 +70,13 @@ export function Gallery({ database, config, rows, ctx, header, empty, refresh }:
 
 function Preview({ face, fitImage }: { face: CardFace; fitImage: boolean }) {
   const { session } = useOrbit()
+  const image = useServerImage()
   return (
     <View className="aspect-[3/2] w-full overflow-hidden border-b border-border bg-muted">
       {face.kind === 'image' ? (
         <Image
-          source={/^https?:/.test(face.url) ? { uri: face.url } : { uri: `${session.server}${face.url}`, headers: { Authorization: `Bearer ${session.token}` } }}
+          // an image on another server loads through Orbit, which hides the reader from it
+          source={image(proxiedImageUrl(face.url, new URL(session.server).origin))}
           resizeMode={fitImage ? 'contain' : 'cover'}
           className="size-full"
           accessibilityIgnoresInvertColors

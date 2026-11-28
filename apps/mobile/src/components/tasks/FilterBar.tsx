@@ -1,31 +1,36 @@
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import {
   appendCondition,
+  CHECK_CHOICES,
   chosenValues,
+  conditionMeta,
   countConditions,
   defaultValue,
-  ESTIMATE_PRESENCE,
-  FIELD_META,
-  fieldsFor,
+  filterTargets,
   isCompleteCondition,
   isFlatFilter,
   listValue,
   MAX_FILTER_CONDITIONS,
   operatorLabel,
   operatorNeedsValue,
+  parseTargetKey,
+  presenceChoices,
   RANGE_DATE_PRESETS,
   selectedOptions,
   SINGLE_DATE_PRESETS,
+  targetKey,
+  targetOf,
   valueOptions,
   valueSummary,
   withOperator,
   type Condition,
-  type FilterField,
   type FilterGroup,
   type FilterOptions,
   type FilterOperator,
+  type FilterTarget,
   type Glyph,
 } from '../../data/tasks-filter'
 import { useTheme } from '../../theme'
@@ -79,6 +84,7 @@ export function FilterBar({
   onAddingChange: (adding: boolean) => void
 }) {
   const { colors } = useTheme()
+  const { t } = useTranslation(['views', 'tasks'])
   const [editor, setEditor] = useState<Editor | null>(null)
   // the header's Filter button opens the field list
   if (adding && editor === null) setEditor({ kind: 'fields' })
@@ -122,15 +128,16 @@ export function FilterBar({
     }
   }
 
-  const pickField = (field: FilterField) => {
-    const operator = FIELD_META[field].defaultOperator
-    setEditor({ kind: 'values', index: null, draft: { field, operator, value: defaultValue(field, operator) }, base: null })
+  const pickField = (target: FilterTarget) => {
+    const meta = conditionMeta(target, options)
+    const operator = meta.defaultOperator
+    setEditor({ kind: 'values', index: null, draft: { ...targetOf(target), operator, value: defaultValue(meta, operator) }, base: null })
   }
 
   const pickOperator = (index: number, operator: FilterOperator) => {
     const condition = conditions[index]
     if (!condition) return
-    const next = withOperator(condition, operator)
+    const next = withOperator(condition, operator, conditionMeta(condition, options))
     if (isCompleteCondition(next)) {
       replaceAt(index, next)
       setEditor(null)
@@ -140,14 +147,17 @@ export function FilterBar({
   let sheet: { title: string; options: PickerOption[]; onSelect: (key: string) => void } | null = null
   if (editor?.kind === 'fields') {
     sheet = {
-      title: 'Filter by',
-      options: fieldsFor(options.projectId).map((field) => ({ key: field, label: FIELD_META[field].label, leading: <Icon name={FIELD_META[field].icon} size={14} color={colors.mutedForeground} /> })),
-      onSelect: (key) => pickField(key as FilterField),
+      title: t('views:filterBar.filterBy'),
+      options: filterTargets(options).map((target) => {
+        const meta = conditionMeta(target, options)
+        return { key: targetKey(target), label: meta.label, leading: <Icon name={meta.icon} size={14} color={colors.mutedForeground} /> }
+      }),
+      onSelect: (key) => pickField(parseTargetKey(key)),
     }
   } else if (editor?.kind === 'operator') {
     const condition = conditions[editor.index]
     if (condition) {
-      const meta = FIELD_META[condition.field]
+      const meta = conditionMeta(condition, options)
       const values = meta.kind === 'list' || meta.kind === 'task' ? listValue(condition).length : 1
       sheet = {
         title: meta.label,
@@ -157,12 +167,19 @@ export function FilterBar({
     }
   } else if (editor?.kind === 'values') {
     const { draft } = editor
-    const meta = FIELD_META[draft.field]
-    if (draft.field === 'estimate') {
+    const meta = conditionMeta(draft, options)
+    const target = targetOf(draft)
+    if (meta.kind === 'presence') {
       sheet = {
         title: meta.label,
-        options: ESTIMATE_PRESENCE.map((choice) => ({ key: choice.operator, label: choice.label, selected: editor.index !== null && choice.operator === draft.operator })),
-        onSelect: (key) => edit({ field: draft.field, operator: key as FilterOperator }, true),
+        options: presenceChoices(draft).map((choice) => ({ key: choice.operator, label: choice.label, selected: editor.index !== null && choice.operator === draft.operator })),
+        onSelect: (key) => edit({ ...target, operator: key as FilterOperator }, true),
+      }
+    } else if (meta.kind === 'check') {
+      sheet = {
+        title: meta.label,
+        options: CHECK_CHOICES.map((choice) => ({ key: String(choice.value), label: choice.label, selected: editor.index !== null && draft.value === choice.value })),
+        onSelect: (key) => edit({ ...target, operator: 'is', value: key === 'true' }, true),
       }
     } else if (meta.kind === 'date') {
       const presets = draft.operator === 'between' ? RANGE_DATE_PRESETS : SINGLE_DATE_PRESETS
@@ -170,19 +187,23 @@ export function FilterBar({
         title: meta.label,
         options: [
           ...presets.map((preset) => ({ key: preset.label, label: preset.label, selected: sameValue(preset.value, draft.value) })),
-          ...(draft.field === 'due_date' ? [{ key: 'is_empty', label: 'No due date' }, { key: 'is_not_empty', label: 'Has a due date' }] : []),
+          ...(draft.field === 'due_date'
+            ? [{ key: 'is_empty', label: t('views:valuePicker.noDueDate') }, { key: 'is_not_empty', label: t('views:valuePicker.hasDueDate') }]
+            : meta.operators.includes('is_empty')
+              ? [{ key: 'is_empty', label: t('views:valuePicker.noDate') }, { key: 'is_not_empty', label: t('views:valuePicker.hasDate') }]
+              : []),
         ],
         onSelect: (key) => {
-          if (key === 'is_empty' || key === 'is_not_empty') return edit({ field: draft.field, operator: key }, true)
+          if (key === 'is_empty' || key === 'is_not_empty') return edit({ ...target, operator: key }, true)
           const preset = presets.find((item) => item.label === key)
-          if (preset) edit({ field: draft.field, operator: draft.operator, value: preset.value }, true)
+          if (preset) edit({ ...target, operator: draft.operator, value: preset.value }, true)
         },
       }
     } else if (meta.kind === 'list') {
       const selected = chosenValues(draft, options)
       sheet = {
         title: meta.label,
-        options: valueOptions(draft.field, options, colors.mutedForeground).map((option) => ({
+        options: valueOptions(draft, options, colors.mutedForeground).map((option) => ({
           key: option.value,
           label: option.label,
           selected: selected.includes(option.value),
@@ -201,7 +222,7 @@ export function FilterBar({
   return (
     <>
       {visible ? (
-        <View accessibilityRole="toolbar" accessibilityLabel="Filters" className="min-h-10 flex-row flex-wrap items-center gap-1.5 border-b border-border bg-background px-2 py-1.5">
+        <View accessibilityRole="toolbar" accessibilityLabel={t('views:filterBar.filters')} className="min-h-10 flex-row flex-wrap items-center gap-1.5 border-b border-border bg-background px-2 py-1.5">
           {presetLabel ? (
             <View className="h-7 flex-row items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2">
               <Icon name="lock" size={12} color={colors.primary} />
@@ -222,12 +243,12 @@ export function FilterBar({
           ) : (
             <View className="h-7 flex-row items-center gap-1.5 rounded-md border border-border bg-background px-2.5 dark:border-input dark:bg-input/30">
               <Icon name="subIssue" size={14} color={colors.mutedForeground} />
-              <Text className="text-[12px] leading-[16px]">{`Advanced filter · ${count} ${count === 1 ? 'condition' : 'conditions'}`}</Text>
+              <Text className="text-[12px] leading-[16px]">{t('views:filterBar.advancedChip', { count })}</Text>
             </View>
           )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add filter"
+            accessibilityLabel={t('views:filterBar.addFilter')}
             disabled={full}
             onPress={() => setEditor({ kind: 'fields' })}
             hitSlop={8}
@@ -238,7 +259,7 @@ export function FilterBar({
           {count > 0 ? (
             <View className="ml-auto flex-row items-center">
               <Pressable accessibilityRole="button" onPress={() => onChange({ op: 'and', children: [] })} className="h-7 justify-center rounded-md px-2.5 active:bg-muted">
-                <Text className="font-noto-medium text-[12.8px] leading-[18px] text-muted-foreground">Clear all</Text>
+                <Text className="font-noto-medium text-[12.8px] leading-[18px] text-muted-foreground">{t('tasks:page.clearAll')}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -252,24 +273,28 @@ export function FilterBar({
 /** `Field · operator · values ×` as one bordered pill, its parts split by a hairline. */
 function ConditionChip({ condition, options, onOperator, onValues, onRemove }: { condition: Condition; options: FilterOptions; onOperator: () => void; onValues: () => void; onRemove: () => void }) {
   const { colors } = useTheme()
-  const meta = FIELD_META[condition.field]
+  const { t } = useTranslation('views')
+  const meta = conditionMeta(condition, options)
+  const fieldName = condition.field === 'custom_field' ? meta.label.toLowerCase() : t(`filter.fieldNames.${condition.field}`)
   const count = meta.kind === 'list' || meta.kind === 'task' ? listValue(condition).length : 1
   const glyphs = selectedOptions(condition, options, colors.mutedForeground).slice(0, 3)
   const summary = valueSummary(condition, options, colors.mutedForeground)
   const operatorText = operatorLabel(condition.operator, count)
-  // the app has no picker for a Parent or Text value: such a chip (made on the web) can only be removed
-  const editable = meta.kind === 'list' || meta.kind === 'date'
+  // the app has no picker for a Parent or Text value: such a chip (made on the web) can only be removed; a custom
+  // text, number or URL chip can switch between "has a value" and "no value", but not get a typed value
+  const editable = meta.kind !== 'text' && meta.kind !== 'task'
+  const valuesEditable = editable && meta.kind !== 'presence'
   return (
     <View className="h-7 max-w-full flex-row items-stretch overflow-hidden rounded-md border border-border bg-background">
       <Segment first>
         <Icon name={meta.icon} size={14} color={colors.mutedForeground} />
         <Text className="text-[12px] leading-[16px] text-muted-foreground">{meta.label}</Text>
       </Segment>
-      <Segment onPress={editable && meta.operators.length > 1 ? onOperator : undefined} label={`${meta.label} operator: ${operatorText}`}>
+      <Segment onPress={editable && meta.operators.length > 1 ? onOperator : undefined} label={t('filterBar.operatorAria', { field: meta.label, operator: operatorText })}>
         <Text className="text-[12px] leading-[16px] text-muted-foreground">{operatorText}</Text>
       </Segment>
       {operatorNeedsValue(condition.operator) ? (
-        <Segment onPress={editable ? onValues : undefined} label={`${meta.label} values: ${summary || 'none'}`} shrink>
+        <Segment onPress={valuesEditable ? onValues : undefined} label={t('filterBar.valuesAria', { field: meta.label, summary: summary || t('filterBar.noValues') })} shrink>
           {glyphs.length > 0 ? (
             <View className="flex-row items-center gap-0.5">
               {glyphs.map((option) => (
@@ -279,11 +304,12 @@ function ConditionChip({ condition, options, onOperator, onValues, onRemove }: {
             </View>
           ) : null}
           <Text numberOfLines={1} className="shrink font-noto-medium text-[12px] leading-[16px]">
-            {summary || 'Choose…'}
+            {summary || t('filterBar.choose')}
           </Text>
         </Segment>
       ) : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${meta.label.toLowerCase()} filter`} onPress={onRemove} className="w-6 items-center justify-center border-l border-border active:bg-muted">
+      <Pressable accessibilityRole="button" accessibilityLabel={t('filterBar.removeFilter', { field: fieldName })} onPress={onRemove}
+ className="w-6 items-center justify-center border-l border-border active:bg-muted">
         <Icon name="x" size={12} color={colors.mutedForeground} />
       </Pressable>
     </View>

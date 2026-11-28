@@ -31,16 +31,39 @@ void i18next.use(initReactI18next).init({
   returnNull: false,
 })
 
+/** The language picked in Settings → Appearance, or `null` when Orbit follows the device (Automatic). */
+let chosen: Language | null = null
+
+/** The choice made in Settings → Appearance; `null` is Automatic. */
+export function chosenLanguage(): Language | null {
+  return chosen
+}
+
+/** The device's language when Orbit has it, else English: what Automatic uses. */
+export function automaticLanguage(): Language {
+  return deviceLanguage() ?? DEFAULT_LANGUAGE
+}
+
 /** Applies the choice made in Settings → Appearance, if any. Runs with `loadAppearance`, before the splash screen hides. */
 export async function loadLanguage(): Promise<void> {
   const stored = await storage.get(STORAGE_KEY).catch(() => null)
-  if (isLanguage(stored) && stored !== i18next.language) await i18next.changeLanguage(stored)
+  if (!isLanguage(stored)) return
+  chosen = stored
+  if (stored !== i18next.language) await i18next.changeLanguage(stored)
 }
 
 /** Switches the UI and remembers the choice on this device, like the appearance settings. */
 export function setLanguage(language: Language) {
+  chosen = language
   void storage.set(STORAGE_KEY, language).catch(() => {})
   void i18next.changeLanguage(language)
+}
+
+/** Forgets the choice: Orbit follows the device's language again (Automatic). */
+export function followDeviceLanguage() {
+  chosen = null
+  void storage.remove(STORAGE_KEY).catch(() => {})
+  void i18next.changeLanguage(automaticLanguage())
 }
 
 export const i18n = i18next

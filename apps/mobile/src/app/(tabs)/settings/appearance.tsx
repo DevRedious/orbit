@@ -2,9 +2,9 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
-import { LANGUAGE_LABELS, LANGUAGES, type Language, setLanguage } from '../../../i18n'
+import { automaticLanguage, chosenLanguage, followDeviceLanguage, LANGUAGE_LABELS, LANGUAGES, type Language, setLanguage } from '../../../i18n'
 import { CustomThemeSheet, CustomThemeSwatch } from '../../../components/settings/CustomThemeSheet'
-import { ACCOUNT_NAV, SettingsCard, SettingsShell } from '../../../components/settings/Shell'
+import { ACCOUNT_NAV, Select, SettingsCard, SettingsShell } from '../../../components/settings/Shell'
 import { APP_SECTIONS, type AppSection, DEFAULT_APP_LOOKS, themeName } from '../../../data/custom-theme'
 import {
   type ButtonStyle,
@@ -207,32 +207,30 @@ export default function AppearanceScreen() {
 }
 
 // Each language is listed in its own name, so anyone can find theirs whatever the UI language is.
-/** The UI language on this device, as the web's Profile → Appearance. Hidden until a second language ships. */
+const LANGUAGE_OPTIONS = LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] }))
+
+/** The picker value of Automatic: no stored choice, the device's language. */
+const AUTOMATIC = 'automatic'
+
+/** The UI language on this device, as the web's Profile → Appearance: Automatic, then every language in a list that
+ * scrolls, so it holds any number of languages. Hidden until a second language ships. */
 function LanguageCard() {
-  const { t, i18n } = useTranslation('profile')
+  const { t } = useTranslation('profile')
+  const [choice, setChoice] = useState<Language | null>(chosenLanguage)
   if (LANGUAGES.length < 2) return null
+  const options = [{ value: AUTOMATIC, label: t('appearance.language.automatic', { language: LANGUAGE_LABELS[automaticLanguage()] }) }, ...LANGUAGE_OPTIONS]
+  const choose = (value: string) => {
+    if (value === AUTOMATIC) {
+      followDeviceLanguage()
+      setChoice(null)
+    } else {
+      setLanguage(value as Language)
+      setChoice(value as Language)
+    }
+  }
   return (
     <SettingsCard title={t('appearance.language.title')} description={t('appearance.language.deviceDescription')}>
-      <View accessibilityRole="radiogroup" accessibilityLabel={t('appearance.language.title')} className="flex-row gap-1 rounded-[10px] border border-border bg-card p-1">
-        {LANGUAGES.map((language: Language) => {
-          const selected = i18n.language === language
-          return (
-            <Pressable
-              key={language}
-              accessibilityRole="radio"
-              accessibilityLabel={LANGUAGE_LABELS[language]}
-              accessibilityLanguage={language}
-              accessibilityState={{ selected }}
-              onPress={() => setLanguage(language)}
-              className={`min-w-0 flex-1 items-center rounded-md px-1 py-2 ${selected ? 'bg-muted' : 'active:bg-muted/50'}`}
-            >
-              <Text numberOfLines={1} className={`text-[13px] ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>
-                {LANGUAGE_LABELS[language]}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
+      <Select value={choice ?? AUTOMATIC} options={options} onChange={choose} label={t('appearance.language.title')} />
     </SettingsCard>
   )
 }

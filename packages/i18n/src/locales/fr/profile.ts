@@ -99,6 +99,7 @@ export default {
   appearance: {
     language: {
       title: 'Langue',
+      automatic: 'Automatique ({{language}})',
       description: 'Choisissez la langue d’Orbit dans ce navigateur.',
       deviceDescription: 'Choisissez la langue d’Orbit sur cet appareil.',
     },

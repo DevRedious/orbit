@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { LANGUAGE_LABELS, LANGUAGES, setLanguage, type Language } from '@/i18n'
+import { automaticLanguage, chosenLanguage, followBrowserLanguage, LANGUAGE_LABELS, LANGUAGES, setLanguage, type Language } from '@/i18n'
 import {
   APP_SECTIONS,
   DEFAULT_APP_LOOKS,
@@ -245,20 +245,34 @@ export function AppearancePage() {
 // Each language is listed in its own name, so anyone can find theirs whatever the UI language is.
 const LANGUAGE_OPTIONS = LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] }))
 
-/** The UI language for this browser. Hidden until a second language ships. */
+/** The Select value of Automatic: no stored choice, the browser's language. */
+const AUTOMATIC = 'automatic'
+
+/** The UI language for this browser: Automatic, then every language in its own name. Hidden until a second language ships. */
 function LanguageCard() {
-  const { t, i18n } = useTranslation('profile')
+  const { t } = useTranslation('profile')
+  const [choice, setChoice] = useState<Language | null>(chosenLanguage)
   if (LANGUAGE_OPTIONS.length < 2) return null
+  const options = [{ value: AUTOMATIC, label: t('appearance.language.automatic', { language: LANGUAGE_LABELS[automaticLanguage()] }) }, ...LANGUAGE_OPTIONS]
+  const choose = (value: string) => {
+    if (value === AUTOMATIC) {
+      followBrowserLanguage()
+      setChoice(null)
+    } else {
+      setLanguage(value as Language)
+      setChoice(value as Language)
+    }
+  }
   return (
     <SettingsCard title={t('appearance.language.title')} description={t('appearance.language.description')}>
       {/* `items` lets SelectValue show the option label instead of the raw value. */}
-      <Select items={LANGUAGE_OPTIONS} value={i18n.resolvedLanguage} onValueChange={(value) => setLanguage(value as Language)}>
+      <Select items={options} value={choice ?? AUTOMATIC} onValueChange={(value) => value && choose(value)}>
         <SelectTrigger aria-label={t('appearance.language.title')} className="w-full sm:w-64">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {LANGUAGE_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value} lang={option.value}>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value} lang={option.value === AUTOMATIC ? undefined : option.value}>
               {option.label}
             </SelectItem>
           ))}

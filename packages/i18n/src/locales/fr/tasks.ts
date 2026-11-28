@@ -156,6 +156,16 @@ export default {
     fewer: 'Moins',
     more: 'Plus',
     intervalValue: 'Intervalle {{value}}',
+    summary: {
+      none: 'Ne se répète pas',
+      everyOne: { daily: 'Tous les jours', weekly: 'Toutes les semaines', monthly: 'Tous les mois', yearly: 'Tous les ans' },
+      everyMany: { daily: 'Tous les {{interval}} jours', weekly: 'Toutes les {{interval}} semaines', monthly: 'Tous les {{interval}} mois', yearly: 'Tous les {{interval}} ans' },
+      onWeekdays: ' en semaine',
+      onDays: ' : {{days}}',
+      fromCompletion: ' · après achèvement',
+      set: 'a défini la répétition : {{rule}}',
+      stopped: 'a arrêté la répétition',
+    },
     unit: {
       daily_one: 'jour',
       daily_other: 'jours',

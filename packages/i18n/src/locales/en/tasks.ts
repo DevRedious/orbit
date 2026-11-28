@@ -153,6 +153,16 @@ export default {
     fewer: 'Fewer',
     more: 'More',
     intervalValue: 'Interval {{value}}',
+    summary: {
+      none: 'Does not repeat',
+      everyOne: { daily: 'Every day', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' },
+      everyMany: { daily: 'Every {{interval}} days', weekly: 'Every {{interval}} weeks', monthly: 'Every {{interval}} months', yearly: 'Every {{interval}} years' },
+      onWeekdays: ' on weekdays',
+      onDays: ' on {{days}}',
+      fromCompletion: ' · from completion',
+      set: 'set it to repeat {{rule}}',
+      stopped: 'stopped repeating',
+    },
     unit: {
       daily_one: 'day',
       daily_other: 'days',

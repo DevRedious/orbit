@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Calendar } from 'reicon-react'
 import { cn } from 'cn'
-import { recurrenceLabel } from '@orbit/api/recurrence'
 import { fullDate } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/common/Tip'
@@ -11,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type { Task, TaskStatusDef } from '@/features/tasks/api/models'
 import { useTaskPickerUpdate } from '@/features/tasks/useTaskPickerUpdate'
 import { DueDateChip } from './TaskPropertyChips'
+import { recurrenceText } from '@/features/tasks/recurrenceText'
 
 /**
  * Due-date chip that opens the date picker in place (list rows and board cards). Every pick saves at once and the
@@ -42,7 +42,7 @@ export function DueDatePicker({ task, status, empty = 'label', className, onOpen
   return (
     <div className={cn('flex', className)} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <Popover open={open} onOpenChange={setOpen}>
-        <Tip label={task.dueAt ? (task.recurrence ? `${t('chips.due', { date: fullDate(task.dueAt) })} · ${recurrenceLabel(task.recurrence)}` : undefined) : t('setDueDate')}>
+        <Tip label={task.dueAt ? (task.recurrence ? `${t('chips.due', { date: fullDate(task.dueAt) })} · ${recurrenceText(task.recurrence)}` : undefined) : t('setDueDate')}>
           <PopoverTrigger
             render={
               <Button

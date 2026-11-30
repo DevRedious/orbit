@@ -108,6 +108,10 @@ export default {
   dns_provider_rejected: {
     zoneId: "The zone ID has 32 characters (0–9, a–f). Cloudflare shows it on the zone's Overview page.",
     token: 'The API token is not valid.',
+    tokenRefused: 'Cloudflare refused the token. It needs Zone → DNS → Edit for this zone.',
+    zoneUnknown: 'Cloudflare does not know this zone ID.',
+    rateLimited: 'Cloudflare limits the requests. Try again in a few minutes.',
+    unreadable: 'Cloudflare sent an answer Orbit cannot read.',
   },
   dns_record_not_found: 'The TXT record is not visible yet. Add it, wait a few minutes for DNS, then verify again.',
   domain_claimed: 'This domain, a parent domain or a subdomain of it belongs to another workspace.',

@@ -1,19 +1,20 @@
 import { type ReactNode, useState } from 'react'
+import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { View } from 'react-native'
+import * as WebBrowser from 'expo-web-browser'
 
 import type { MailAuthResult, MailCertificateMethod } from '@orbit/api/generated/types.gen'
-import { CopyButton } from '../../../../components/settings/mail/DomainRecords'
-import { ProviderConnections } from '../../../../components/settings/mail/ProviderConnections'
-import { ConfirmDialog, Dialog, type ConfirmRequest } from '../../../../components/settings/Dialog'
-import { AdminShell, Badge, type BadgeTone, Note, OptionHint, OptionText, Select, SettingsCard, SettingsRow, Toggle } from '../../../../components/settings/Shell'
-import { healthItems, type HealthState, type MailAdmin, type MailCertificate, type MailTestAddress, type MailTestResult, STATE_WORDS, worstState } from '../../../../data/admin-mail-api'
-import { timeOfDay } from '../../../../data/format'
-import { dateTime, mailProblem } from '../../../../data/mail-settings'
-import { useAdminMail, useCertificateWrites, useCreateTestAddress, useMailCertificate, useSetAdminMail, useTestAddress } from '../../../../hooks/admin-mail'
-import { useMailProviders, useMailSendRoutes } from '../../../../hooks/mail-domains'
-import { presenceColors, useTheme } from '../../../../theme'
-import { Button, Icon, type IconName, LabelTip, Spinner, Text } from '../../../../ui'
+import { CopyButton } from '../../../../../components/settings/mail/DomainRecords'
+import { ConfirmDialog, Dialog, type ConfirmRequest } from '../../../../../components/settings/Dialog'
+import { AdminShell, Badge, type BadgeTone, Note, OptionHint, OptionText, Select, SettingsCard, SettingsRow, Toggle } from '../../../../../components/settings/Shell'
+import { healthItems, type HealthState, type MailAdmin, type MailCertificate, type MailTestAddress, type MailTestResult, STATE_WORDS, worstState } from '../../../../../data/admin-mail-api'
+import { timeOfDay } from '../../../../../data/format'
+import { dateTime, mailProblem } from '../../../../../data/mail-settings'
+import { useAdminMail, useCertificateWrites, useCreateTestAddress, useMailCertificate, useSetAdminMail, useSetMailHostname, useTestAddress } from '../../../../../hooks/admin-mail'
+import { useMailProviders } from '../../../../../hooks/mail-domains'
+import { presenceColors, useTheme } from '../../../../../theme'
+import { Button, Icon, type IconName, Input, LabelTip, Spinner, Text } from '../../../../../ui'
 
 /** A result line under a card's rows: the web shows these as toasts. */
 type Notice = { text: string; error?: boolean } | null
@@ -26,17 +27,16 @@ function useStateColor() {
 }
 
 /**
- * The web's Admin → Mail: the switches with the health button, the certificate, receiving and sending (providers and
- * routes) and a test message. The send limits are on the Limits page.
+ * The web's Admin → Mail → Server: the switches with the health button, the host name, the certificate and a test
+ * message. The providers are on Admin → Mail → Providers, the send limits on the Limits page.
  */
 export default function AdminMailScreen() {
   const { t } = useTranslation('admin')
   const admin = useAdminMail()
   const providers = useMailProviders('instance')
-  const routes = useMailSendRoutes('instance')
   const hasProviders = (providers.data?.providers.length ?? 0) > 0
   return (
-    <AdminShell onRefresh={() => Promise.all([admin.refetch(), providers.refetch(), routes.refetch()])}>
+    <AdminShell onRefresh={() => Promise.all([admin.refetch(), providers.refetch()])}>
       {admin.isPending ? <SettingsCard title={t('mail.title')}><Note loading>{t('mail.loading')}</Note></SettingsCard> : null}
       {admin.isError ? (
         <SettingsCard title={t('mail.title')}>
@@ -50,7 +50,6 @@ export default function AdminMailScreen() {
         <>
           <DomainsCard admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />
           {admin.data.enabled ? <CertificateCard /> : null}
-          <ProviderConnections scope="instance" hostname={admin.data.hostname} />
           <TestCard admin={admin.data} hasProviders={hasProviders} />
         </>
       ) : null}
@@ -111,16 +110,7 @@ function DomainsCard({ admin, hasProviders, refreshing, onRefresh }: { admin: Ma
           onChange={(checked) => saveSwitch({ workspace_providers_enabled: checked }, checked ? t('mail.workspaceProviders') : t('mail.workspaceProvidersOff'))}
         />
       </SettingsRow>
-      <SettingsRow>
-        <View className="flex-1 min-w-0">
-          <LabelTip
-            label={t('mail.hostname')}
-            text={t('mail.hostnameHint')}
-            className="font-noto-medium text-[13px]"
-          />
-        </View>
-        <Text selectable className="shrink font-mono text-[13px]">{admin.hostname ?? t('mail.hostnameNotSet')}</Text>
-      </SettingsRow>
+      <MailHostnameRow admin={admin} setConfirm={setConfirm} setNotice={setNotice} />
       <SettingsRow>
         <OptionText title={t('mail.mode')}>
           <OptionHint>{admin.mode === 'relay' ? t('mail.relayHint') : t('mail.directHint')}</OptionHint>
@@ -130,6 +120,63 @@ function DomainsCard({ admin, hasProviders, refreshing, onRefresh }: { admin: Ma
       {notice ? <SettingsRow><Note error={notice.error}>{notice.text}</Note></SettingsRow> : null}
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </SettingsCard>
+  )
+}
+
+function MailHostnameRow({ admin, setConfirm, setNotice }: { admin: MailAdmin; setConfirm: (request: ConfirmRequest) => void; setNotice: (notice: Notice) => void }) {
+  const { t } = useTranslation('admin')
+  const save = useSetMailHostname()
+  const [draft, setDraft] = useState(admin.hostname ?? '')
+  const value = draft.trim().toLowerCase()
+  const changed = value !== (admin.hostname ?? '')
+  if (admin.hostname_source === 'environment') {
+    return (
+      <SettingsRow>
+        <View className="flex-1 min-w-0">
+          <LabelTip label={t('mail.hostname')} text={t('mail.hostnameFromEnvironment', { help: t('mail.hostnameHint') })} className="font-noto-medium text-[13px]" />
+        </View>
+        <Text selectable className="shrink font-mono text-[13px]">{admin.hostname}</Text>
+      </SettingsRow>
+    )
+  }
+  const store = () => {
+    setNotice(null)
+    save.mutate(value || null, {
+      onSuccess: (certificate) => {
+        setDraft(certificate.hostname ?? '')
+        setNotice({ text: certificate.hostname ? t('mail.hostnameSaved', { hostname: certificate.hostname }) : t('mail.hostnameRemoved') })
+      },
+      onError: (error) => setNotice({ text: mailProblem(error, t('mail.hostnameSaveFailed')), error: true }),
+    })
+  }
+  const submit = () =>
+    admin.hostname
+      ? setConfirm({
+          title: value ? t('mail.hostnameChangeTitle', { hostname: value }) : t('mail.hostnameRemoveTitle'),
+          description: t('mail.hostnameChangeDescription'),
+          confirmLabel: value ? t('mail.hostnameChange') : t('mail.hostnameRemove'),
+          danger: true,
+          onConfirm: store,
+        })
+      : store()
+  return (
+    <SettingsRow>
+      <View className="flex-1 min-w-0">
+        <Input
+          label={t('mail.hostname')}
+          help={t('mail.hostnameHint')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder="mx.example.com"
+          value={draft}
+          onChangeText={setDraft}
+          editable={!save.isPending}
+          onSubmitEditing={() => changed && submit()}
+          accessory={<Button label={t('mail.hostnameSave')} variant="outline" disabled={!changed || save.isPending} onPress={submit} />}
+        />
+      </View>
+    </SettingsRow>
   )
 }
 
@@ -176,8 +223,9 @@ function HealthButton({ admin, hasProviders, refreshing, onRefresh }: { admin: M
 }
 
 /**
- * The Health dialog's shortcut to the card's HTTP request. Hidden when the files from the environment win, when there
- * is no hostname, or while a DNS request waits for its TXT record (the card shows that step).
+ * The Health dialog's shortcut to the card's request: through Cloudflare when it is connected, else the HTTP check.
+ * Hidden when the files from the environment win, when there is no hostname, or while a DNS request runs (the card
+ * shows that step).
  */
 function GetCertificateButton() {
   const { t } = useTranslation('admin')
@@ -188,8 +236,8 @@ function GetCertificateButton() {
   if (!data || data.source === 'environment' || !data.hostname || data.pending?.method === 'dns') return null
   const request = () => {
     setNotice(null)
-    start.mutate('http', {
-      onSuccess: (next) => setNotice(next.last_error ? { text: t('mail.certificate.failedSeeCard'), error: true } : { text: t('mail.certificate.loaded') }),
+    start.mutate(data.dns_provider ? 'dns' : 'http', {
+      onSuccess: (next) => setNotice(requestResult(next)),
       onError: (error) => setNotice({ text: mailProblem(error, t('mail.certificate.requestFailed')), error: true }),
     })
   }
@@ -208,9 +256,18 @@ function GetCertificateButton() {
   )
 }
 
+/** The line under the card or the Health button after a request: the web shows it as a toast. */
+function requestResult(next: MailCertificate): Notice {
+  if (next.last_error) return { text: i18n.t('admin:mail.certificate.failedSeeCard'), error: true }
+  if (next.pending && next.dns_provider) return { text: i18n.t('admin:mail.certificate.cloudflareChecking') }
+  if (next.pending?.method === 'dns') return { text: i18n.t('admin:mail.certificate.addRecord') }
+  return { text: i18n.t('admin:mail.certificate.loaded') }
+}
+
 /**
- * **Certificate**: Orbit gets one from Let's Encrypt for the mail hostname, with an HTTP check first and a TXT record
- * as the fallback. Files from `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` win and make this card read only.
+ * **Certificate**: Orbit gets one from Let's Encrypt for the mail hostname: with a connected Cloudflare token, through
+ * a TXT record that Orbit adds itself; else an HTTP check, with a TXT record the admin adds as the fallback. Files from
+ * `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` win and make this card read only.
  */
 function CertificateCard() {
   const { t } = useTranslation('admin')
@@ -245,25 +302,23 @@ function CertificateBody({ certificate }: { certificate: MailCertificate }) {
   const { start, verify, cancel } = useCertificateWrites()
   const [notice, setNotice] = useState<Notice>(null)
   const busy = start.isPending || verify.isPending || cancel.isPending
-  const { active, pending, hostname } = certificate
+  const { active, pending, hostname, dns_provider: provider } = certificate
   const fromEnvironment = certificate.source === 'environment'
   const failed = (fallback: string) => (error: unknown) => setNotice({ text: mailProblem(error, fallback), error: true })
   const loaded = (next: MailCertificate) => setNotice(next.last_error ? { text: t('mail.certificate.failedSeeError'), error: true } : { text: t('mail.certificate.loaded') })
   const request = (method: MailCertificateMethod) => {
     setNotice(null)
-    start.mutate(method, {
-      onSuccess: (next) => (next.last_error || next.pending?.method !== 'dns' ? loaded(next) : setNotice({ text: t('mail.certificate.addRecord') })),
-      onError: failed(t('mail.certificate.requestFailed')),
-    })
+    start.mutate(method, { onSuccess: (next) => setNotice(requestResult(next)), onError: failed(t('mail.certificate.requestFailed')) })
   }
+  const primary: MailCertificateMethod = provider ? 'dns' : 'http'
   const actions = fromEnvironment || !hostname || pending?.method === 'dns' ? undefined : (
     <>
-      <Button label={t('mail.certificate.useDns')} variant="outline" disabled={busy} onPress={() => request('dns')} />
+      {provider ? null : <Button label={t('mail.certificate.useDns')} variant="outline" disabled={busy} onPress={() => request('dns')} />}
       <Button
-        label={start.isPending && start.variables === 'http' ? t('mail.certificate.getting') : active ? t('mail.certificate.renew') : t('mail.certificate.get')}
-        loading={start.isPending && start.variables === 'http'}
+        label={start.isPending && start.variables === primary ? t('mail.certificate.getting') : active ? t('mail.certificate.renew') : t('mail.certificate.get')}
+        loading={start.isPending && start.variables === primary}
         disabled={busy}
-        onPress={() => request('http')}
+        onPress={() => request(primary)}
       />
     </>
   )
@@ -310,7 +365,11 @@ function CertificateBody({ certificate }: { certificate: MailCertificate }) {
             </View>
           </SettingsRow>
         ) : null}
-        {pending?.method === 'dns' && pending.dns_name && pending.dns_value ? (
+        {!fromEnvironment && hostname ? <DnsProviderRow certificate={certificate} onNotice={setNotice} /> : null}
+        {pending?.method === 'dns' && provider && !start.isPending ? (
+          <SettingsRow><Text accessibilityRole="text" className={`flex-1 ${muted}`}>{t('mail.certificate.cloudflarePending', { hostname: hostname ?? '' })}</Text></SettingsRow>
+        ) : null}
+        {pending?.method === 'dns' && !provider && pending.dns_name && pending.dns_value ? (
           <DnsStep
             name={pending.dns_name}
             value={pending.dns_value}
@@ -337,13 +396,124 @@ function CertificateBody({ certificate }: { certificate: MailCertificate }) {
                   ? t('mail.certificate.lastFailedAt', { date: dateTime(certificate.last_attempt_at), error: certificate.last_error })
                   : t('mail.certificate.lastFailed', { error: certificate.last_error })}
               </Text>
-              <Text className={muted}>{t('mail.certificate.lastFailedFix', { hostname: hostname ?? '' })}</Text>
+              <Text className={muted}>{provider ? t('mail.certificate.lastFailedFixCloudflare') : t('mail.certificate.lastFailedFix', { hostname: hostname ?? '' })}</Text>
             </View>
           </SettingsRow>
         ) : null}
         {notice ? <SettingsRow><Note error={notice.error}>{notice.text}</Note></SettingsRow> : null}
       </>
     </SettingsCard>
+  )
+}
+
+/** Cloudflare: connect a token (the dialog) or remove it. */
+function DnsProviderRow({ certificate, onNotice }: { certificate: MailCertificate; onNotice: (notice: Notice) => void }) {
+  const { t } = useTranslation('admin')
+  const { removeDnsProvider } = useCertificateWrites()
+  const [connecting, setConnecting] = useState(false)
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
+  const provider = certificate.dns_provider
+  const remove = () =>
+    setConfirm({
+      title: t('mail.certificate.dnsProvider.removeTitle'),
+      description: t('mail.certificate.dnsProvider.removeDescription'),
+      confirmLabel: t('mail.certificate.dnsProvider.remove'),
+      danger: true,
+      onConfirm: () => {
+        onNotice(null)
+        removeDnsProvider.mutate(undefined, {
+          onSuccess: () => onNotice({ text: t('mail.certificate.dnsProvider.removed') }),
+          onError: (error) => onNotice({ text: mailProblem(error, t('mail.certificate.dnsProvider.removeFailed')), error: true }),
+        })
+      },
+    })
+  return (
+    <CertRow label={t('mail.certificate.dnsProvider.label')} tip={t('mail.certificate.dnsProvider.hint')}>
+      {provider ? (
+        <View className="flex-row items-center gap-2">
+          <Text className="text-right text-[13px] leading-[19px] text-muted-foreground">{t('mail.certificate.dnsProvider.connected', { zone: provider.zone_name ?? provider.zone_id })}</Text>
+          <Button label={t('mail.certificate.dnsProvider.remove')} size="sm" variant="ghost" disabled={removeDnsProvider.isPending} onPress={remove} />
+        </View>
+      ) : (
+        <Button label={t('mail.certificate.dnsProvider.connect')} size="sm" variant="outline" onPress={() => setConnecting(true)} />
+      )}
+      <CloudflareDialog
+        visible={connecting}
+        onClose={() => setConnecting(false)}
+        onConnected={() => {
+          setConnecting(false)
+          onNotice({ text: t('mail.certificate.cloudflare.connected') })
+        }}
+      />
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+    </CertRow>
+  )
+}
+
+function CloudflareDialog({ visible, onClose, onConnected }: { visible: boolean; onClose: () => void; onConnected: () => void }) {
+  const { t } = useTranslation('admin')
+  const { connectCloudflare } = useCertificateWrites()
+  const [zoneId, setZoneId] = useState('')
+  const [token, setToken] = useState('')
+  const ready = zoneId.trim() !== '' && token.trim() !== ''
+  const close = () => {
+    if (connectCloudflare.isPending) return
+    connectCloudflare.reset()
+    setZoneId('')
+    setToken('')
+    onClose()
+  }
+  const submit = () => {
+    if (connectCloudflare.isPending || !ready) return
+    connectCloudflare.mutate(
+      { zoneId: zoneId.trim(), token: token.trim() },
+      {
+        onSuccess: () => {
+          setZoneId('')
+          setToken('')
+          onConnected()
+        },
+      },
+    )
+  }
+  return (
+    <Dialog
+      visible={visible}
+      title={t('mail.certificate.cloudflare.title')}
+      description={t('mail.certificate.cloudflare.description')}
+      onClose={close}
+      footer={
+        <>
+          <Button label={t('mail.certificate.cloudflare.cancel')} variant="outline" disabled={connectCloudflare.isPending} onPress={close} />
+          <Button label={connectCloudflare.isPending ? t('mail.certificate.cloudflare.checking') : t('mail.certificate.cloudflare.connect')} loading={connectCloudflare.isPending} disabled={connectCloudflare.isPending || !ready} onPress={submit} />
+        </>
+      }
+    >
+      <Input
+        label={t('mail.certificate.cloudflare.zoneId')}
+        help={t('mail.certificate.cloudflare.zoneIdHint')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder={t('mail.certificate.cloudflare.zoneIdPlaceholder')}
+        value={zoneId}
+        onChangeText={setZoneId}
+      />
+      <Input
+        label={t('mail.certificate.cloudflare.token')}
+        help={t('mail.certificate.cloudflare.tokenHint')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        secureTextEntry
+        value={token}
+        onChangeText={setToken}
+      />
+      <Button
+        label={t('mail.certificate.cloudflare.openTokens')}
+        variant="ghost"
+        onPress={() => void WebBrowser.openBrowserAsync('https://dash.cloudflare.com/profile/api-tokens').catch(() => undefined)}
+      />
+      {connectCloudflare.error ? <Note error>{mailProblem(connectCloudflare.error, t('mail.certificate.cloudflare.failed'))}</Note> : null}
+    </Dialog>
   )
 }
 

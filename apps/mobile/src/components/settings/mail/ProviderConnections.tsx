@@ -1,7 +1,7 @@
 /**
  * The web's `MailConnections` (`MailProvidersPage.tsx`): one card for the providers of a scope. Incoming providers
  * receive a domain's mail and pass it to Orbit; outgoing routes send it. Settings → Mail → Providers uses the
- * `workspace` scope, Admin → Mail the `instance` one.
+ * `workspace` scope, Admin → Mail → Providers the `instance` one.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -169,7 +169,7 @@ function ProviderRow({ scope, provider, onEdit, onNewSecret }: { scope: Provider
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="font-noto-medium text-[13px] text-foreground">{provider.name}</Text>
           <Badge label={PROVIDER_LABELS[provider.kind]} tone="outline" />
-          {scope === 'workspace' && provider.scope === 'instance' ? <Badge label={t('mail.providers.server')} tone="secondary" /> : null}
+          {scope === 'workspace' && provider.scope === 'instance' ? <Badge label={t('mail.providers.sharedByServer')} tone="secondary" /> : null}
         </View>
         <Text className="text-[12px] leading-[17px] text-muted-foreground">
           {t('mail.providers.domains', { count: provider.domain_count })}

@@ -29,7 +29,7 @@ export function MailProvidersPage() {
 type Direction = 'incoming' | 'outgoing'
 
 /**
- * One card for the providers of `scope` (Admin → Mail for `instance`): incoming providers receive a domain's mail and
+ * One card for the providers of `scope` (Admin → Mail → Providers for `instance`): incoming providers receive a domain's mail and
  * pass it to Orbit, outgoing routes send it. **Add provider** asks which one. `hostname` fills the SPF of a direct route.
  */
 export function MailConnections({ scope, hostname }: { scope: ProviderScope; hostname?: string | null }) {
@@ -199,7 +199,7 @@ function ProviderRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[0.8125rem] font-medium text-foreground">{provider.name}</span>
             <Badge variant="outline">{PROVIDER_LABELS[provider.kind]}</Badge>
-            {scope === 'workspace' && provider.scope === 'instance' ? <Badge variant="secondary">{t('mail.providers.server')}</Badge> : null}
+            {scope === 'workspace' && provider.scope === 'instance' ? <Badge variant="secondary">{t('mail.providers.sharedByServer')}</Badge> : null}
           </div>
           <span className="text-xs text-muted-foreground">
             {t('mail.providers.domains', { count: provider.domain_count })}

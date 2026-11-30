@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { CloseCircle, InfoCircle, TickCircle, Warning } from 'reicon-react'
@@ -8,9 +8,10 @@ import { InfoTip } from '@/components/common/InfoTip'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { useSetAdminMail } from '@/features/mail/api/mutations'
+import { useSetAdminMail, useSetMailHostname } from '@/features/mail/api/mutations'
 import { useAdminMail, useMailProviders } from '@/features/mail/api/queries'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { dateTime, mailProblem } from '@/features/settings/pages/mail/mailSettingsLib'
@@ -35,8 +36,8 @@ const STATE_ICONS: Record<HealthState, typeof TickCircle> = { ok: TickCircle, wa
 const STATE_ICON_COLORS = 'text-muted-foreground group-data-[state=error]:text-destructive group-data-[state=ok]:text-emerald-600 group-data-[state=warning]:text-amber-600 dark:group-data-[state=ok]:text-emerald-400 dark:group-data-[state=warning]:text-amber-400'
 
 /**
- * The instance's mail: the switches with the health button, receiving (providers, a test message) and sending (routes
- * with the default route). The send limits are on the Limits page.
+ * Admin → Mail → Server: the switches with the health button, the host name, the certificate and a test message. The
+ * providers are on Admin → Mail → Providers, the send limits on the Limits page.
  */
 export function AdminMailPage() {
   const { t } = useTranslation('admin')
@@ -54,10 +55,16 @@ export function AdminMailPage() {
         health={<HealthButton admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />}
       />
       {admin.data.enabled ? <MailCertificateCard /> : null}
-      <MailConnections scope="instance" hostname={admin.data.hostname} />
       <MailTestCard admin={admin.data} hasProviders={hasProviders} />
     </>
   )
+}
+
+/** Admin → Mail → Providers: the server's incoming providers and outgoing routes, which every workspace can use. */
+export function AdminMailProvidersPage() {
+  const admin = useAdminMail()
+  // the host name fills the SPF of a direct route; the list itself does not wait for it
+  return <MailConnections scope="instance" hostname={admin.data?.hostname} />
 }
 
 function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode }) {
@@ -115,13 +122,7 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
             })}
           />
         </SettingsRow>
-        <SettingsRow>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
-            {t('mail.hostname')}
-            <InfoTip text={t('mail.hostnameHint')} />
-          </span>
-          <code className="font-mono text-[0.8125rem]">{admin.hostname ?? t('mail.hostnameNotSet')}</code>
-        </SettingsRow>
+        <MailHostnameRow admin={admin} />
         <SettingsRow>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
             <span className="font-medium text-foreground">{t('mail.mode')}</span>
@@ -135,6 +136,62 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
         </SettingsRow>
       </div>
     </SettingsCard>
+  )
+}
+
+function MailHostnameRow({ admin }: { admin: MailAdmin }) {
+  const { t } = useTranslation('admin')
+  const save = useSetMailHostname()
+  const [draft, setDraft] = useState(admin.hostname ?? '')
+  const fromEnvironment = admin.hostname_source === 'environment'
+  const value = draft.trim().toLowerCase()
+  const changed = value !== (admin.hostname ?? '')
+  const submit = async () => {
+    if (admin.hostname) {
+      const confirmed = await confirmAction({
+        title: value ? t('mail.hostnameChangeTitle', { hostname: value }) : t('mail.hostnameRemoveTitle'),
+        description: t('mail.hostnameChangeDescription'),
+        confirmLabel: value ? t('mail.hostnameChange') : t('mail.hostnameRemove'),
+        danger: true,
+      })
+      if (!confirmed) return
+    }
+    save.mutate(value || null, {
+      onSuccess: (certificate) => {
+        setDraft(certificate.hostname ?? '')
+        toast(certificate.hostname ? i18n.t('admin:mail.hostnameSaved', { hostname: certificate.hostname }) : i18n.t('admin:mail.hostnameRemoved'))
+      },
+      onError: (error) => toast.error(mailProblem(error, i18n.t('admin:mail.hostnameSaveFailed'))),
+    })
+  }
+  return (
+    <SettingsRow>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
+        {t('mail.hostname')}
+        <InfoTip text={fromEnvironment ? t('mail.hostnameFromEnvironment', { help: t('mail.hostnameHint') }) : t('mail.hostnameHint')} />
+      </span>
+      {fromEnvironment
+        ? <code className="font-mono text-[0.8125rem]">{admin.hostname}</code>
+        : (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submit()
+              }}
+            >
+              <Input
+                aria-label={t('mail.hostname')}
+                className="h-8 w-56 font-mono text-[0.8125rem]"
+                placeholder="mx.example.com"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                disabled={save.isPending}
+              />
+              <Button type="submit" size="sm" variant="outline" disabled={!changed || save.isPending}>{t('mail.hostnameSave')}</Button>
+            </form>
+          )}
+    </SettingsRow>
   )
 }
 
@@ -183,6 +240,9 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
       ? { label: i18n.t('admin:mail.health.listener.label'), state: 'ok', detail: i18n.t('admin:mail.health.listener.running', { address: listener.address ?? i18n.t('admin:mail.health.listener.itsPort') }) }
       : { label: i18n.t('admin:mail.health.listener.label'), state: 'error', detail: i18n.t('admin:mail.health.listener.stopped'), fix: i18n.t('admin:mail.health.listener.stoppedFix') },
   ]
+  if (!admin.hostname) {
+    items.push({ label: i18n.t('admin:mail.health.hostname.label'), state: 'error', detail: i18n.t('admin:mail.health.hostname.missing'), fix: i18n.t('admin:mail.health.hostname.missingFix') })
+  }
   const cert = listener.cert
   const certificate = i18n.t('admin:mail.health.certificate.label')
   const hostname = String(admin.hostname)
@@ -204,6 +264,13 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
       state: 'error',
       detail: i18n.t('admin:mail.health.client.bridge', { count: listener.bridge_peers }),
       fix: i18n.t('admin:mail.health.client.bridgeFix'),
+    })
+  } else if (listener.loopback_peers > 0) {
+    items.push({
+      label: client,
+      state: 'error',
+      detail: i18n.t('admin:mail.health.client.loopback', { count: listener.loopback_peers }),
+      fix: i18n.t('admin:mail.health.client.loopbackFix'),
     })
   } else if (listener.last_peer_ip) {
     items.push({ label: client, state: 'ok', detail: i18n.t('admin:mail.health.client.last', { ip: listener.last_peer_ip }) })

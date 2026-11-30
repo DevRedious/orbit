@@ -64,7 +64,7 @@ export function setupSteps(domain: DomainForSetup): SetupStep[] {
   const send = step('send', i18n.t('settings:mail.setupSteps.send.title'), i18n.t('settings:mail.setupSteps.send.help'), dkim, false, dkim.length === 0 ? i18n.t('settings:mail.setupSteps.summary.noDkim') : null)
   return [
     step('verify', i18n.t('settings:mail.setupSteps.verify.title'), i18n.t('settings:mail.setupSteps.verify.help', { domain: domain.name }), of('verify')),
-    // without a provider, the MX record names this server, which is known only with ORBIT_MAIL_HOSTNAME
+    // without a provider, the MX record names this server, which is known only with a mail hostname
     step('receive', i18n.t('settings:mail.setupSteps.receive.title'), i18n.t('settings:mail.setupSteps.receive.help', { domain: domain.name, target: domain.provider ? domain.provider.name : i18n.t('settings:mail.setupSteps.receive.thisServer') }), mx, false, mx.length === 0 ? i18n.t('settings:mail.setupSteps.summary.noMailHost') : null),
     // during a rotation the old key still signs: the new record is something to do, not a problem
     domain.dkim_rotating && send.state !== 'done' ? { ...send, state: 'todo', summary: i18n.t('settings:mail.setupSteps.summary.publishNewKey') } : send,

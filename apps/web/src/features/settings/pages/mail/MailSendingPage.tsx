@@ -64,7 +64,10 @@ function SendLimitsCard() {
     >
       {policy.isPending ? <p role="status" className="m-0 p-4 text-sm text-muted-foreground">{t('mail.sending.limitsLoading')}</p> : null}
       {policy.isError ? <p role="alert" className="m-0 p-4 text-sm text-destructive">{mailProblem(policy.error, t('mail.sending.limitsLoadFailed'))}</p> : null}
-      {policy.data ? <PolicyRows policy={policy.data} /> : null}
+      {policy.data && policy.data.shared_domains === 0 ? (
+        <p className="m-0 p-4 text-sm text-muted-foreground">{t('mail.sending.noLimits')}</p>
+      ) : null}
+      {policy.data && policy.data.shared_domains > 0 ? <PolicyRows policy={policy.data} /> : null}
     </SettingsCard>
   )
 }
@@ -175,7 +178,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
     })
   }
 
-  // only the server's own routes can be the default, and only Admin → Mail sets it
+  // only the server's own routes can be the default, and only Admin → Mail → Providers sets it
   const canSetDefault = own && scope === 'instance' && route.scope === 'instance'
   function saveDefault(routeId: string | null) {
     setDefault.mutate(routeId, {
@@ -191,7 +194,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[0.8125rem] font-medium text-foreground">{route.name}</span>
             <Badge variant="outline">{routeLabel(route.kind)}</Badge>
-            {scope === 'workspace' && route.scope === 'instance' ? <Badge variant="secondary">{t('mail.providers.server')}</Badge> : null}
+            {scope === 'workspace' && route.scope === 'instance' ? <Badge variant="secondary">{t('mail.providers.sharedByServer')}</Badge> : null}
             {route.is_default ? <Badge variant="secondary">{t('mail.sending.default')}</Badge> : null}
           </div>
           {own ? (

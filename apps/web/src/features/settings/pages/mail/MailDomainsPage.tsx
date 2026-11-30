@@ -314,7 +314,7 @@ function DomainCard({
   const blocked: Partial<Record<StepKey, ReactNode>> = {
     receive: (
       <StepNote>
-        <Trans t={t} i18nKey={providers.length > 0 ? 'mail.domains.noMailHostOrProvider' : 'mail.domains.noMailHost'} components={{ code: <code className="font-mono" /> }} />
+        {t(providers.length > 0 ? 'mail.domains.noMailHostOrProvider' : 'mail.domains.noMailHost')}
       </StepNote>
     ),
     send: <StepNote>{t('mail.domains.noDkim')}</StepNote>,

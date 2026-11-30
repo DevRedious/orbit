@@ -111,6 +111,10 @@ export default {
   dns_provider_rejected: {
     zoneId: 'L’ID de zone compte 32 caractères (0–9, a–f). Cloudflare l’affiche sur la page Overview de la zone.',
     token: 'Le jeton d’API n’est pas valide.',
+    tokenRefused: 'Cloudflare a refusé le jeton. Il lui faut la permission Zone → DNS → Edit pour cette zone.',
+    zoneUnknown: 'Cloudflare ne connaît pas cet ID de zone.',
+    rateLimited: 'Cloudflare limite les requêtes. Réessayez dans quelques minutes.',
+    unreadable: 'Cloudflare a envoyé une réponse qu’Orbit ne peut pas lire.',
   },
   dns_record_not_found: 'L’enregistrement TXT n’est pas encore visible. Ajoutez-le, attendez quelques minutes que le DNS se propage, puis vérifiez à nouveau.',
   domain_claimed: 'Ce domaine, un domaine parent ou l’un de ses sous-domaines appartient à un autre espace de travail.',

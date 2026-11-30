@@ -69,7 +69,12 @@ function SendLimitsCard() {
 
         </SettingsRow>
       ) : null}
-      {policy.data ? <PolicyRows policy={policy.data} /> : null}
+      {policy.data && policy.data.shared_domains === 0 ? (
+        <SettingsRow first>
+          <Note>{t('mail.sending.noLimits')}</Note>
+        </SettingsRow>
+      ) : null}
+      {policy.data && policy.data.shared_domains > 0 ? <PolicyRows policy={policy.data} /> : null}
     </SettingsCard>
   )
 }

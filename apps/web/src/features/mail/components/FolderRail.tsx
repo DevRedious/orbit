@@ -149,7 +149,7 @@ export function FolderRail({ view, mailboxes, labels, counts, showOutbox, onComp
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="absolute top-1/2 right-0.5 -translate-y-1/2 bg-sidebar-accent text-sidebar-nav opacity-0 group-hover/mailbox:opacity-100 hover:text-sidebar-nav-active focus-visible:opacity-100"
+                    className="absolute inset-y-0 right-0.5 my-auto bg-sidebar-accent text-sidebar-nav opacity-0 group-hover/mailbox:opacity-100 hover:text-sidebar-nav-active focus-visible:opacity-100"
                     aria-label={t('rail.mailboxAction', { mailbox: mailbox.name, action: t(settings.labelKey) })}
                     title={t(settings.labelKey)}
                     render={<Link to={settings.to} />}

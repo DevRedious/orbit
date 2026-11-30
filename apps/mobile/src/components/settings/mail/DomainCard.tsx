@@ -184,7 +184,7 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
   const blocked: Partial<Record<StepKey, ReactNode>> = {
     receive: (
       <StepNote>
-        <Trans t={t} i18nKey={providers.length > 0 ? 'mail.domains.noMailHostOrProvider' : 'mail.domains.noMailHost'} components={{ code: <Text className="font-mono text-[12px] text-muted-foreground" /> }} />
+        {t(providers.length > 0 ? 'mail.domains.noMailHostOrProvider' : 'mail.domains.noMailHost')}
       </StepNote>
     ),
     send: <StepNote>{t('mail.domains.noDkimTap')}</StepNote>,

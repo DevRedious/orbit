@@ -4,6 +4,9 @@
  */
 import {
   cancelMailCertificateOrder,
+  clearMailDnsProvider,
+  setMailDnsProvider,
+  setMailHostname,
   createMailTestAddress,
   getMailAdmin,
   getMailCertificate,
@@ -74,6 +77,20 @@ export async function verifyCertificate(client: OrbitClient): Promise<MailCertif
 
 export async function cancelCertificate(client: OrbitClient): Promise<MailCertificate> {
   return (await cancelMailCertificateOrder({ client, throwOnError: true })).data
+}
+
+/** The server checks the token on the zone before it stores it. */
+export async function connectCloudflare(client: OrbitClient, zoneId: string, token: string): Promise<MailCertificate> {
+  return (await setMailDnsProvider({ client, body: { provider: 'cloudflare', zone_id: zoneId, api_token: token }, throwOnError: true })).data
+}
+
+/** `null` removes the name. Refused when ORBIT_MAIL_HOSTNAME sets it. */
+export async function saveHostname(client: OrbitClient, hostname: string | null): Promise<MailCertificate> {
+  return (await setMailHostname({ client, body: { hostname }, throwOnError: true })).data
+}
+
+export async function removeDnsProvider(client: OrbitClient): Promise<MailCertificate> {
+  return (await clearMailDnsProvider({ client, throwOnError: true })).data
 }
 
 /** A one-time address `check-…@<domain>`, valid for an hour. */
@@ -179,6 +196,9 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       ? { label: listenerLabel, state: 'ok', detail: i18n.t('admin:mail.health.listener.running', { address: listener.address ?? i18n.t('admin:mail.health.listener.itsPort') }) }
       : { label: listenerLabel, state: 'error', detail: i18n.t('admin:mail.health.listener.stopped'), fix: i18n.t('admin:mail.health.listener.stoppedFix') },
   ]
+  if (!admin.hostname) {
+    items.push({ label: i18n.t('admin:mail.health.hostname.label'), state: 'error', detail: i18n.t('admin:mail.health.hostname.missing'), fix: i18n.t('admin:mail.health.hostname.missingFix') })
+  }
   const cert = listener.cert
   const certLabel = i18n.t('admin:mail.health.certificate.label')
   if (!cert) {
@@ -199,6 +219,13 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       state: 'error',
       detail: i18n.t('admin:mail.health.client.bridge', { count: listener.bridge_peers }),
       fix: i18n.t('admin:mail.health.client.bridgeFix'),
+    })
+  } else if (listener.loopback_peers > 0) {
+    items.push({
+      label: clientLabel,
+      state: 'error',
+      detail: i18n.t('admin:mail.health.client.loopback', { count: listener.loopback_peers }),
+      fix: i18n.t('admin:mail.health.client.loopbackFix'),
     })
   } else if (listener.last_peer_ip) {
     items.push({ label: clientLabel, state: 'ok', detail: i18n.t('admin:mail.health.client.last', { ip: listener.last_peer_ip }) })

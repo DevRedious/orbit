@@ -44,7 +44,7 @@ export function drawerAreaOf(pathname: string, areas: Record<SettingsArea, reado
 }
 
 /** The web's section labels (`settingsNav.ts`); a link not listed here sits in its area's first section. */
-type SectionKey = 'workspace' | 'tasks' | 'chat' | 'mail' | 'integrations' | 'advanced' | 'account' | 'preferences' | 'instance' | 'apps' | 'data' | 'monitoring'
+type SectionKey = 'workspace' | 'tasks' | 'chat' | 'mail' | 'integrations' | 'advanced' | 'account' | 'preferences' | 'instance' | 'data' | 'monitoring'
 
 const SECTIONS: Record<SettingsArea, { key: SectionKey; hrefs?: readonly string[] }[]> = {
   workspace: [
@@ -65,7 +65,7 @@ const SECTIONS: Record<SettingsArea, { key: SectionKey; hrefs?: readonly string[
   ],
   admin: [
     { key: 'instance' },
-    { key: 'apps', hrefs: ['/settings/admin/mail'] },
+    { key: 'mail', hrefs: ['/settings/admin/mail', '/settings/admin/mail/providers', '/settings/admin/email'] },
     { key: 'data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
     { key: 'monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
   ],

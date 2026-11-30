@@ -93,10 +93,11 @@ export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
 export const ADMIN_NAV: readonly SettingsNavItem[] = [
   navItem('/settings/admin', 'general', 'settings'),
   navItem('/settings/admin/users', 'users', 'people'),
-  navItem('/settings/admin/email', 'email', 'mail'),
   navItem('/settings/admin/sign-in-providers', 'signInProviders', 'login'),
   navItem('/settings/admin/limits', 'limits', 'chart'),
-  navItem('/settings/admin/mail', 'mail', 'directInbox'),
+  navItem('/settings/admin/mail', 'mailServer', 'directInbox'),
+  navItem('/settings/admin/mail/providers', 'mailProviders', 'routing'),
+  navItem('/settings/admin/email', 'email', 'mail'),
   navItem('/settings/admin/storage', 'storage', 'cloudConnection'),
   navItem('/settings/admin/backups', 'backups', 'archiveBox'),
   navItem('/settings/admin/audit', 'auditLog', 'clipboardText'),
